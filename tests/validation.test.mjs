@@ -287,12 +287,12 @@ test('login directo con Google (OIDC id_token): URL, state y nonce', async () =>
   };
 
   assert.equal(
-    getGoogleRedirectUri({ origin: 'https://laboratorio-polisociolab.github.io', pathname: '/reservas/' }),
-    'https://laboratorio-polisociolab.github.io/reservas/index.html'
+    getGoogleRedirectUri({ origin: 'https://polisociolab.github.io', pathname: '/reservas/' }),
+    'https://polisociolab.github.io/reservas/index.html'
   );
   assert.equal(
-    getGoogleRedirectUri({ origin: 'https://laboratorio-polisociolab.github.io', pathname: '/reservas/admin.html' }),
-    'https://laboratorio-polisociolab.github.io/reservas/admin.html'
+    getGoogleRedirectUri({ origin: 'https://polisociolab.github.io', pathname: '/reservas/admin.html' }),
+    'https://polisociolab.github.io/reservas/admin.html'
   );
 
   const storage = memoryStorage();
@@ -300,7 +300,7 @@ test('login directo con Google (OIDC id_token): URL, state y nonce', async () =>
   const url = new URL(
     await buildGoogleAuthUrl({
       clientId: 'cliente.apps.googleusercontent.com',
-      redirectUri: 'https://laboratorio-polisociolab.github.io/reservas/index.html',
+      redirectUri: 'https://polisociolab.github.io/reservas/index.html',
       hostedDomain: 'go.ugr.es',
       storage,
       now,

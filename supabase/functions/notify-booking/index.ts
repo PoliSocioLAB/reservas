@@ -5,7 +5,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DEFAULT_ALLOWED_ORIGINS = ['https://laboratorio-polisociolab.github.io'];
+const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
 const RESEND_COOLDOWN_MS = 30_000;
 
 function getAllowedOrigins(): string[] {

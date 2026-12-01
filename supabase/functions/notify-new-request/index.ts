@@ -6,7 +6,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GO_UGR_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@go\.ugr\.es$/i;
-const DEFAULT_ALLOWED_ORIGINS = ['https://laboratorio-polisociolab.github.io'];
+const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
 
 function getAllowedOrigins(): string[] {
   const configured = Deno.env.get('ALLOWED_ORIGINS') || '';
@@ -261,7 +261,7 @@ Deno.serve(async (req) => {
     const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
     const staffNotifyEmail = (Deno.env.get('STAFF_NOTIFY_EMAIL') || 'vcalero@ugr.es').trim().toLowerCase();
     const adminUrl =
-      Deno.env.get('ADMIN_PANEL_URL') || 'https://laboratorio-polisociolab.github.io/reservas/admin.html';
+      Deno.env.get('ADMIN_PANEL_URL') || 'https://polisociolab.github.io/reservas/admin.html';
 
     if (!relayUrl || !relaySecret) {
       console.error('Falta configurar MAIL_RELAY_URL y MAIL_RELAY_SECRET en Supabase Secrets.');

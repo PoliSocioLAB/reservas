@@ -47,9 +47,9 @@ Aplica las migraciones en orden (`001` a `010`) antes de publicar la versión co
 ### 2. Configuración crítica en Supabase Dashboard (Auth)
 1. **Desactivar proveedor Email:** en **Authentication → Providers → Email**, desactiva el proveedor Email/Password para que nadie pueda iniciar sesión o registrarse fuera de Google `@go.ugr.es`. Elimina también las contraseñas antiguas de cuentas de personal y de cualquier archivo local (`.env.local`).
 2. **URL Configuration:** en **Authentication → URL Configuration → Redirect URLs**, deja únicamente las URLs exactas de producción (sin comodines `*` ni `localhost`):
-   - `https://laboratorio-polisociolab.github.io/reservas/`
-   - `https://laboratorio-polisociolab.github.io/reservas/index.html`
-   - `https://laboratorio-polisociolab.github.io/reservas/admin.html`
+   - `https://polisociolab.github.io/reservas/`
+   - `https://polisociolab.github.io/reservas/index.html`
+   - `https://polisociolab.github.io/reservas/admin.html`
 3. **Google Cloud OAuth:** si es posible dentro del tenant de Google Workspace UGR, configurar la pantalla de consentimiento como **Interna** (o añadir un Supabase Auth Hook `before-user-created`) para impedir la creación de usuarios en `auth.users` con dominios externos.
 
 ### 3. Edge Functions y puente de correo (`Code.gs`)
@@ -61,7 +61,7 @@ supabase secrets set \
   MAIL_RELAY_URL="<URL-WEBAPP-APPS-SCRIPT>" \
   MAIL_RELAY_SECRET="<SECRETO-ALEATORIO-LARGO>" \
   STAFF_NOTIFY_EMAIL="vcalero@ugr.es" \
-  ALLOWED_ORIGINS="https://laboratorio-polisociolab.github.io"
+  ALLOWED_ORIGINS="https://polisociolab.github.io"
 
 supabase functions deploy notify-booking notify-new-request --use-api --no-verify-jwt
 ```
@@ -71,7 +71,7 @@ Las funciones verifican la sesión OAuth y los permisos antes de tramitar los en
 Actualiza el código del proyecto de Google Apps Script con `supabase/mail-relay/Code.gs` y publica una nueva versión del despliegue web. (Recomendable migrar el puente a una cuenta funcional del laboratorio en lugar de una cuenta personal y rotar `MAIL_RELAY_SECRET` si se guardó en archivos locales).
 
 ### 4. GitHub Pages y aislamiento de origen
-- Al usar GitHub Pages (`laboratorio-polisociolab.github.io`), **no publiques otros repositorios no auditados en esa misma organización**, ya que compartirían el mismo origen y `localStorage`.
+- Al usar GitHub Pages (`polisociolab.github.io`), **no publiques otros repositorios no auditados en esa misma organización**, ya que compartirían el mismo origen y `localStorage`.
 - Si deseas además cabeceras HTTP completas (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`), puedes servir la carpeta `web/` desde un subdominio propio o Cloudflare Pages / Netlify (0 €).
 
 ---
