@@ -243,6 +243,26 @@ code {
   min-width: 0;
 }
 
+.topbar-brand-link {
+  text-decoration: none;
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+
+.topbar-brand-link:hover {
+  color: inherit;
+}
+
+.topbar-brand-link:hover .brand-wordmark {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.topbar-brand-link:focus-visible {
+  outline: 3px solid #FFFFFF;
+  outline-offset: 3px;
+}
+
 .faculty-emblem {
   display: inline-flex;
   align-items: center;
@@ -947,21 +967,41 @@ main {
 }
 
 .space-info-link {
-  align-self: flex-start;
-  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
   text-decoration: underline;
-  text-underline-offset: 0.15em;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.2em;
+  transition: color 140ms ease, text-decoration-color 140ms ease;
+}
+
+.space-info-link:hover {
+  color: var(--ink);
+  text-decoration-color: var(--muted);
+}
+
+.space-info-link svg {
+  flex-shrink: 0;
+  opacity: 0.78;
 }
 
 .gate-space-copy .space-info-link,
 .rail-plan .space-info-link {
-  display: block;
-  margin-top: 0.25rem;
+  margin-top: 0.3rem;
+  align-self: flex-start;
 }
 
 .space-card-foot {
   margin-top: auto;
-  padding-top: 1rem;
+  padding-top: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.65rem;
 }
 
 .space-card-btn {
@@ -1097,6 +1137,10 @@ main {
 }
 
 .rail-plan figcaption {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
   padding: 0.65rem 0.85rem;
   font-size: 0.8125rem;
   color: var(--muted);
@@ -1188,6 +1232,289 @@ main {
   padding: 0.35rem 0.65rem;
   font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
+}
+
+/* Selector de calendario mensual integrado (Plano de Aulario) */
+.cal-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.cal-control.is-full {
+  display: flex;
+  inline-size: 100%;
+}
+
+.cal-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  min-inline-size: 9.75rem;
+  min-block-size: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.cal-trigger.is-full {
+  inline-size: 100%;
+  min-block-size: 2.85rem;
+  padding: 0.55rem 0.8rem;
+  font-size: max(1rem, 1em);
+}
+
+.cal-trigger:hover:not(:disabled),
+.cal-trigger[aria-expanded="true"] {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.cal-trigger-value {
+  white-space: nowrap;
+}
+
+.cal-trigger-value.is-placeholder {
+  color: var(--muted);
+}
+
+.cal-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: color 140ms ease;
+}
+
+.cal-trigger:hover .cal-trigger-icon,
+.cal-trigger[aria-expanded="true"] .cal-trigger-icon {
+  color: var(--brand-ink);
+}
+
+.cal-popover {
+  inline-size: min(19.75rem, calc(100dvw - 2rem));
+  padding: 0.95rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 24px 48px -12px rgb(23 27 32 / 0.24);
+}
+
+.cal-popover[popover] {
+  margin: auto;
+}
+
+.cal-popover[popover]::backdrop {
+  background: transparent;
+}
+
+.cal-popover[popover]:popover-open {
+  animation: cal-reveal 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cal-popover:not([popover]) {
+  display: none;
+  position: absolute;
+  inset-block-start: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  z-index: 40;
+}
+
+.cal-popover:not([popover]).is-open {
+  display: block;
+  animation: cal-reveal 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@supports (position-area: block-end) {
+  .cal-popover[popover] {
+    inset: auto;
+    margin: 0.4rem 0 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .cal-popover[popover]::backdrop {
+    background: rgb(23 27 32 / 0.28);
+  }
+}
+
+@keyframes cal-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.7rem;
+}
+
+.cal-title {
+  font-size: 0.9375rem;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.15rem;
+  min-inline-size: 2.15rem;
+  min-block-size: 2.15rem;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.cal-nav-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface-tint);
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.2rem;
+  margin-block-end: 0.35rem;
+}
+
+.cal-weekday {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  padding-block: 0.15rem;
+}
+
+.cal-weekday.is-weekend {
+  color: #6B7280;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.22rem;
+}
+
+.cal-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  min-block-size: 2.15rem;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+
+.cal-day:hover:not(:disabled) {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--brand-ink);
+}
+
+.cal-day.is-weekend {
+  background: var(--rail);
+  border: 1px dashed #BFC5D0;
+  color: var(--muted);
+}
+
+.cal-day.is-weekend:hover:not(:disabled) {
+  background: #E2E5EC;
+  border-color: var(--input-border);
+  color: var(--ink);
+}
+
+.cal-day.is-outside {
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+.cal-day.is-today:not([aria-selected="true"]) {
+  box-shadow: inset 0 0 0 1.5px var(--brand);
+  color: var(--brand-ink);
+  font-weight: 750;
+}
+
+.cal-day[aria-selected="true"] {
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  color: #FFFFFF;
+  font-weight: 750;
+  opacity: 1;
+}
+
+.cal-day[aria-selected="true"]:hover:not(:disabled) {
+  background: #252B33;
+  border-color: #252B33;
+  color: #FFFFFF;
+}
+
+.cal-day:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+  background: transparent;
+  border-color: transparent;
+}
+
+.cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.7rem;
+  padding-block-start: 0.65rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cal-footer-note {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cal-today-btn {
+  min-block-size: 2rem;
+  padding: 0.25rem 0.65rem;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  border: 1px solid var(--brand-line);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.cal-today-btn:hover:not(:disabled) {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #FFFFFF;
 }
 
 /* Tira semanal de 7 días */
@@ -1298,13 +1625,15 @@ main {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  overflow: hidden;
+  container: slot-sheet / inline-size;
 }
 
 .slot-list {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 1fr) auto auto minmax(7.5rem, 1fr);
   animation: sheet-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1314,17 +1643,26 @@ main {
 }
 
 .slot-row {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 9.25rem minmax(0, 1fr) 8.5rem 7.5rem;
+  grid-template-columns: minmax(7.5rem, 1fr) auto auto minmax(7.5rem, 1fr);
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 1rem;
+  column-gap: 0.85rem;
   padding: 0.9rem 1.25rem;
   border-bottom: 1px solid var(--line-soft);
   transition: background-color 140ms ease;
 }
 
+.slot-row:first-child {
+  border-start-start-radius: calc(var(--radius-md) - 1px);
+  border-start-end-radius: calc(var(--radius-md) - 1px);
+}
+
 .slot-row:last-child {
   border-bottom: 0;
+  border-end-start-radius: calc(var(--radius-md) - 1px);
+  border-end-end-radius: calc(var(--radius-md) - 1px);
 }
 
 .slot-row:hover {
@@ -1336,10 +1674,12 @@ main {
 }
 
 .slot-time {
+  justify-self: start;
   font-size: 1rem;
   font-weight: 750;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--ink);
 }
 
@@ -1347,52 +1687,62 @@ main {
   color: var(--muted);
 }
 
+.slot-visual {
+  display: flex;
+  align-items: center;
+}
+
 /* Barra segmentada de 10 plazas (Cualitativo 2) */
 .seat-meter {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 3px;
-  max-width: 14rem;
+  inline-size: clamp(8.5rem, 20cqi, 12.5rem);
 }
 
 .seat-meter.compact {
-  width: 100%;
-  max-width: 100%;
-  margin-top: 0.2rem;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  margin-block-start: 0.2rem;
 }
 
 .seat-cell {
+  position: relative;
   display: block;
-  height: 8px;
+  block-size: 8px;
   border-radius: 2px;
   background: var(--ok);
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .seat-meter.compact .seat-cell {
-  height: 6px;
+  block-size: 6px;
 }
 
 .seat-cell.is-used {
   background: #D8DCE4;
 }
 
+.seat-cell.is-blocked {
+  background: transparent;
+  border: 1.5px dashed #737B89;
+}
+
 .seat-cell.is-low {
   background: var(--brand);
 }
 
-/* Indicador de uso exclusivo (Radio / Cualitativo 1) */
+/* Indicador de disponibilidad de sala completa (Radio / Cualitativo 1) */
 .room-bar {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  font-size: 0.875rem;
-  color: var(--muted);
 }
 
 .room-bar-track {
+  position: relative;
   display: block;
-  width: 6.5rem;
-  height: 8px;
+  inline-size: clamp(8.5rem, 20cqi, 12.5rem);
+  block-size: 6px;
   border-radius: 2px;
   background: var(--ok);
   flex-shrink: 0;
@@ -1402,10 +1752,64 @@ main {
   background: #D8DCE4;
 }
 
+.room-bar-track.is-blocked {
+  block-size: 8px;
+  background: transparent;
+  border: 1.5px dashed #737B89;
+}
+
+/* Tooltip contextual al posar el cursor sobre plazas o barras de estado */
+:is(.seat-cell, .room-bar-track)[data-tooltip] {
+  cursor: default;
+}
+
+:is(.seat-cell, .room-bar-track)[data-tooltip]::before {
+  content: "";
+  position: absolute;
+  inset-block: -9px;
+  inset-inline: -1px;
+}
+
+:is(.seat-cell, .room-bar-track)[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  inset-block-end: calc(100% + 9px);
+  inset-inline-start: 50%;
+  transform: translate(-50%, 3px);
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 20;
+  transition: opacity 120ms ease, transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .seat-cell[data-tooltip]:hover {
+    transform: scaleY(1.3);
+    z-index: 2;
+  }
+
+  :is(.seat-cell, .room-bar-track)[data-tooltip]:hover::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 .slot-capacity {
   font-size: 0.875rem;
-  font-weight: 650;
-  text-align: right;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: start;
+  text-box: trim-both cap alphabetic;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
   color: var(--ok-ink);
 }
@@ -1415,19 +1819,75 @@ main {
 }
 
 .slot-capacity.is-full {
+  font-weight: 600;
   color: var(--muted);
 }
 
 .slot-action {
+  justify-self: end;
+  inline-size: 7.5rem;
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
 }
 
 .slot-action button {
-  width: 100%;
-  min-height: 2.75rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
   padding: 0.45rem 0.75rem;
   font-size: 0.875rem;
+}
+
+@container slot-sheet (inline-size < 34rem) {
+  .slot-list {
+    display: block;
+  }
+
+  .slot-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "time time action"
+      "visual cap action";
+    gap: 0.35rem 0.65rem;
+    padding: 0.85rem 1rem;
+  }
+
+  .slot-time {
+    grid-area: time;
+  }
+
+  .slot-visual {
+    grid-area: visual;
+  }
+
+  .seat-meter,
+  .room-bar-track {
+    inline-size: clamp(4.5rem, 24cqi, 7rem);
+  }
+
+  .seat-meter {
+    gap: 2px;
+  }
+
+  .seat-cell {
+    block-size: 6px;
+  }
+
+  .slot-capacity {
+    grid-area: cap;
+    font-size: 0.8125rem;
+  }
+
+  .slot-action {
+    grid-area: action;
+    align-self: center;
+    inline-size: auto;
+    min-inline-size: 6.25rem;
+  }
+
+  .slot-action button {
+    inline-size: auto;
+    min-inline-size: 6.25rem;
+  }
 }
 
 .status-tag {
@@ -1459,10 +1919,18 @@ main {
 }
 
 .status-tag[data-state="CANCELADA"],
-.status-tag[data-state="COMPLETO"] {
+.status-tag[data-state="COMPLETO"],
+.status-tag[data-state="RESERVADO"] {
   background: var(--rail);
   color: var(--muted);
   border-color: var(--line);
+}
+
+.status-tag[data-state="BLOQUEADO"] {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: #737B89;
+  border-style: dashed;
 }
 
 .bookings-shell {
@@ -1604,11 +2072,20 @@ main {
 /* Estado de carga esqueleto (animación compositor-only con opacity) */
 .skeleton-row {
   display: grid;
-  grid-template-columns: 9.25rem minmax(0, 1fr) 7.5rem;
+  grid-template-columns: minmax(7.5rem, 1fr) clamp(10rem, 26cqi, 16rem) minmax(7.5rem, 1fr);
   align-items: center;
-  gap: 1rem;
+  gap: 0.85rem;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--line-soft);
+}
+
+.skeleton-row .skeleton-bar:first-child {
+  inline-size: 6.5rem;
+}
+
+.skeleton-row .skeleton-bar:last-child {
+  inline-size: 7.5rem;
+  justify-self: end;
 }
 
 .skeleton-row:last-child {
@@ -1928,6 +2405,111 @@ dialog::backdrop {
   border-top: 1px solid var(--line-soft);
 }
 
+/* Selector numérico +/- de plazas (personal UGR en Cualitativo 2) */
+.seat-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.seat-stepper-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.85rem;
+  min-inline-size: 2.85rem;
+  min-block-size: 2.85rem;
+  padding: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+.seat-stepper-btn:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface-tint);
+}
+
+.seat-stepper-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 2.85rem;
+  padding: 0 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+}
+
+.seat-stepper-readout:focus-within {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+  border-color: var(--ink);
+}
+
+.seat-stepper-readout input[type="number"] {
+  inline-size: 2.5rem;
+  min-block-size: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  font-size: 1.0625rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  appearance: textfield;
+}
+
+.seat-stepper-readout input[type="number"]:focus-visible {
+  outline: none;
+}
+
+.seat-stepper-readout input[type="number"]::-webkit-inner-spin-button,
+.seat-stepper-readout input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.seat-stepper-unit {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.seat-stepper-all {
+  margin-inline-start: auto;
+  min-block-size: 2.85rem;
+  padding: 0.45rem 0.85rem;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.seat-stepper-all:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface-tint);
+}
+
+.seat-stepper-all[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
+  color: var(--brand-ink);
+}
+
+@media (max-width: 480px) {
+  .seat-stepper-all {
+    margin-inline-start: 0;
+    inline-size: 100%;
+  }
+}
+
 /* ==========================================================================
    Pie institucional
    ========================================================================== */
@@ -1973,6 +2555,12 @@ dialog::backdrop {
   .slot-action button {
     min-height: 3rem;
   }
+
+  .cal-day,
+  .cal-nav-btn,
+  .cal-today-btn {
+    min-height: 2.5rem;
+  }
 }
 
 /* ==========================================================================
@@ -1994,6 +2582,8 @@ dialog::backdrop {
   .space-card,
   .room-tab,
   .day-btn,
+  .cal-trigger,
+  .cal-popover,
   .kpi-btn,
   .block-form-sheet,
   dialog {
@@ -2003,6 +2593,7 @@ dialog::backdrop {
   .room-tab[aria-pressed="true"],
   .room-tab[aria-selected="true"],
   .day-btn[aria-current="date"],
+  .cal-day[aria-selected="true"],
   button.primary,
   .btn.primary {
     background: Highlight;
@@ -2187,9 +2778,21 @@ dialog::backdrop {
     white-space: nowrap;
   }
 
-  .date-jump input[type="date"] {
-    width: 100%;
-    min-width: 0;
+  .date-jump input[type="date"],
+  .date-jump .cal-control,
+  .date-jump .cal-trigger {
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .cal-popover[popover] {
+    inset: 0;
+    margin: auto;
+    position-area: none;
+  }
+
+  .cal-popover[popover]::backdrop {
+    background: rgb(23 27 32 / 0.32);
   }
 
   /* Tira semanal móvil con áreas táctiles ≥ 48×48px y scroll horizontal limpio */
@@ -2214,13 +2817,17 @@ dialog::backdrop {
     scroll-snap-align: center;
   }
 
+  .slot-list {
+    display: block;
+  }
+
   .slot-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "time action"
-      "visual cap";
-    gap: 0.45rem 0.75rem;
-    padding: 0.9rem 1rem;
+      "time time action"
+      "visual cap action";
+    gap: 0.35rem 0.65rem;
+    padding: 0.85rem 1rem;
   }
 
   .slot-time {
@@ -2233,16 +2840,20 @@ dialog::backdrop {
 
   .slot-capacity {
     grid-area: cap;
-    text-align: right;
+    text-align: start;
+    font-size: 0.8125rem;
   }
 
   .slot-action {
     grid-area: action;
+    align-self: center;
+    inline-size: auto;
+    min-inline-size: 6.25rem;
   }
 
   .slot-action button {
-    width: auto;
-    min-width: 6.25rem;
+    inline-size: auto;
+    min-inline-size: 6.25rem;
   }
 
   .kpi-strip,

@@ -13,6 +13,9 @@ import {
   mondayOf,
   formatDateShortEs,
   formatDayNumberEs,
+  formatBookingResourceLabel,
+  classifySlotOccupancy,
+  formatSlotOccupancyDetail,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -189,6 +192,7 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   }
 
   assert.match(indexHtml, /id="spacePicker"/);
+  assert.match(indexHtml, /id="homeLink"/);
   assert.match(indexHtml, /id="backToSpacesBtn"/);
   assert.match(indexHtml, /id="requestModeField"[^>]*hidden/);
   const pickerHtml = indexHtml.split('id="spacePicker"')[1].split('</section>')[0];
@@ -366,4 +370,108 @@ test('app y admin consumen la vuelta de Google antes de crear el cliente Supabas
     assert.match(js, /signInWithIdToken\(\{\s*provider: 'google'/);
     assert.match(js, /signInWithOAuth\(/, `${file}: debe conservar el flujo clásico como respaldo`);
   }
+});
+
+test('diferencia franjas libres, reservadas, bloqueadas, mixtas y respaldo sin desglose', () => {
+  assert.deepEqual(
+    classifySlotOccupancy({ available: ['RADIO'], booked_count: 0, blocked_count: 0 }, 1),
+    { total: 1, freeCount: 1, bookedCount: 0, blockedCount: 0, unknownOccupied: 0, state: 'AVAILABLE' }
+  );
+  assert.equal(
+    classifySlotOccupancy({ available: [], booked_count: 1, blocked_count: 0 }, 1).state,
+    'RESERVADO'
+  );
+  assert.equal(
+    classifySlotOccupancy({ available: [], booked_count: 0, blocked_count: 1 }, 1).state,
+    'BLOQUEADO'
+  );
+  assert.equal(
+    classifySlotOccupancy({ available: [] }, 1).state,
+    'COMPLETO'
+  );
+
+  const partial = classifySlotOccupancy(
+    { available: ['C01', 'C02'], booked_count: 5, blocked_count: 3 },
+    10
+  );
+  assert.equal(partial.state, 'AVAILABLE');
+  assert.equal(formatSlotOccupancyDetail(partial), '5 reservadas · 3 bloqueadas');
+
+  const mixedFull = classifySlotOccupancy({ available: [], booked_count: 6, blocked_count: 4 }, 10);
+  assert.equal(mixedFull.state, 'MIXTO');
+  assert.equal(formatSlotOccupancyDetail(mixedFull), '6 reservadas · 4 bloqueadas');
+  assert.equal(formatSlotOccupancyDetail({ bookedCount: 1, blockedCount: 1 }), '1 reservada · 1 bloqueada');
+
+  const sqlBlocked = fs.readFileSync(
+    path.join(root, 'supabase/migrations/011_slot_blocked_status.sql'),
+    'utf8'
+  );
+  assert.match(sqlBlocked, /'booked_count'/);
+  assert.match(sqlBlocked, /'blocked_count'/);
+  assert.match(sqlBlocked, /revoke all on function public\.get_public_availability\(date\) from public, anon/i);
+  assert.doesNotMatch(sqlBlocked, /bl\.reason/);
+});
+
+test('el selector mensual genera rejillas ISO en lunes, en español y sin innerHTML', async () => {
+  const { buildMonthGrid, formatMonthTitleEs, shiftYearMonth } = await import(
+    '../web/calendar-picker.js'
+  );
+  assert.equal(formatMonthTitleEs(2026, 12), 'Diciembre 2026');
+  assert.deepEqual(shiftYearMonth(2026, 12, 1), { year: 2027, month: 1 });
+  assert.deepEqual(shiftYearMonth(2026, 1, -1), { year: 2025, month: 12 });
+
+  const grid = buildMonthGrid(2026, 12);
+  assert.equal(grid.length, 42);
+  // El 1 de diciembre de 2026 es martes: la rejilla empieza en lunes 30 de noviembre.
+  assert.deepEqual(grid[0], { iso: '2026-11-30', day: 30, inMonth: false, isWeekend: false });
+  assert.deepEqual(grid[1], { iso: '2026-12-01', day: 1, inMonth: true, isWeekend: false });
+  assert.equal(grid[5].iso, '2026-12-05');
+  assert.equal(grid[5].isWeekend, true);
+  assert.equal(grid[6].iso, '2026-12-06');
+  assert.equal(grid[6].isWeekend, true);
+
+  const pickerJs = fs.readFileSync(path.join(root, 'web/calendar-picker.js'), 'utf8');
+  assert.doesNotMatch(pickerJs, /\.innerHTML\s*=/);
+  assert.doesNotMatch(pickerJs, /\.style\./);
+});
+
+test('reserva multi-plaza calcula horas consecutivas, formatea etiquetas y valida migración 012', () => {
+  const room = 'CUALITATIVO2';
+  const slots = [
+    { room, start: '09:00', end: '10:00', available: ['C01', 'C02', 'C03', 'C04', 'C05'] },
+    { room, start: '10:00', end: '11:00', available: ['C01', 'C02', 'C03'] },
+    { room, start: '11:00', end: '12:00', available: ['C01', 'C02', 'C03', 'C04', 'C05'] },
+  ];
+
+  // Con 4 plazas solo cabe 1 hora (en 10:00 solo hay 3 libres); con 3 plazas caben 3 horas seguidas.
+  assert.deepEqual(
+    computeConsecutiveHours(slots, room, '09:00', room, 6, 4).map((o) => o.hours),
+    [1]
+  );
+  assert.deepEqual(
+    computeConsecutiveHours(slots, room, '09:00', room, 6, 3).map((o) => o.hours),
+    [1, 2, 3]
+  );
+
+  assert.equal(
+    formatBookingResourceLabel({ resource_id: 'C01', seat_ids: ['C01', 'C02', 'C03', 'C04'] }),
+    'Laboratorio cualitativo 2 (4 plazas)'
+  );
+  assert.equal(
+    formatBookingResourceLabel({ resource_id: 'C01', seat_count: 5 }),
+    'Laboratorio cualitativo 2 (5 plazas)'
+  );
+  assert.equal(
+    formatBookingResourceLabel({ resource_id: TEACHING_ROOM_ID, seat_count: 10 }),
+    'Laboratorio cualitativo 2 (sala completa para docencia)'
+  );
+
+  const sqlMulti = fs.readFileSync(
+    path.join(root, 'supabase/migrations/012_cualitativo2_multi_seat_bookings.sql'),
+    'utf8'
+  );
+  assert.match(sqlMulti, /p_seat_count integer default 1/i);
+  assert.match(sqlMulti, /can_request_teaching_room\(\)/);
+  assert.match(sqlMulti, /bookings_multi_seats_valid/);
+  assert.match(sqlMulti, /trg_bookings_check_cualitativo2_seats/);
 });

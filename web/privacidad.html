@@ -8,14 +8,14 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <title>Política de privacidad · PoliSocioLAB (UGR)</title>
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=plazas-stepper">
 </head>
 <body>
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
 
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="topbar-brand">
+      <a href="index.html" class="topbar-brand topbar-brand-link" aria-label="PoliSocioLAB, volver a la página inicial">
         <span class="faculty-emblem">
           <img
             class="faculty-logo"
@@ -26,14 +26,20 @@
             alt="Facultad de Ciencias Políticas y Sociología, Universidad de Granada"
           >
         </span>
-        <div class="brand-copy">
-          <a href="index.html" class="brand-wordmark" translate="no">PoliSocioLAB</a>
-          <span class="brand-subtitle">Política de privacidad · Facultad de Ciencias Políticas y Sociología (<span translate="no">UGR</span>)</span>
-        </div>
-      </div>
+        <span class="brand-copy">
+          <span class="brand-wordmark" translate="no">PoliSocioLAB</span>
+          <span class="brand-subtitle">Política de privacidad</span>
+        </span>
+      </a>
 
       <div class="topbar-actions">
-        <a class="topbar-btn" href="index.html">Portal de reservas</a>
+        <a class="topbar-btn" href="index.html">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5"/>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+          </svg>
+          <span>Inicio</span>
+        </a>
       </div>
     </div>
   </header>

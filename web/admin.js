@@ -7,15 +7,17 @@ import {
   getSafeGoogleAvatarUrl,
   renderUserAvatar,
   formatDateShortEs,
+  formatBookingResourceLabel,
   formatMadridToday,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=docencia';
+} from './shared.js?v=plazas-stepper';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
+import { enhanceDateInput } from './calendar-picker.js?v=calendario-mensual';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
@@ -45,16 +47,16 @@ const STATUS_LABELS = {
 
 const SECTION_COPY = {
   pending: {
-    title: 'Solicitudes pendientes de revisión',
-    sub: 'Revisa cada petición y añade un comentario opcional antes de aprobar o rechazar.',
+    title: 'Solicitudes pendientes',
+    sub: 'Al aprobar o rechazar se envía un correo automático al solicitante.',
   },
   history: {
-    title: 'Agenda e historial de reservas',
-    sub: 'Filtra por estado o busca por solicitante para consultar reservas resueltas, reenviar avisos o cancelar.',
+    title: 'Agenda e historial',
+    sub: 'Consulta reservas resueltas, reenvía avisos fallidos o cancela turnos aprobados.',
   },
   blocks: {
     title: 'Bloqueos de horario',
-    sub: 'Programa franjas no disponibles por mantenimiento, docencia o eventos de la Facultad.',
+    sub: 'Retira salas o plazas de la disponibilidad por mantenimiento o docencia.',
   },
 };
 
@@ -240,7 +242,7 @@ function renderPending() {
     renderEmpty(
       box,
       'No hay solicitudes pendientes',
-      'Todas las peticiones han sido revisadas. Pulsa «Actualizar datos» para comprobar nuevas entradas.'
+      'No quedan peticiones por revisar. Pulsa «Actualizar» para comprobar nuevas entradas.'
     );
     return;
   }
@@ -253,7 +255,7 @@ function renderPending() {
     header.className = 'admin-row-head';
     const title = document.createElement('strong');
     title.className = 'admin-row-title';
-    title.textContent = `${RESOURCE_LABELS[b.resource_id] || b.resource_id} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
+    title.textContent = `${formatBookingResourceLabel(b)} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
 
     const tag = document.createElement('span');
     tag.className = 'status-tag';
@@ -358,7 +360,7 @@ function renderHistory() {
         return false;
       }
       if (!query) return true;
-      const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${RESOURCE_LABELS[b.resource_id] || b.resource_id}`.toLowerCase();
+      const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${formatBookingResourceLabel(b)}`.toLowerCase();
       return haystack.includes(query);
     })
     .sort((a, b) => b.booking_date.localeCompare(a.booking_date) || b.start_time.localeCompare(a.start_time))
@@ -388,7 +390,7 @@ function renderHistory() {
     header.className = 'admin-row-head';
     const title = document.createElement('strong');
     title.className = 'admin-row-title';
-    title.textContent = `${RESOURCE_LABELS[b.resource_id] || b.resource_id} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
+    title.textContent = `${formatBookingResourceLabel(b)} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
 
     const badges = document.createElement('div');
     badges.className = 'admin-badges';
@@ -535,7 +537,7 @@ async function renderBlocks() {
     renderEmpty(
       box,
       'No hay bloqueos programados',
-      'Usa el formulario superior para reservar una franja por mantenimiento o actividad docente.'
+      'Usa el formulario superior para bloquear una sala o varias plazas.'
     );
     return;
   }
@@ -673,6 +675,7 @@ async function checkSession() {
     email: currentUserEmail,
   });
   $('blockDate').value = formatMadridToday();
+  blockDatePicker.sync();
   selectTab(activeTab);
   await refreshData();
 }
@@ -835,6 +838,12 @@ $('kpiMailErrBtn').addEventListener('click', () => {
   $('statusFilter').value = 'MAIL_ERROR';
   selectTab('history');
   renderHistory();
+});
+
+const blockDatePicker = enhanceDateInput($('blockDate'), {
+  markWeekends: true,
+  fullWidth: true,
+  footerNote: 'Fecha del bloqueo',
 });
 
 readInitialAdminParams();

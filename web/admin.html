@@ -8,14 +8,14 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
   <title>Panel de gestión · PoliSocioLAB (UGR)</title>
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=escritorio-amplio">
+  <link rel="stylesheet" href="styles.css?v=plazas-stepper">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
 
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="topbar-brand">
+      <a href="index.html" class="topbar-brand topbar-brand-link" aria-label="PoliSocioLAB, volver a la página inicial">
         <span class="faculty-emblem">
           <img
             class="faculty-logo"
@@ -26,11 +26,11 @@
             alt="Facultad de Ciencias Políticas y Sociología, Universidad de Granada"
           >
         </span>
-        <div class="brand-copy">
-          <a href="admin.html" class="brand-wordmark" translate="no">PoliSocioLAB</a>
-          <span class="brand-subtitle">Panel de gestión del personal · Facultad de Ciencias Políticas y Sociología (<span translate="no">UGR</span>)</span>
-        </div>
-      </div>
+        <span class="brand-copy">
+          <span class="brand-wordmark" translate="no">PoliSocioLAB</span>
+          <span class="brand-subtitle">Panel de gestión del personal</span>
+        </span>
+      </a>
 
       <div id="topbarStaffActions" class="topbar-actions" hidden>
         <div class="session-identity">
@@ -42,7 +42,13 @@
             <small id="staffAccount" translate="no"></small>
           </div>
         </div>
-        <a class="topbar-btn" href="index.html">Portal de reservas</a>
+        <a class="topbar-btn" href="index.html">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5 12 3l9 7.5"/>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+          </svg>
+          <span>Inicio</span>
+        </a>
         <button id="logoutBtn" type="button" class="topbar-btn">Cerrar sesión</button>
       </div>
     </div>
@@ -70,9 +76,9 @@
 
     <section id="loginSection" class="gate-shell" aria-labelledby="loginTitle" hidden>
       <div class="gate-compact">
-        <h1 id="loginTitle">Acceso del personal autorizado</h1>
+        <h1 id="loginTitle">Acceso del personal</h1>
         <p class="muted">
-          Inicia sesión con tu cuenta institucional de Google autorizada del personal de <span translate="no">PoliSocioLAB</span> (<code translate="no">@go.ugr.es</code>) para revisar solicitudes y gestionar bloqueos.
+          Accede con tu cuenta <code translate="no">@go.ugr.es</code> autorizada para revisar solicitudes y gestionar bloqueos.
         </p>
         <div class="gate-actions">
           <button id="googleStaffLoginBtn" type="button" class="primary google-btn">
@@ -122,9 +128,9 @@
         </div>
 
         <div class="rail-rules">
-          <strong>Operativa de revisión</strong>
-          <span>Al aprobar, el sistema comprueba solapamientos en PostgreSQL y envía el correo con archivo <code>.ics</code>.</span>
-          <span>Si un correo falla, puedes reintentarlo desde «Agenda e historial».</span>
+          <strong>Cómo funciona</strong>
+          <span>Al aprobar se comprueba que no haya solapes y se envía el correo con invitación de calendario.</span>
+          <span>Si algún aviso falla, puedes reenviarlo desde «Agenda e historial».</span>
         </div>
       </aside>
 
@@ -132,15 +138,15 @@
         <div class="work-main-inner">
           <div class="work-header">
             <div class="work-header-copy">
-              <h1 id="adminSectionTitle">Solicitudes pendientes de revisión</h1>
-              <p id="adminSectionSub" class="work-header-sub">Revisa cada petición y añade un comentario opcional antes de aprobar o rechazar.</p>
+              <h1 id="adminSectionTitle">Solicitudes pendientes</h1>
+              <p id="adminSectionSub" class="work-header-sub">Al aprobar o rechazar se envía un correo automático al solicitante.</p>
             </div>
             <div class="work-toolbar">
-              <button id="refreshAll" type="button">Actualizar datos</button>
+              <button id="refreshAll" type="button">Actualizar</button>
             </div>
           </div>
 
-          <section class="kpi-strip" aria-label="Resumen operativo">
+          <section class="kpi-strip" aria-label="Resumen de solicitudes">
             <button id="kpiPendingBtn" type="button" class="kpi-btn" data-tone="warn">
               <strong id="kpiPending">0</strong>
               <span>Pendientes de revisión</span>
@@ -203,8 +209,8 @@
 
           <section id="panelBlocks" role="tabpanel" aria-labelledby="tabBlocks" hidden>
             <div class="block-form-sheet">
-              <h2 id="blockFormTitle">Nuevo bloqueo de mantenimiento o docencia</h2>
-              <p class="hint">Retira de la disponibilidad la sala o las plazas seleccionadas durante la franja elegida.</p>
+              <h2 id="blockFormTitle">Nuevo bloqueo</h2>
+              <p class="hint">Impide reservar la sala o las plazas indicadas en ese horario.</p>
 
               <form id="blockForm" novalidate aria-labelledby="blockFormTitle">
                 <div class="form-grid-2">
@@ -252,7 +258,7 @@
                     <option value="8">8 plazas</option>
                     <option value="9">9 plazas</option>
                   </select>
-                  <p id="blockSeatsHint" class="hint">Si eliges menos de 10, el sistema asignará plazas libres durante toda la franja.</p>
+                  <p id="blockSeatsHint" class="hint">Si bloqueas menos de 10, se retirarán plazas libres durante todo el tramo.</p>
                 </div>
 
                 <div class="field">
@@ -305,7 +311,7 @@
     <form id="cancelForm" method="dialog">
       <div class="field">
         <label for="cancelReason">Motivo de cancelación (opcional)</label>
-        <span id="cancelReasonHint" class="hint">Si indicas un motivo, se incluirá en el correo de aviso al solicitante.</span>
+        <span id="cancelReasonHint" class="hint">Se incluirá en el correo de aviso al solicitante.</span>
         <textarea
           id="cancelReason"
           name="reason"
@@ -329,7 +335,7 @@
       <p id="deleteBlockMeta" class="dialog-meta"></p>
     </div>
     <form method="dialog">
-      <p class="muted">Al eliminar este bloqueo, la franja volverá a quedar disponible para nuevas solicitudes.</p>
+      <p class="muted">El horario volverá a quedar disponible para reservas.</p>
       <div class="dialog-actions">
         <button type="submit" value="keep" autofocus>Mantener bloqueo</button>
         <button type="submit" value="confirm" class="danger-solid">Eliminar bloqueo</button>
@@ -337,6 +343,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=oidc-directo"></script>
+  <script type="module" src="admin.js?v=clarify"></script>
 </body>
 </html>

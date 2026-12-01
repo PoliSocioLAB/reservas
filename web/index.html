@@ -9,14 +9,14 @@
   <title>Reservas de laboratorios · PoliSocioLAB (UGR)</title>
   <meta name="description" content="Consulta la disponibilidad en tiempo real y solicita reservas en los laboratorios de PoliSocioLAB (Facultad de Ciencias Políticas y Sociología, UGR).">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=menu-cuenta">
+  <link rel="stylesheet" href="styles.css?v=plazas-stepper">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
 
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="topbar-brand">
+      <a href="index.html" class="topbar-brand topbar-brand-link" aria-label="PoliSocioLAB, volver a la página inicial">
         <span class="faculty-emblem">
           <img
             class="faculty-logo"
@@ -27,14 +27,21 @@
             alt="Facultad de Ciencias Políticas y Sociología, Universidad de Granada"
           >
         </span>
-        <div class="brand-copy">
-          <a href="index.html" class="brand-wordmark" translate="no">PoliSocioLAB</a>
-          <span class="brand-subtitle">Reservas de laboratorios · Facultad de Ciencias Políticas y Sociología (<span translate="no">UGR</span>)</span>
-        </div>
-      </div>
+        <span class="brand-copy">
+          <span class="brand-wordmark" translate="no">PoliSocioLAB</span>
+          <span class="brand-subtitle">Reservas de laboratorios</span>
+        </span>
+      </a>
 
       <div id="topbarSession" class="topbar-actions" hidden>
-        <nav class="session-controls" aria-label="Navegación de reservas">
+        <nav class="session-controls" aria-label="Navegación principal">
+          <a id="homeLink" href="index.html" class="topbar-btn">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5"/>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+            </svg>
+            <span>Inicio</span>
+          </a>
           <a id="myBookingsLink" href="?vista=mis-reservas" class="topbar-btn">Mis reservas</a>
           <a id="staffPanelLink" href="admin.html" class="topbar-btn staff-nav-link" hidden>Panel de gestión</a>
         </nav>
@@ -70,10 +77,10 @@
         <section class="gate-primary" aria-labelledby="authGateTitle">
           <h1 id="authGateTitle">Reserva tu laboratorio en <span translate="no">PoliSocioLAB</span></h1>
           <p class="lead">
-            Consulta los huecos libres en tiempo real y solicita turnos de 1 a 6 horas consecutivas en los laboratorios de la Facultad.
+            Consulta los horarios disponibles y solicita turno en los laboratorios de la Facultad.
           </p>
           <p>
-            El acceso está restringido a la comunidad universitaria de Granada mediante cuenta institucional de Google <code translate="no">@go.ugr.es</code>.
+            Acceso exclusivo para la comunidad UGR con cuenta de Google <code translate="no">@go.ugr.es</code>.
           </p>
           <div class="gate-actions">
             <button id="googleLoginBtn" type="button" class="primary google-btn">
@@ -98,7 +105,14 @@
               <div class="gate-space-copy">
                 <strong>Laboratorio de radio</strong>
                 <span>Locución y control técnico</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio de radio (se abre en otra pestaña)">Más sobre el laboratorio</a>
+                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
+                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    <polyline points="15 3 21 3 21 9"/>
+                    <line x1="10" y1="14" x2="21" y2="3"/>
+                  </svg>
+                </a>
               </div>
             </li>
             <li class="gate-space-item">
@@ -106,7 +120,14 @@
               <div class="gate-space-copy">
                 <strong>Laboratorio cualitativo 1</strong>
                 <span>Grupos de discusión y entrevistas</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio cualitativo 1 (se abre en otra pestaña)">Más sobre el laboratorio</a>
+                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 1 en polisocio.ugr.es (se abre en otra pestaña)">
+                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    <polyline points="15 3 21 3 21 9"/>
+                    <line x1="10" y1="14" x2="21" y2="3"/>
+                  </svg>
+                </a>
               </div>
             </li>
             <li class="gate-space-item">
@@ -114,12 +135,19 @@
               <div class="gate-space-copy">
                 <strong>Laboratorio cualitativo 2</strong>
                 <span>Aforo compartido · Hasta 10 plazas simultáneas</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio cualitativo 2 (se abre en otra pestaña)">Más sobre el laboratorio</a>
+                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 2 en polisocio.ugr.es (se abre en otra pestaña)">
+                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    <polyline points="15 3 21 3 21 9"/>
+                    <line x1="10" y1="14" x2="21" y2="3"/>
+                  </svg>
+                </a>
               </div>
             </li>
           </ul>
           <p class="gate-footnote">
-            Horario de lunes a viernes, de 08:00 a 21:00. Las solicitudes quedan pendientes hasta confirmación por correo del personal del laboratorio.
+            Abierto de lunes a viernes, de 08:00 a 21:00. Las solicitudes requieren confirmación por correo.
           </p>
         </aside>
       </div>
@@ -130,7 +158,7 @@
       <div class="picker-head">
         <div class="picker-head-copy">
           <h1 id="spacePickerTitle" tabindex="-1">¿Qué espacio quieres utilizar?</h1>
-          <p class="picker-lead">Elige uno de los laboratorios de la Facultad para consultar los horarios disponibles y enviar tu solicitud.</p>
+          <p class="picker-lead">Elige un laboratorio para ver los horarios libres y pedir reserva.</p>
         </div>
       </div>
 
@@ -142,9 +170,16 @@
           <div class="space-card-body">
             <h2>Laboratorio de radio</h2>
             <p class="space-card-desc">Primera planta, ala B. Estudio de locución, sala de control con edición de audio y sala de grabación audiovisual con croma.</p>
-            <a class="space-info-link" data-room-info="RADIO" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio de radio (se abre en otra pestaña)">Más sobre el laboratorio</a>
             <div class="space-card-foot">
-              <button type="button" class="primary space-card-btn" data-pick-room="RADIO" aria-label="Elegir y ver horarios de Laboratorio de radio">Elegir y ver horarios</button>
+              <button type="button" class="primary space-card-btn" data-pick-room="RADIO" aria-label="Ver horarios de Laboratorio de radio">Ver horarios</button>
+              <a class="space-info-link" data-room-info="RADIO" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
+                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
             </div>
           </div>
         </article>
@@ -156,9 +191,16 @@
           <div class="space-card-body">
             <h2>Laboratorio cualitativo 1</h2>
             <p class="space-card-desc">Segunda planta, aula 27. Sala para entrevistas y grupos de discusión, con equipo de grabación y pantalla de 65 pulgadas.</p>
-            <a class="space-info-link" data-room-info="CUALITATIVO1" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio cualitativo 1 (se abre en otra pestaña)">Más sobre el laboratorio</a>
             <div class="space-card-foot">
-              <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO1" aria-label="Elegir y ver horarios de Laboratorio cualitativo 1">Elegir y ver horarios</button>
+              <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO1" aria-label="Ver horarios de Laboratorio cualitativo 1">Ver horarios</button>
+              <a class="space-info-link" data-room-info="CUALITATIVO1" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 1 en polisocio.ugr.es (se abre en otra pestaña)">
+                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
             </div>
           </div>
         </article>
@@ -171,9 +213,16 @@
             <h2>Laboratorio cualitativo 2</h2>
             <p class="space-card-mode">Aforo compartido · Hasta 10 plazas</p>
             <p class="space-card-desc">Segunda planta, aula 27. Puestos Mac para análisis cualitativo y edición audiovisual, con programas como NVivo, ATLAS.ti y DaVinci Resolve.</p>
-            <a class="space-info-link" data-room-info="CUALITATIVO2" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio cualitativo 2 (se abre en otra pestaña)">Más sobre el laboratorio</a>
             <div class="space-card-foot">
-              <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO2" aria-label="Elegir y ver horarios de Laboratorio cualitativo 2">Elegir y ver horarios</button>
+              <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO2" aria-label="Ver horarios de Laboratorio cualitativo 2">Ver horarios</button>
+              <a class="space-info-link" data-room-info="CUALITATIVO2" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 2 en polisocio.ugr.es (se abre en otra pestaña)">
+                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
             </div>
           </div>
         </article>
@@ -184,9 +233,9 @@
       <header class="picker-head">
         <div class="picker-head-copy">
           <h1 id="myBookingsTitle" tabindex="-1">Mis reservas</h1>
-          <p class="picker-lead">Consulta el estado y el historial de tus solicitudes.</p>
+          <p class="picker-lead">Estado e historial de tus solicitudes.</p>
         </div>
-        <button id="newBookingBtn" type="button" class="primary">Consultar disponibilidad</button>
+        <button id="newBookingBtn" type="button" class="primary">Nueva reserva</button>
       </header>
 
       <div class="bookings-sheet">
@@ -291,7 +340,14 @@
           <img id="detailSpaceImg" src="assets/space-radio.webp" width="958" height="1128" alt="Cabina y mesa de control del Laboratorio de radio">
           <figcaption>
             <span id="detailSpaceCaption">Cabina de locución y control técnico.</span>
-            <a id="detailSpaceInfo" class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Más sobre el laboratorio de radio (se abre en otra pestaña)">Más sobre el laboratorio</a>
+            <a id="detailSpaceInfo" class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
+              <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                <polyline points="15 3 21 3 21 9"/>
+                <line x1="10" y1="14" x2="21" y2="3"/>
+              </svg>
+            </a>
           </figcaption>
         </figure>
       </aside>
@@ -372,21 +428,36 @@
 
     <form id="requestForm" novalidate>
       <div id="requestModeField" class="field" hidden>
-        <label for="requestMode">Qué quieres reservar</label>
-        <select id="requestMode" autocomplete="off">
-          <option value="seat">Una plaza</option>
-          <option value="whole-room">Sala completa para docencia</option>
-        </select>
+        <label id="seatStepperLabel" for="seatCountInput">Plazas a reservar</label>
+        <div class="seat-stepper" role="group" aria-labelledby="seatStepperLabel">
+          <button id="seatDecBtn" type="button" class="seat-stepper-btn" aria-label="Reducir número de plazas">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+          <div class="seat-stepper-readout">
+            <input id="seatCountInput" name="seat_count" type="number" inputmode="numeric" min="1" max="10" value="1" autocomplete="off" aria-describedby="seatStepperHint">
+            <span id="seatCountUnit" class="seat-stepper-unit">plaza</span>
+          </div>
+          <button id="seatIncBtn" type="button" class="seat-stepper-btn" aria-label="Aumentar número de plazas">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+          <button id="seatWholeRoomBtn" type="button" class="seat-stepper-all" aria-pressed="false" hidden>Sala completa (10)</button>
+        </div>
+        <span id="seatStepperHint" class="hint"></span>
       </div>
       <div class="field">
         <label for="duration">Duración</label>
-        <span id="durationHint" class="hint">Puedes reservar varias horas consecutivas mientras el espacio esté libre.</span>
+        <span id="durationHint" class="hint">Solo se muestran horas seguidas disponibles.</span>
         <select id="duration" name="duration" autocomplete="off" required aria-describedby="durationHint"></select>
       </div>
 
       <div class="field">
         <label for="purpose">Motivo o asignatura</label>
-        <span id="purposeHint" class="hint">Indica brevemente la práctica, entrevista de TFG o grupo de discusión.</span>
+        <span id="purposeHint" class="hint">Actividad, práctica o asignatura.</span>
         <textarea
           id="purpose"
           name="purpose"
@@ -404,7 +475,7 @@
             <line x1="12" y1="8" x2="12" y2="12"/>
             <line x1="12" y1="16" x2="12.01" y2="16"/>
           </svg>
-          <span>Escribe al menos 3 caracteres válidos indicando el motivo o la asignatura.</span>
+          <span>Escribe el motivo o la asignatura (mínimo 3 caracteres).</span>
         </div>
         <div class="field-footer">
           <span id="purposeCounter" class="char-counter">0 / 400</span>
@@ -420,6 +491,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=oidc-directo"></script>
+  <script type="module" src="app.js?v=clarify"></script>
 </body>
 </html>

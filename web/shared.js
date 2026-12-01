@@ -116,9 +116,17 @@ export function mondayOf(iso) {
   return addDays(iso, -(isoDay - 1));
 }
 
-export function computeConsecutiveHours(slots, room, start, resourceId, maxHours = 6) {
+export function computeConsecutiveHours(
+  slots,
+  room,
+  start,
+  resourceId,
+  maxHours = 6,
+  seatCount = 1
+) {
   const roomSlots = (slots || []).filter((s) => s.room === room);
   const isCapacityPool = room === 'CUALITATIVO2' && resourceId === 'CUALITATIVO2';
+  const requiredSeats = Math.max(1, Number(seatCount) || 1);
   let cursor = start;
   let sharedCandidates = null;
   const options = [];
@@ -131,7 +139,7 @@ export function computeConsecutiveHours(slots, room, start, resourceId, maxHours
         sharedCandidates === null
           ? [...next.available]
           : sharedCandidates.filter((id) => next.available.includes(id));
-      if (!sharedCandidates.length) break;
+      if (sharedCandidates.length < requiredSeats) break;
     } else if (resourceId === TEACHING_ROOM_ID ? !next.whole_room_available : !next.available.includes(resourceId)) {
       break;
     }
@@ -145,6 +153,20 @@ export function computeConsecutiveHours(slots, room, start, resourceId, maxHours
     cursor = next.end;
   }
   return options;
+}
+
+export function formatBookingResourceLabel(booking) {
+  const resourceId = booking?.resource_id || '';
+  if (resourceId === TEACHING_ROOM_ID) {
+    return RESOURCE_LABELS[TEACHING_ROOM_ID];
+  }
+  const seatCount = Array.isArray(booking?.seat_ids)
+    ? booking.seat_ids.length
+    : Number(booking?.seat_count) || 1;
+  if (seatCount > 1 && /^C(0[1-9]|10)$|^CUALITATIVO2$/.test(resourceId)) {
+    return `${ROOM_NAMES.CUALITATIVO2} (${seatCount} plazas)`;
+  }
+  return RESOURCE_LABELS[resourceId] || resourceId;
 }
 
 export function formatMadridToday() {
@@ -368,4 +390,53 @@ export function initAccessibleValidation(root = document) {
     },
     true
   );
+}
+
+export function classifySlotOccupancy(slot, capacity = 1) {
+  const total = Math.max(1, Number(capacity) || 1);
+  const freeCount = Math.min(total, Array.isArray(slot?.available) ? slot.available.length : 0);
+  const occupiedCount = Math.max(0, total - freeCount);
+  const hasBreakdown =
+    Number.isInteger(slot?.blocked_count) && Number.isInteger(slot?.booked_count);
+
+  const blockedCount = hasBreakdown
+    ? Math.max(0, Math.min(occupiedCount, slot.blocked_count))
+    : 0;
+  const bookedCount = hasBreakdown
+    ? Math.max(0, Math.min(occupiedCount - blockedCount, slot.booked_count))
+    : 0;
+  const unknownOccupied = Math.max(0, occupiedCount - blockedCount - bookedCount);
+
+  let state = 'AVAILABLE';
+  if (freeCount === 0) {
+    if (blockedCount > 0 && bookedCount === 0 && unknownOccupied === 0) {
+      state = 'BLOQUEADO';
+    } else if (bookedCount > 0 && blockedCount === 0 && unknownOccupied === 0) {
+      state = 'RESERVADO';
+    } else if (bookedCount > 0 && blockedCount > 0) {
+      state = 'MIXTO';
+    } else {
+      state = 'COMPLETO';
+    }
+  }
+
+  return {
+    total,
+    freeCount,
+    bookedCount,
+    blockedCount,
+    unknownOccupied,
+    state,
+  };
+}
+
+export function formatSlotOccupancyDetail({ bookedCount = 0, blockedCount = 0 } = {}) {
+  const parts = [];
+  if (bookedCount > 0) {
+    parts.push(`${bookedCount} ${bookedCount === 1 ? 'reservada' : 'reservadas'}`);
+  }
+  if (blockedCount > 0) {
+    parts.push(`${blockedCount} ${blockedCount === 1 ? 'bloqueada' : 'bloqueadas'}`);
+  }
+  return parts.join(' · ');
 }

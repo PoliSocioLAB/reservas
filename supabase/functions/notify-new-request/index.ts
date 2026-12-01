@@ -284,7 +284,7 @@ Deno.serve(async (req) => {
       .eq('status', 'PENDIENTE')
       .is('staff_notified_at', null)
       .gte('created_at', tenMinutesAgo)
-      .select('id, requester_name, requester_email, purpose, resource_id, booking_date, start_time, end_time, resources(label)')
+      .select('id, requester_name, requester_email, purpose, resource_id, seat_ids, booking_date, start_time, end_time, resources(label)')
       .maybeSingle();
 
     if (claimErr) {
@@ -299,9 +299,15 @@ Deno.serve(async (req) => {
     }
 
     const resourceRel = booking.resources as { label?: string } | { label?: string }[] | null;
-    const resourceLabel = Array.isArray(resourceRel)
-      ? resourceRel[0]?.label || booking.resource_id
-      : resourceRel?.label || booking.resource_id;
+    const seatIds = Array.isArray((booking as { seat_ids?: unknown }).seat_ids)
+      ? ((booking as { seat_ids?: string[] }).seat_ids ?? [])
+      : [];
+    const resourceLabel =
+      seatIds.length > 1
+        ? `Laboratorio cualitativo 2 (${seatIds.length} plazas)`
+        : Array.isArray(resourceRel)
+          ? resourceRel[0]?.label || booking.resource_id
+          : resourceRel?.label || booking.resource_id;
 
     const { subject, html, text } = buildStaffAlertEmail(
       { ...booking, resource_label: resourceLabel },
