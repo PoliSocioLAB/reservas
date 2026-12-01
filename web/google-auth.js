@@ -119,7 +119,7 @@ export function describeGoogleCallbackError(code) {
     case 'access_denied':
       return 'Has cancelado el inicio de sesión con Google. Puedes intentarlo de nuevo cuando quieras.';
     case 'invalid_state':
-      return 'El inicio de sesión con Google ha caducado o no se ha podido validar. Vuelve a pulsar «Iniciar sesión».';
+      return 'El inicio de sesión con Google ha caducado o no se ha podido validar. Vuelve a pulsar «Entrar con Google».';
     default:
       return `No se pudo completar el inicio de sesión con Google (${code}). Reinténtalo.`;
   }
