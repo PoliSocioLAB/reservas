@@ -11,9 +11,17 @@ import {
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js?v=docencia';
+import {
+  takeGoogleCallback,
+  startGoogleSignIn,
+  describeGoogleCallbackError,
+} from './google-auth.js?v=oidc-directo';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
+const useDirectGoogle = configured && Boolean(CONFIG.GOOGLE_CLIENT_ID);
+// Debe ejecutarse antes de crear el cliente Supabase para que este no intente procesar el fragmento.
+const googleCallback = useDirectGoogle ? takeGoogleCallback() : null;
 const supabase = configured
   ? createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
       auth: {
@@ -675,6 +683,19 @@ $('googleStaffLoginBtn').addEventListener('click', async () => {
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
   setStatus('Redirigiendo a Google (@go.ugr.es)…', 'info');
+  if (useDirectGoogle) {
+    try {
+      await startGoogleSignIn({
+        clientId: CONFIG.GOOGLE_CLIENT_ID,
+        hostedDomain: CONFIG.GOOGLE_HOSTED_DOMAIN || 'go.ugr.es',
+      });
+    } catch (err) {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      setStatus(`No se pudo iniciar sesión con Google (${err?.message || err}). Reinténtalo o comprueba tu conexión.`, 'error');
+    }
+    return;
+  }
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -827,3 +848,25 @@ if (supabase) {
 }
 
 checkSession();
+
+if (googleCallback?.error) {
+  setStatus(
+    describeGoogleCallbackError(googleCallback.error),
+    googleCallback.error === 'access_denied' ? 'info' : 'error'
+  );
+} else if (googleCallback?.idToken) {
+  setStatus('Completando el inicio de sesión con Google…', 'info');
+  supabase.auth
+    .signInWithIdToken({
+      provider: 'google',
+      token: googleCallback.idToken,
+      nonce: googleCallback.nonce,
+    })
+    .then(({ error }) => {
+      if (error) {
+        setStatus(`No se pudo completar el inicio de sesión con Google (${error.message}). Reinténtalo.`, 'error');
+      } else if ($('status').textContent.startsWith('Completando el inicio de sesión')) {
+        setStatus('');
+      }
+    });
+}

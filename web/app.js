@@ -19,9 +19,17 @@ import {
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js?v=docencia';
+import {
+  takeGoogleCallback,
+  startGoogleSignIn,
+  describeGoogleCallbackError,
+} from './google-auth.js?v=oidc-directo';
 
 const $ = (id) => document.getElementById(id);
 const demoMode = !isConfigured();
+const useDirectGoogle = !demoMode && Boolean(CONFIG.GOOGLE_CLIENT_ID);
+// Debe ejecutarse antes de crear el cliente Supabase para que este no intente procesar el fragmento.
+const googleCallback = useDirectGoogle ? takeGoogleCallback() : null;
 const supabase = demoMode
   ? null
   : createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
@@ -837,6 +845,21 @@ async function signInWithGoogle() {
   setStatus('Redirigiendo a Google (@go.ugr.es)…', 'info');
   if (state.showingBookings) sessionStorage.setItem('polisociolab-open-bookings', '1');
 
+  if (useDirectGoogle) {
+    try {
+      await startGoogleSignIn({
+        clientId: CONFIG.GOOGLE_CLIENT_ID,
+        hostedDomain: CONFIG.GOOGLE_HOSTED_DOMAIN || 'go.ugr.es',
+      });
+    } catch (err) {
+      sessionStorage.removeItem('polisociolab-open-bookings');
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
+      setStatus(`No se pudo iniciar sesión con Google (${err?.message || err}). Reinténtalo o comprueba tu conexión.`, 'error');
+    }
+    return;
+  }
+
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
@@ -1068,10 +1091,51 @@ initAccessibleValidation();
 if (demoMode) {
   syncAuthSession(null);
 } else {
+  // Mensaje que se mantiene en la pantalla de acceso mientras no haya sesión (vuelta de Google).
+  let pendingGateMessage = null;
+  if (googleCallback?.idToken) {
+    pendingGateMessage = { text: 'Completando el inicio de sesión con Google…', kind: 'info' };
+  } else if (googleCallback?.error) {
+    sessionStorage.removeItem('polisociolab-open-bookings');
+    pendingGateMessage = {
+      text: describeGoogleCallbackError(googleCallback.error),
+      kind: googleCallback.error === 'access_denied' ? 'info' : 'error',
+    };
+  }
+  const handleSession = (session, opts) => {
+    if (!session && pendingGateMessage) {
+      showAuthGate(pendingGateMessage.text, pendingGateMessage.kind);
+      return;
+    }
+    if (session) pendingGateMessage = null;
+    syncAuthSession(session, opts);
+  };
+
   supabase.auth.onAuthStateChange((event, session) => {
-    syncAuthSession(session, { recheckStaff: event === 'TOKEN_REFRESHED' });
+    handleSession(session, { recheckStaff: event === 'TOKEN_REFRESHED' });
   });
   supabase.auth.getSession().then(({ data: { session } }) => {
-    syncAuthSession(session);
+    handleSession(session);
   });
+
+  if (googleCallback?.idToken) {
+    supabase.auth
+      .signInWithIdToken({
+        provider: 'google',
+        token: googleCallback.idToken,
+        nonce: googleCallback.nonce,
+      })
+      .then(({ error }) => {
+        if (!error) {
+          if ($('status').textContent.startsWith('Completando el inicio de sesión')) setStatus('');
+          return;
+        }
+        sessionStorage.removeItem('polisociolab-open-bookings');
+        pendingGateMessage = {
+          text: `No se pudo completar el inicio de sesión con Google (${error.message}). Reinténtalo.`,
+          kind: 'error',
+        };
+        showAuthGate(pendingGateMessage.text, pendingGateMessage.kind);
+      });
+  }
 }

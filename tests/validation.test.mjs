@@ -267,3 +267,103 @@ test('filtra de forma segura la URL de avatar de Google y prioriza identity_data
     ''
   );
 });
+
+test('login directo con Google (OIDC id_token): URL, state y nonce', async () => {
+  const {
+    buildGoogleAuthUrl,
+    takeGoogleCallback,
+    getGoogleRedirectUri,
+    sha256Hex,
+    GOOGLE_OIDC_STORAGE_KEY,
+  } = await import('../web/google-auth.js');
+
+  const memoryStorage = () => {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => m.set(k, String(v)),
+      removeItem: (k) => m.delete(k),
+    };
+  };
+
+  assert.equal(
+    getGoogleRedirectUri({ origin: 'https://laboratorio-polisociolab.github.io', pathname: '/reservas/' }),
+    'https://laboratorio-polisociolab.github.io/reservas/index.html'
+  );
+  assert.equal(
+    getGoogleRedirectUri({ origin: 'https://laboratorio-polisociolab.github.io', pathname: '/reservas/admin.html' }),
+    'https://laboratorio-polisociolab.github.io/reservas/admin.html'
+  );
+
+  const storage = memoryStorage();
+  const now = 1_800_000_000_000;
+  const url = new URL(
+    await buildGoogleAuthUrl({
+      clientId: 'cliente.apps.googleusercontent.com',
+      redirectUri: 'https://laboratorio-polisociolab.github.io/reservas/index.html',
+      hostedDomain: 'go.ugr.es',
+      storage,
+      now,
+    })
+  );
+  assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+  assert.equal(url.searchParams.get('response_type'), 'id_token');
+  assert.equal(url.searchParams.get('hd'), 'go.ugr.es');
+  assert.equal(url.searchParams.get('scope'), 'openid email profile');
+  const saved = JSON.parse(storage.getItem(GOOGLE_OIDC_STORAGE_KEY));
+  assert.equal(url.searchParams.get('state'), saved.state);
+  // Supabase compara SHA-256(hex) del nonce en claro con el nonce del id_token.
+  assert.equal(url.searchParams.get('nonce'), await sha256Hex(saved.nonce));
+  assert.notEqual(url.searchParams.get('nonce'), saved.nonce);
+
+  const fakeLoc = (hash) => ({ hash, pathname: '/reservas/index.html', search: '?vista=mis-reservas' });
+  let replaced = '';
+  const hist = { state: null, replaceState: (_s, _t, u) => { replaced = u; } };
+
+  assert.equal(takeGoogleCallback({ loc: fakeLoc(''), hist, storage, now }), null);
+  assert.equal(takeGoogleCallback({ loc: fakeLoc('#mainContent'), hist, storage, now }), null);
+  assert.ok(storage.getItem(GOOGLE_OIDC_STORAGE_KEY), 'No debe consumir el estado si no es una vuelta de Google');
+
+  const ok = takeGoogleCallback({
+    loc: fakeLoc(`#state=${saved.state}&id_token=abc.def.ghi`),
+    hist,
+    storage,
+    now: now + 5000,
+  });
+  assert.deepEqual(ok, { idToken: 'abc.def.ghi', nonce: saved.nonce });
+  assert.equal(replaced, '/reservas/index.html?vista=mis-reservas');
+  assert.equal(storage.getItem(GOOGLE_OIDC_STORAGE_KEY), null, 'El estado es de un solo uso');
+
+  // Repetición del mismo fragmento: rechazada.
+  assert.deepEqual(
+    takeGoogleCallback({ loc: fakeLoc(`#state=${saved.state}&id_token=abc`), hist, storage, now }),
+    { error: 'invalid_state' }
+  );
+
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's1', nonce: 'n1', createdAt: now }));
+  assert.deepEqual(
+    takeGoogleCallback({ loc: fakeLoc('#state=otro&id_token=abc'), hist, storage, now }),
+    { error: 'invalid_state' }
+  );
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's1', nonce: 'n1', createdAt: now }));
+  assert.deepEqual(
+    takeGoogleCallback({ loc: fakeLoc('#state=s1&id_token=abc'), hist, storage, now: now + 60 * 60 * 1000 }),
+    { error: 'invalid_state' }
+  );
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's1', nonce: 'n1', createdAt: now }));
+  assert.deepEqual(
+    takeGoogleCallback({ loc: fakeLoc('#state=s1&error=access_denied'), hist, storage, now }),
+    { error: 'access_denied' }
+  );
+});
+
+test('app y admin consumen la vuelta de Google antes de crear el cliente Supabase', () => {
+  for (const file of ['web/app.js', 'web/admin.js']) {
+    const js = fs.readFileSync(path.join(root, file), 'utf8');
+    const takeIdx = js.indexOf('takeGoogleCallback()');
+    const clientIdx = js.indexOf('createClient(CONFIG.SUPABASE_URL');
+    assert.ok(takeIdx > 0 && clientIdx > 0 && takeIdx < clientIdx, `${file}: orden incorrecto`);
+    assert.match(js, /signInWithIdToken\(\{\s*provider: 'google'/);
+    assert.match(js, /signInWithOAuth\(/, `${file}: debe conservar el flujo clásico como respaldo`);
+  }
+});
