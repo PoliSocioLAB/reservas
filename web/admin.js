@@ -17,7 +17,7 @@ import {
   startGoogleSignIn,
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
-import { enhanceDateInput } from './calendar-picker.js?v=calendario-mensual';
+import { enhanceDateInput } from './calendar-picker.js?v=festivos';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
@@ -581,6 +581,112 @@ async function renderBlocks() {
   }
 }
 
+const HOLIDAY_SCOPE_LABELS = {
+  NACIONAL: 'España',
+  ANDALUCIA: 'Andalucía',
+  GRANADA: 'Granada',
+  FACULTAD: 'Facultad',
+};
+
+async function renderHolidays() {
+  const box = $('holidaysList');
+  if (!box) return;
+  const today = formatMadridToday();
+  const { data, error } = await supabase
+    .from('holidays')
+    .select('*')
+    .gte('holiday_date', today)
+    .order('holiday_date', { ascending: true })
+    .limit(60);
+
+  box.replaceChildren();
+  if (error) {
+    renderEmpty(
+      box,
+      'No se pudieron cargar los festivos',
+      `${error.message} Pulsa «Actualizar» para reintentarlo.`
+    );
+    return;
+  }
+
+  if (!data || !data.length) {
+    renderEmpty(
+      box,
+      'No hay festivos próximos registrados',
+      'Pulsa «Sincronizar festivos» para cargar el calendario oficial de España, Andalucía y Granada.'
+    );
+    return;
+  }
+
+  for (const h of data) {
+    const row = document.createElement('div');
+    row.className = 'block-row';
+
+    const copy = document.createElement('div');
+    copy.className = 'block-copy';
+    const title = document.createElement('strong');
+    title.textContent = `${formatDateShortEs(h.holiday_date)} · ${h.name}`;
+    const meta = document.createElement('span');
+    const scopeLabel = HOLIDAY_SCOPE_LABELS[h.scope] || h.scope;
+    meta.textContent = h.active
+      ? `${scopeLabel} · Cerrado para reservas`
+      : `${scopeLabel} · Desactivado (abierto excepcionalmente)`;
+    copy.append(title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'admin-actions';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.textContent = h.active ? 'Abrir este día' : 'Volver a cerrar';
+    toggleBtn.addEventListener('click', async () => {
+      toggleBtn.disabled = true;
+      const { error: updErr } = await supabase
+        .from('holidays')
+        .update({ active: !h.active, updated_at: new Date().toISOString() })
+        .eq('holiday_date', h.holiday_date);
+      if (updErr) {
+        toggleBtn.disabled = false;
+        setStatus(`No se pudo actualizar el festivo (${updErr.message}).`, 'error');
+        return;
+      }
+      await renderHolidays();
+      setStatus(
+        h.active
+          ? `Día ${formatDateShortEs(h.holiday_date)} abierto excepcionalmente.`
+          : `Festivo ${formatDateShortEs(h.holiday_date)} activado de nuevo.`,
+        'ok'
+      );
+    });
+    actions.appendChild(toggleBtn);
+
+    if (h.source === 'MANUAL') {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'danger';
+      delBtn.textContent = 'Eliminar';
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        const { error: delErr } = await supabase
+          .from('holidays')
+          .delete()
+          .eq('holiday_date', h.holiday_date);
+        if (delErr) {
+          delBtn.disabled = false;
+          setStatus(`No se pudo eliminar el festivo (${delErr.message}).`, 'error');
+          return;
+        }
+        await renderHolidays();
+        setStatus('Festivo eliminado.', 'ok');
+      });
+      actions.appendChild(delBtn);
+    }
+
+    row.append(copy, actions);
+    box.appendChild(row);
+  }
+}
+
 async function refreshData(statusMessage = '', statusKind = 'ok') {
   const [pendingRes, historyRes] = await Promise.all([
     supabase
@@ -599,7 +705,7 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
 
   if (pendingRes.error || historyRes.error) {
     const err = pendingRes.error || historyRes.error;
-    setStatus(`No se pudieron cargar las solicitudes (${err.message}). Comprueba tu conexión y pulsa «Actualizar datos».`, 'error');
+    setStatus(`No se pudieron cargar las solicitudes (${err.message}). Comprueba tu conexión y pulsa «Actualizar».`, 'error');
     return;
   }
 
@@ -608,7 +714,7 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
   updateKpis();
   renderPending();
   renderHistory();
-  await renderBlocks();
+  await Promise.all([renderBlocks(), renderHolidays()]);
   if (statusMessage) setStatus(statusMessage, statusKind);
 }
 
@@ -676,6 +782,10 @@ async function checkSession() {
   });
   $('blockDate').value = formatMadridToday();
   blockDatePicker.sync();
+  if ($('holidayDate')) {
+    $('holidayDate').value = formatMadridToday();
+    holidayDatePicker.sync();
+  }
   selectTab(activeTab);
   await refreshData();
 }
@@ -844,6 +954,73 @@ const blockDatePicker = enhanceDateInput($('blockDate'), {
   markWeekends: true,
   fullWidth: true,
   footerNote: 'Fecha del bloqueo',
+});
+
+const holidayDatePicker = enhanceDateInput($('holidayDate'), {
+  markWeekends: true,
+  fullWidth: true,
+  footerNote: 'Fecha del festivo',
+});
+
+$('syncHolidaysBtn')?.addEventListener('click', async () => {
+  const btn = $('syncHolidaysBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  const prev = btn.textContent;
+  btn.textContent = 'Sincronizando…';
+  try {
+    const { data, error } = await supabase.functions.invoke('sync-holidays', { body: {} });
+    if (error) throw new Error(error.message);
+    if (data?.error) throw new Error(data.error);
+    await renderHolidays();
+    const added = Number(data?.added) || 0;
+    setStatus(
+      added > 0
+        ? `Festivos sincronizados (${added} nuevos añadidos para ${(data.years || []).join(' y ')}).`
+        : `Calendario de festivos al día para ${(data?.years || []).join(' y ')}.`,
+      'ok'
+    );
+  } catch (err) {
+    setStatus(`No se pudieron sincronizar los festivos (${err?.message || err}).`, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = prev;
+  }
+});
+
+$('holidayForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const date = $('holidayDate')?.value || '';
+  const name = ($('holidayName')?.value || '').trim();
+  if (!date || name.length < 2) {
+    setStatus('Indica una fecha y el nombre del festivo (mínimo 2 caracteres).', 'error');
+    return;
+  }
+  const btn = $('addHolidayBtn');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const { error } = await supabase.from('holidays').upsert(
+    {
+      holiday_date: date,
+      name,
+      scope: 'FACULTAD',
+      source: 'MANUAL',
+      active: true,
+      created_by: currentUserEmail,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'holiday_date' }
+  );
+  btn.disabled = false;
+  if (error) {
+    setStatus(`No se pudo guardar el festivo (${error.message}).`, 'error');
+    return;
+  }
+  $('holidayName').value = '';
+  await renderHolidays();
+  setStatus(`Festivo guardado (${formatDateShortEs(date)} · ${name}).`, 'ok');
 });
 
 readInitialAdminParams();

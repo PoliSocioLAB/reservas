@@ -475,3 +475,27 @@ test('reserva multi-plaza calcula horas consecutivas, formatea etiquetas y valid
   assert.match(sqlMulti, /bookings_multi_seats_valid/);
   assert.match(sqlMulti, /trg_bookings_check_cualitativo2_seats/);
 });
+
+test('migración 013 y Edge Function sync-holidays bloquean festivos de España, Andalucía y Granada', () => {
+  const sqlHolidays = fs.readFileSync(
+    path.join(root, 'supabase/migrations/013_holidays.sql'),
+    'utf8'
+  );
+  assert.match(sqlHolidays, /create table if not exists public\.holidays/i);
+  assert.match(sqlHolidays, /get_active_holiday/);
+  assert.match(sqlHolidays, /Corpus Christi \(Granada\)/);
+  assert.match(sqlHolidays, /Día de la Toma de Granada/);
+  assert.match(sqlHolidays, /'holiday_name'/);
+  assert.match(sqlHolidays, /'holidays'/);
+
+  const fnSync = fs.readFileSync(
+    path.join(root, 'supabase/functions/sync-holidays/index.ts'),
+    'utf8'
+  );
+  assert.match(fnSync, /hasOAuthAmr/);
+  assert.match(fnSync, /staff_users/);
+  assert.match(fnSync, /date\.nager\.at/);
+  assert.match(fnSync, /openholidaysapi\.org/);
+  assert.match(fnSync, /computeEasterSunday/);
+  assert.doesNotMatch(fnSync, /'Access-Control-Allow-Origin': '\*'/);
+});

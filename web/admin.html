@@ -8,7 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
   <title>Panel de gestión · PoliSocioLAB (UGR)</title>
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=plazas-stepper">
+  <link rel="stylesheet" href="styles.css?v=festivos">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -286,6 +286,41 @@
                 <div class="skeleton-bar"></div>
               </div>
             </div>
+
+            <div class="sheet-header admin-section-gap">
+              <h2 id="holidaysTitle">Festivos (España, Andalucía y Granada)</h2>
+              <button id="syncHolidaysBtn" type="button">Sincronizar festivos</button>
+            </div>
+            <div class="block-form-sheet">
+              <form id="holidayForm" novalidate aria-labelledby="holidaysTitle">
+                <div class="form-grid-2">
+                  <div class="field">
+                    <label for="holidayDate">Fecha</label>
+                    <input id="holidayDate" name="holiday_date" type="date" autocomplete="off" required>
+                  </div>
+                  <div class="field">
+                    <label for="holidayName">Nombre del festivo</label>
+                    <input
+                      id="holidayName"
+                      name="name"
+                      type="text"
+                      maxlength="120"
+                      autocomplete="off"
+                      required
+                      placeholder="Ej.: Patrón de la Facultad, cierre de Navidad…"
+                    >
+                  </div>
+                </div>
+                <button id="addHolidayBtn" type="submit">Añadir festivo de la Facultad</button>
+              </form>
+            </div>
+            <div id="holidaysList" class="sheet">
+              <div class="skeleton-row">
+                <div class="skeleton-bar"></div>
+                <div class="skeleton-bar"></div>
+                <div class="skeleton-bar"></div>
+              </div>
+            </div>
           </section>
         </div>
       </div>
@@ -343,6 +378,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=clarify"></script>
+  <script type="module" src="admin.js?v=festivos"></script>
 </body>
 </html>

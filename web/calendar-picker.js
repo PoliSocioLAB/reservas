@@ -142,6 +142,7 @@ export function enhanceDateInput(
     fullWidth = false,
     footerNote = '',
     todayIso = formatMadridToday,
+    getHolidays = () => ({}),
   } = {}
 ) {
   if (!input || input.dataset.calendarEnhanced === 'true') {
@@ -274,6 +275,7 @@ export function enhanceDateInput(
     const selected = ISO_DATE_RE.test(input.value) ? input.value : '';
     const min = input.min || '';
     const max = input.max || '';
+    const holidays = getHolidays() || {};
 
     titleEl.textContent = formatMonthTitleEs(viewYear, viewMonth);
 
@@ -306,14 +308,22 @@ export function enhanceDateInput(
       const disabled = isOutOfRange(cell.iso, min, max);
       btn.disabled = disabled;
 
+      const holidayName = holidays[cell.iso] || '';
       if (!cell.inMonth) btn.classList.add('is-outside');
       if (markWeekends && cell.isWeekend) btn.classList.add('is-weekend');
+      if (holidayName) {
+        btn.classList.add('is-holiday');
+        btn.title = `Festivo: ${holidayName}`;
+      }
       if (cell.iso === today) btn.classList.add('is-today');
 
       const isSelected = cell.iso === selected;
       btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
       if (cell.iso === today) btn.setAttribute('aria-current', 'date');
-      btn.setAttribute('aria-label', `${formatDateShortEs(cell.iso)}${cell.iso === today ? ', hoy' : ''}`);
+      btn.setAttribute(
+        'aria-label',
+        `${formatDateShortEs(cell.iso)}${cell.iso === today ? ', hoy' : ''}${holidayName ? `, festivo: ${holidayName}` : ''}`
+      );
       btn.tabIndex = cell.iso === activeTarget ? 0 : -1;
 
       if (cell.iso === activeTarget) focusButton = btn;

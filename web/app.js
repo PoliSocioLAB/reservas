@@ -27,7 +27,7 @@ import {
   startGoogleSignIn,
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
-import { enhanceDateInput } from './calendar-picker.js?v=calendario-mensual';
+import { enhanceDateInput } from './calendar-picker.js?v=festivos';
 
 const $ = (id) => document.getElementById(id);
 const demoMode = !isConfigured();
@@ -159,6 +159,25 @@ const demoState = {
   blocks: demoMode ? createSyntheticDemoBlocks() : [],
 };
 
+const DEMO_HOLIDAYS = {
+  '2026-01-01': 'Año Nuevo',
+  '2026-01-02': 'Día de la Toma de Granada',
+  '2026-01-06': 'Epifanía del Señor',
+  '2026-02-28': 'Día de Andalucía',
+  '2026-04-02': 'Jueves Santo',
+  '2026-04-03': 'Viernes Santo',
+  '2026-05-01': 'Fiesta del Trabajo',
+  '2026-06-04': 'Corpus Christi (Granada)',
+  '2026-08-15': 'Asunción de la Virgen',
+  '2026-10-12': 'Fiesta Nacional de España',
+  '2026-11-01': 'Todos los Santos',
+  '2026-11-02': 'Todos los Santos (traslado a lunes)',
+  '2026-12-06': 'Día de la Constitución Española',
+  '2026-12-07': 'Día de la Constitución (traslado a lunes)',
+  '2026-12-08': 'Inmaculada Concepción',
+  '2026-12-25': 'Navidad',
+};
+
 function buildDemoAvailability(requestedDate) {
   const today = formatMadridToday();
   const lastDate = addDays(today, 60);
@@ -167,9 +186,10 @@ function buildDemoAvailability(requestedDate) {
   if (date > lastDate) date = lastDate;
 
   const isoDay = new Date(date + 'T00:00:00Z').getUTCDay() || 7;
+  const holidayName = DEMO_HOLIDAYS[date] || null;
   const slots = [];
 
-  if (isoDay >= 1 && isoDay <= 5) {
+  if (isoDay >= 1 && isoDay <= 5 && !holidayName) {
     const rooms = [
       { room: 'RADIO', ids: ['RADIO'] },
       { room: 'CUALITATIVO1', ids: ['CUALITATIVO1'] },
@@ -222,7 +242,15 @@ function buildDemoAvailability(requestedDate) {
       }
     }
   }
-  return { date, today, last_date: lastDate, can_request_whole_room: true, slots };
+  return {
+    date,
+    today,
+    last_date: lastDate,
+    can_request_whole_room: true,
+    holiday_name: holidayName,
+    holidays: DEMO_HOLIDAYS,
+    slots,
+  };
 }
 
 function readInitialUrlParams() {
@@ -243,6 +271,8 @@ const state = {
   date: initialUrl.date,
   today: '',
   lastDate: '',
+  holidayName: '',
+  holidays: {},
   slots: [],
   activeSlot: null,
   selectedResource: '',
@@ -298,9 +328,9 @@ function clampDate(iso) {
 
 function nextWeekdayAfter(iso) {
   let cursor = addDays(iso, 1);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 30; i++) {
     const isoDay = new Date(cursor + 'T00:00:00Z').getUTCDay() || 7;
-    if (isoDay >= 1 && isoDay <= 5) return clampDate(cursor);
+    if (isoDay >= 1 && isoDay <= 5 && !state.holidays[cursor]) return clampDate(cursor);
     cursor = addDays(cursor, 1);
   }
   return clampDate(cursor);
@@ -464,14 +494,24 @@ function renderWeek() {
     const d = addDays(first, i);
     const isoDay = new Date(d + 'T00:00:00Z').getUTCDay() || 7;
     const isWeekend = isoDay >= 6;
+    const holidayName = state.holidays[d] || '';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = isWeekend ? 'day-btn is-weekend' : 'day-btn';
+    btn.className = isWeekend
+      ? 'day-btn is-weekend'
+      : holidayName
+        ? 'day-btn is-holiday'
+        : 'day-btn';
     btn.disabled = d < state.today || d > state.lastDate;
+    if (holidayName) btn.title = `Festivo: ${holidayName}`;
     if (d === state.date) btn.setAttribute('aria-current', 'date');
     btn.setAttribute(
       'aria-label',
-      isWeekend ? `${formatDateLongEs(d)} (cerrado)` : formatDateLongEs(d)
+      isWeekend
+        ? `${formatDateLongEs(d)} (cerrado)`
+        : holidayName
+          ? `${formatDateLongEs(d)} (festivo: ${holidayName})`
+          : formatDateLongEs(d)
     );
 
     const wd = document.createElement('small');
@@ -521,16 +561,19 @@ function renderSelectedRoomSlots() {
   summary.hidden = list.length > 0 && !isCapacityPool;
   summary.textContent = list.length
     ? 'Hasta 10 plazas por franja'
-    : 'Cerrado este día';
+    : state.holidayName
+      ? `Festivo · ${state.holidayName}`
+      : 'Cerrado este día';
 
   if (!list.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     const title = document.createElement('strong');
-    title.textContent = 'Cerrado este día';
+    title.textContent = state.holidayName ? `Festivo · ${state.holidayName}` : 'Cerrado este día';
     const copy = document.createElement('p');
-    copy.textContent =
-      'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
+    copy.textContent = state.holidayName
+      ? 'Los laboratorios permanecen cerrados los días festivos en Granada.'
+      : 'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
     empty.append(title, copy);
 
     if (state.date && state.lastDate && state.date < state.lastDate) {
@@ -795,6 +838,8 @@ async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
     state.date = data.date;
     state.today = data.today;
     state.lastDate = data.last_date;
+    state.holidayName = typeof data.holiday_name === 'string' ? data.holiday_name : '';
+    state.holidays = data.holidays && typeof data.holidays === 'object' ? data.holidays : {};
     state.slots = data.slots || [];
     state.canRequestWholeRoom = data.can_request_whole_room === true;
 
@@ -1270,6 +1315,7 @@ $('refresh').addEventListener('click', () => loadDay(state.date));
 const datePicker = enhanceDateInput($('date'), {
   markWeekends: true,
   footerNote: 'L–V · 08:00–21:00',
+  getHolidays: () => state.holidays,
 });
 
 $('date').addEventListener('change', (e) => {

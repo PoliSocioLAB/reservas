@@ -1439,13 +1439,15 @@ main {
   color: var(--brand-ink);
 }
 
-.cal-day.is-weekend {
+.cal-day.is-weekend,
+.cal-day.is-holiday {
   background: var(--rail);
   border: 1px dashed #BFC5D0;
   color: var(--muted);
 }
 
-.cal-day.is-weekend:hover:not(:disabled) {
+.cal-day.is-weekend:hover:not(:disabled),
+.cal-day.is-holiday:hover:not(:disabled) {
   background: #E2E5EC;
   border-color: var(--input-border);
   color: var(--ink);
@@ -1564,14 +1566,16 @@ main {
   line-height: 1.1;
 }
 
-.day-btn.is-weekend {
+.day-btn.is-weekend,
+.day-btn.is-holiday {
   background: var(--rail);
   border-style: dashed;
   border-color: #BFC5D0;
   color: var(--muted);
 }
 
-.day-btn.is-weekend small {
+.day-btn.is-weekend small,
+.day-btn.is-holiday small {
   color: var(--muted);
 }
 
@@ -2265,6 +2269,10 @@ main {
 
 .admin-decision-bar:focus-within input {
   border-color: var(--brand);
+}
+
+.admin-section-gap {
+  margin-block-start: 1.75rem;
 }
 
 .block-form-sheet {
