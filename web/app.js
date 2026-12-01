@@ -557,23 +557,34 @@ function renderSelectedRoomSlots() {
   const list = state.slots.filter((s) => s.room === roomKey);
   const isCapacityPool = roomKey === 'CUALITATIVO2';
 
+  const isoDay = state.date ? new Date(state.date + 'T00:00:00Z').getUTCDay() || 7 : 1;
+  const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && state.date === state.today;
+
   const summary = $('slotsSummary');
   summary.hidden = list.length > 0 && !isCapacityPool;
   summary.textContent = list.length
     ? 'Hasta 10 plazas por franja'
     : state.holidayName
       ? `Festivo · ${state.holidayName}`
-      : 'Cerrado este día';
+      : isTodayEnded
+        ? 'Horario de hoy finalizado'
+        : 'Cerrado este día';
 
   if (!list.length) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     const title = document.createElement('strong');
-    title.textContent = state.holidayName ? `Festivo · ${state.holidayName}` : 'Cerrado este día';
+    title.textContent = state.holidayName
+      ? `Festivo · ${state.holidayName}`
+      : isTodayEnded
+        ? 'No quedan turnos disponibles hoy'
+        : 'Cerrado este día';
     const copy = document.createElement('p');
     copy.textContent = state.holidayName
       ? 'Los laboratorios permanecen cerrados los días festivos en Granada.'
-      : 'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
+      : isTodayEnded
+        ? 'El último turno comienza a las 20:00 (lunes a viernes, de 08:00 a 21:00).'
+        : 'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
     empty.append(title, copy);
 
     if (state.date && state.lastDate && state.date < state.lastDate) {
