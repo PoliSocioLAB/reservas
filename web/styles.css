@@ -2122,7 +2122,8 @@ main {
 .empty-state p {
   font-size: 0.9375rem;
   color: var(--muted);
-  max-width: 44ch;
+  max-width: 58ch;
+  text-wrap: balance;
 }
 
 /* ==========================================================================
