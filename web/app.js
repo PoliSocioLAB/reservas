@@ -28,6 +28,7 @@ import {
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
 import { enhanceDateInput } from './calendar-picker.js?v=festivos';
+import { initDecemberEasterEgg } from './december-egg.js?v=diciembre';
 
 const $ = (id) => document.getElementById(id);
 const demoMode = !isConfigured();
@@ -1352,6 +1353,7 @@ if (demoMode) {
 
 initDialogLightDismissFallback();
 initAccessibleValidation();
+initDecemberEasterEgg();
 
 if (demoMode) {
   syncAuthSession(null);

@@ -506,3 +506,14 @@ test('migración 013 y Edge Function sync-holidays bloquean festivos de España,
   assert.match(sqlChristmas, /is_default_christmas_closure/);
   assert.match(sqlChristmas, /Vacaciones de Navidad/);
 });
+
+test('el detalle estacional de diciembre solo se activa en diciembre y cumple CSP', async () => {
+  const { isDecemberInMadrid } = await import('../web/december-egg.js');
+  assert.equal(isDecemberInMadrid(new Date('2026-12-02T10:00:00Z')), true);
+  assert.equal(isDecemberInMadrid(new Date('2026-11-30T10:00:00Z')), false);
+  assert.equal(isDecemberInMadrid(new Date('2027-01-01T10:00:00Z')), false);
+
+  const eggJs = fs.readFileSync(path.join(root, 'web/december-egg.js'), 'utf8');
+  assert.doesNotMatch(eggJs, /\.innerHTML\s*=/);
+  assert.doesNotMatch(eggJs, /\.style\./);
+});
