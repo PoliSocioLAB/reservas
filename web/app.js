@@ -175,7 +175,20 @@ const DEMO_HOLIDAYS = {
   '2026-12-06': 'Día de la Constitución Española',
   '2026-12-07': 'Día de la Constitución (traslado a lunes)',
   '2026-12-08': 'Inmaculada Concepción',
+  '2026-12-24': 'Vacaciones de Navidad',
   '2026-12-25': 'Navidad',
+  '2026-12-26': 'Vacaciones de Navidad',
+  '2026-12-27': 'Vacaciones de Navidad',
+  '2026-12-28': 'Vacaciones de Navidad',
+  '2026-12-29': 'Vacaciones de Navidad',
+  '2026-12-30': 'Vacaciones de Navidad',
+  '2026-12-31': 'Vacaciones de Navidad',
+  '2027-01-01': 'Año Nuevo',
+  '2027-01-02': 'Día de la Toma de Granada',
+  '2027-01-03': 'Vacaciones de Navidad',
+  '2027-01-04': 'Vacaciones de Navidad',
+  '2027-01-05': 'Vacaciones de Navidad',
+  '2027-01-06': 'Epifanía del Señor',
 };
 
 function buildDemoAvailability(requestedDate) {

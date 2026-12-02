@@ -498,4 +498,11 @@ test('migración 013 y Edge Function sync-holidays bloquean festivos de España,
   assert.match(fnSync, /openholidaysapi\.org/);
   assert.match(fnSync, /computeEasterSunday/);
   assert.doesNotMatch(fnSync, /'Access-Control-Allow-Origin': '\*'/);
+
+  const sqlChristmas = fs.readFileSync(
+    path.join(root, 'supabase/migrations/014_christmas_closure.sql'),
+    'utf8'
+  );
+  assert.match(sqlChristmas, /is_default_christmas_closure/);
+  assert.match(sqlChristmas, /Vacaciones de Navidad/);
 });

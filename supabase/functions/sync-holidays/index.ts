@@ -9,7 +9,7 @@ const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
 interface HolidayEntry {
   holiday_date: string;
   name: string;
-  scope: 'NACIONAL' | 'ANDALUCIA' | 'GRANADA';
+  scope: 'NACIONAL' | 'ANDALUCIA' | 'GRANADA' | 'FACULTAD';
 }
 
 function getAllowedOrigins(): string[] {
@@ -92,10 +92,26 @@ function computeEasterSunday(year: number): string {
 function buildGranadaLocalHolidays(year: number): HolidayEntry[] {
   const easter = computeEasterSunday(year);
   const corpus = addDaysIso(easter, 60); // Jueves de Corpus Christi
-  return [
+  const entries: HolidayEntry[] = [
     { holiday_date: `${year}-01-02`, name: 'Día de la Toma de Granada', scope: 'GRANADA' },
     { holiday_date: corpus, name: 'Corpus Christi (Granada)', scope: 'GRANADA' },
   ];
+  // Cierre navideño recurrente (24 de diciembre a 6 de enero, ambos incluidos)
+  for (let day = 1; day <= 6; day++) {
+    entries.push({
+      holiday_date: `${year}-01-${pad2(day)}`,
+      name: 'Vacaciones de Navidad',
+      scope: 'FACULTAD',
+    });
+  }
+  for (let day = 24; day <= 31; day++) {
+    entries.push({
+      holiday_date: `${year}-12-${pad2(day)}`,
+      name: 'Vacaciones de Navidad',
+      scope: 'FACULTAD',
+    });
+  }
+  return entries;
 }
 
 async function fetchNagerHolidays(year: number): Promise<HolidayEntry[]> {
