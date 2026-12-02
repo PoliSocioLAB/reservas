@@ -266,15 +266,14 @@ code {
 .faculty-emblem {
   display: inline-flex;
   align-items: center;
-  background: #FFFFFF;
-  border-radius: var(--radius-sm);
-  padding: 0.28rem 0.55rem;
+  padding-inline-end: 0.9rem;
+  border-inline-end: 1px solid rgb(255 255 255 / 0.28);
   flex-shrink: 0;
 }
 
 .faculty-logo {
   display: block;
-  width: 9.25rem;
+  width: 9.75rem;
   height: auto;
 }
 
