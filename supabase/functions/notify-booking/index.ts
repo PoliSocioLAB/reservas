@@ -3,6 +3,7 @@
 // Soporta puente Mail Relay (Apps Script), Brevo o Resend.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
@@ -513,6 +514,7 @@ Deno.serve(async (req) => {
     if (!hasRelay && !hasThirdParty) {
       console.error('Faltan credenciales de envío de correo en Supabase Secrets.');
       const msg = 'Servicio de correo no configurado.';
+      await recordMailOutcome(adminClient, false);
       await adminClient
         .from('bookings')
         .update({ mail_status: 'ERROR', mail_error: msg })
@@ -571,11 +573,13 @@ Deno.serve(async (req) => {
           mail_sent_at: new Date().toISOString(),
         })
         .eq('id', booking.id);
+      await recordMailOutcome(adminClient, true);
 
       return new Response(JSON.stringify({ ok: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     } catch (sendErr) {
+      await recordMailOutcome(adminClient, false);
       const errMsg = sendErr instanceof Error ? sendErr.message : 'Error al enviar el correo.';
       await adminClient
         .from('bookings')

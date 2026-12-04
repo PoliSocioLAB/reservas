@@ -18,6 +18,7 @@ import {
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
 import { enhanceDateInput } from './calendar-picker.js?v=festivos';
+import { createSystemStatus } from './system-status.js?v=estado-sistema';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
@@ -58,9 +59,21 @@ const SECTION_COPY = {
     title: 'Bloqueos de horario',
     sub: 'Retira salas o plazas de la disponibilidad por mantenimiento o docencia.',
   },
+  system: {
+    title: 'Estado del sistema',
+    sub: 'Disponibilidad de espacios, avisos de correo y límites del servicio.',
+  },
 };
 
-const VALID_TABS = ['pending', 'history', 'blocks'];
+const ADMIN_TABS = [
+  ['pending', 'tabPending', 'panelPending'],
+  ['history', 'tabHistory', 'panelHistory'],
+  ['blocks', 'tabBlocks', 'panelBlocks'],
+  ['system', 'tabSystem', 'panelSystem'],
+];
+const VALID_TABS = ADMIN_TABS.map(([key]) => key);
+const systemStatus = createSystemStatus(supabase);
+
 const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'MAIL_ERROR'];
 
 let activeTab = 'pending';
@@ -117,12 +130,7 @@ function shortTime(t) {
 function selectTab(active, { focusTab = false } = {}) {
   if (!VALID_TABS.includes(active)) return;
   activeTab = active;
-  const tabs = [
-    ['pending', 'tabPending', 'panelPending'],
-    ['history', 'tabHistory', 'panelHistory'],
-    ['blocks', 'tabBlocks', 'panelBlocks'],
-  ];
-  for (const [key, tabId, panelId] of tabs) {
+  for (const [key, tabId, panelId] of ADMIN_TABS) {
     const selected = key === active;
     const tabEl = $(tabId);
     tabEl.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -132,7 +140,9 @@ function selectTab(active, { focusTab = false } = {}) {
   }
   $('adminSectionTitle').textContent = SECTION_COPY[active].title;
   $('adminSectionSub').textContent = SECTION_COPY[active].sub;
+  $('bookingKpis').hidden = active === 'system';
   syncAdminUrl();
+  if (active === 'system') systemStatus.refresh();
 }
 
 function updateKpis() {
@@ -731,6 +741,7 @@ async function checkSession() {
   $('unconfiguredState').hidden = true;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user?.email) {
+    systemStatus.reset();
     currentUserEmail = '';
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
@@ -738,7 +749,9 @@ async function checkSession() {
     return;
   }
 
-  currentUserEmail = session.user.email.trim().toLowerCase();
+  const sessionEmail = session.user.email.trim().toLowerCase();
+  if (currentUserEmail !== sessionEmail) systemStatus.reset();
+  currentUserEmail = sessionEmail;
   if (!isValidGoUgrEmail(currentUserEmail)) {
     await supabase.auth.signOut();
     currentUserEmail = '';
@@ -759,6 +772,7 @@ async function checkSession() {
     .maybeSingle();
 
   if (error || !staffRow) {
+    systemStatus.reset();
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
     $('adminPanel').hidden = true;
@@ -900,6 +914,7 @@ $('blockForm').addEventListener('submit', async (e) => {
 
 $('logoutBtn').addEventListener('click', async () => {
   await supabase.auth.signOut();
+  systemStatus.reset();
   currentUserEmail = '';
   $('topbarStaffActions').hidden = true;
   $('adminPanel').hidden = true;
@@ -907,7 +922,10 @@ $('logoutBtn').addEventListener('click', async () => {
   setStatus('Sesión cerrada.', 'info');
 });
 
-$('refreshAll').addEventListener('click', () => refreshData('Datos actualizados.', 'info'));
+$('refreshAll').addEventListener('click', () => {
+  if (activeTab === 'system') return systemStatus.refresh();
+  return refreshData('Datos actualizados.', 'info');
+});
 $('statusFilter').addEventListener('change', () => {
   syncAdminUrl();
   renderHistory();
@@ -917,13 +935,13 @@ $('historySearch').addEventListener('input', () => {
   renderHistory();
 });
 
-$('tabPending').addEventListener('click', () => selectTab('pending'));
-$('tabHistory').addEventListener('click', () => selectTab('history'));
-$('tabBlocks').addEventListener('click', () => selectTab('blocks'));
+for (const [key, tabId] of ADMIN_TABS) {
+  $(tabId).addEventListener('click', () => selectTab(key));
+}
 
 // Navegación por teclado estándar de ARIA tablist (flechas, Inicio, Fin)
-const tabOrder = ['pending', 'history', 'blocks'];
-const tabElements = [$('tabPending'), $('tabHistory'), $('tabBlocks')];
+const tabOrder = VALID_TABS;
+const tabElements = ADMIN_TABS.map(([, tabId]) => $(tabId));
 for (let i = 0; i < tabElements.length; i++) {
   tabElements[i].addEventListener('keydown', (e) => {
     let nextIdx = -1;

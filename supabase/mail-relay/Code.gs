@@ -67,6 +67,15 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: 'No autorizado.' });
     }
 
+    if (body.action === 'status') {
+      return jsonOut_({
+        ok: true,
+        action: 'status',
+        remaining: MailApp.getRemainingDailyQuota(),
+        perMinute: MAX_EMAILS_PER_MINUTE_,
+      });
+    }
+
     if (!checkRateLimit_()) {
       return jsonOut_({ ok: false, error: 'Límite temporal de envíos superado.' });
     }

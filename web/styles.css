@@ -2907,3 +2907,64 @@ dialog::backdrop {
     gap: 0.75rem;
   }
 }
+
+.system-status-sheet {
+  padding: 0;
+}
+
+.system-status-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3, 12px);
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.system-status-row + .system-status-row {
+  border-top: 1px solid var(--line, #d4d8e0);
+}
+
+.system-status-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.system-status-note {
+  display: block;
+  font-size: .875rem;
+  margin-top: 2px;
+}
+
+.system-source {
+  margin-block: 8px 0;
+}
+
+.system-limits summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+#systemLimits > section {
+  margin-block: 16px;
+}
+
+#systemLimits h3 {
+  margin-block: 0 8px;
+}
+
+#systemLimits a {
+  display: inline-block;
+  margin-top: 8px;
+}
+
+@media (max-width: 480px) {
+  .system-status-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 760px) {
+  #adminPanel .room-switcher {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

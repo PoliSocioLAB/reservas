@@ -3,6 +3,7 @@
 // cada vez que entra una nueva solicitud de reserva PENDIENTE de un usuario autenticado con Google (@go.ugr.es).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GO_UGR_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@go\.ugr\.es$/i;
@@ -326,6 +327,7 @@ Deno.serve(async (req) => {
         text,
       });
     } catch (relayErr) {
+      await recordMailOutcome(adminClient, false);
       // Revertir reclamo si falló el envío para no perder el aviso ante un error transitorio
       await adminClient
         .from('bookings')
@@ -335,6 +337,7 @@ Deno.serve(async (req) => {
       throw relayErr;
     }
 
+    await recordMailOutcome(adminClient, true);
     return new Response(JSON.stringify({ ok: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

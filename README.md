@@ -11,6 +11,7 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - **Horario configurable:** por defecto lunes a viernes de **08:00 a 21:00**, reservas de **1 a 6 horas consecutivas**.
 - **Acceso exclusivo con Google `@go.ugr.es`:** tanto el portal de reservas como el panel de gestión exigen inicio de sesión con Google Workspace institucional `@go.ugr.es` mediante OAuth **PKCE**, verificado en base de datos (`amr = oauth`, identidad Google confirmada en `auth.identities`, nombre inmutable y correo confirmado).
 - **Aprobación manual y protección contra dobles reservas:** panel privado (`/admin.html`) para el personal de la Facultad con restricción `EXCLUDE USING gist` en PostgreSQL, bloqueos transaccionales anti-TOCTOU y gestión de bloqueos de mantenimiento.
+- **Estado del sistema:** panel de personal con ocupación actual, tamaño de PostgreSQL, cuota restante del remitente, recuento diario de avisos y límites del servicio. Los totales mensuales de la organización se consultan en el informe oficial de Supabase.
 - **Mis reservas:** panel privado con el historial de solicitudes de la cuenta institucional, filtros de fecha y estado, y acceso a la disponibilidad.
 - **Bloqueos parciales de Cualitativo 2:** el personal puede retirar entre 1 y 9 plazas libres durante una franja o bloquear toda la sala.
 - **Avisos automáticos por correo:**
@@ -27,7 +28,7 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - `web/privacidad.html` — Política de privacidad (RGPD / LOPDGDD).
 - `web/config.js` — Conexión pública al proyecto Supabase (`SUPABASE_URL` y `SUPABASE_ANON_KEY`).
 - `web/vendor/supabase-js.mjs` — Cliente Supabase fijado localmente (sin carga desde CDN externo).
-- `supabase/migrations/001_*.sql` … `010_cualitativo2_bloqueos_parciales.sql` — Esquema, políticas RLS, consulta privada y gestión de reservas y bloqueos.
+- `supabase/migrations/001_*.sql` … `015_system_status.sql` — Esquema, políticas RLS, consulta privada y gestión de reservas y bloqueos.
 - `supabase/functions/notify-booking/index.ts` — Edge Function de avisos de resolución con adjunto `.ics`.
 - `supabase/functions/notify-new-request/index.ts` — Edge Function de aviso al personal ante nuevas solicitudes.
 - `supabase/mail-relay/Code.gs` — Puente de correo endurecido para Google Apps Script (comparación en tiempo constante, lista blanca de asuntos y límite de envíos por minuto).
@@ -38,7 +39,7 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 ## Despliegue y lista de comprobación de seguridad
 
 ### 1. Base de datos (Supabase SQL Editor o CLI)
-Aplica las migraciones en orden (`001` a `010`) antes de publicar la versión correspondiente del portal. En concreto, `007_security_hardening.sql`:
+Aplica las migraciones en orden (`001` a `015`) antes de publicar la versión correspondiente del portal. En concreto, `007_security_hardening.sql`:
 - Endurece `is_verified_go_ugr_user()`, `is_staff()` y crea `is_admin()` exigiendo sesión Google OAuth (`amr = oauth`) e identidad verificada en `auth.identities`.
 - Revoca el acceso RPC a `has_resource_conflict` y `range_within_opening_hours` para `PUBLIC`, `anon` y `authenticated`.
 - Aplica mínimo privilegio en RLS (elimina `bookings_staff_update`, exige `is_admin()` para modificar `resources`/`opening_hours`, audita `blocks.created_by` mediante trigger).
@@ -63,7 +64,7 @@ supabase secrets set \
   STAFF_NOTIFY_EMAIL="vcalero@ugr.es" \
   ALLOWED_ORIGINS="https://polisociolab.github.io"
 
-supabase functions deploy notify-booking notify-new-request --use-api --no-verify-jwt
+supabase functions deploy notify-booking notify-new-request system-status --use-api --no-verify-jwt
 ```
 
 Las funciones verifican la sesión OAuth y los permisos antes de tramitar los envíos.
@@ -75,6 +76,12 @@ Actualiza el código del proyecto de Google Apps Script con `supabase/mail-relay
 - Si deseas además cabeceras HTTP completas (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`), puedes servir la carpeta `web/` desde un subdominio propio o Cloudflare Pages / Netlify (0 €).
 
 ---
+
+## Estado del sistema
+
+La pestaña usa `admin.html?tab=system`. La función `system-status` llama a una RPC que exige la sesión institucional y valida `is_staff()`. El navegador recibe datos agregados y el enlace al informe oficial de uso. La lectura del saldo de correo usa la acción POST autenticada `status` del mismo despliegue de Apps Script que envía avisos. Actualiza la versión de ese despliegue conservando su URL y propiedades. La acción consulta `MailApp.getRemainingDailyQuota()` sin enviar correo ni consumir el límite local por minuto.
+
+Los contadores diarios comienzan al desplegar las funciones actualizadas y se rigen por la hora de Madrid. Cada intento registra un éxito o un fallo de envío sin guardar datos de destinatarios ni el contenido. Un éxito significa aceptado por el servicio de correo. Si el puente aún no devuelve el saldo, la pestaña indica «Sin lectura».
 
 ## Pruebas locales
 
