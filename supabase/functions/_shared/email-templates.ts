@@ -50,6 +50,24 @@ export function stripHeaderControls(text: string): string {
   return String(text || '').replace(/[\r\n\x00-\x1F\x7F]+/g, ' ').trim();
 }
 
+const GO_UGR_LOCAL_RE = /^([a-z0-9][a-z0-9._+-]{0,63})@go\.ugr\.es$/i;
+const VALID_LOCAL_RE = /^[a-z0-9][a-z0-9._+-]{0,63}$/i;
+
+// Dirección alternativa institucional (no Google) de la UGR para poner en copia:
+// - Estudiantado: e.usuario@go.ugr.es -> usuario@correo.ugr.es
+// - PDI / PTGAS:  usuario@go.ugr.es   -> usuario@ugr.es
+export function getAlternativeUgrEmail(email: string): string {
+  const clean = String(email || '').trim().toLowerCase();
+  const match = clean.match(GO_UGR_LOCAL_RE);
+  if (!match) return '';
+  const local = match[1];
+  if (local.startsWith('e.')) {
+    const studentUser = local.slice(2);
+    return VALID_LOCAL_RE.test(studentUser) ? `${studentUser}@correo.ugr.es` : '';
+  }
+  return `${local}@ugr.es`;
+}
+
 export function formatDateShortEs(isoDate: string): string {
   const parts = String(isoDate || '').split('-');
   if (parts.length !== 3) return String(isoDate || '');

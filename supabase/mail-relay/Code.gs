@@ -85,6 +85,11 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: 'Destinatario fuera del dominio ugr.es.' });
     }
 
+    const cc = String(body.cc || '').trim().toLowerCase();
+    if (cc && !isValidUgrEmail_(cc)) {
+      return jsonOut_({ ok: false, error: 'Destinatario en copia fuera del dominio ugr.es.' });
+    }
+
     const subject = String(body.subject || '').replace(/[\r\n\x00-\x1F\x7F]+/g, ' ').trim();
     const text = String(body.text || '').trim();
     const html = String(body.html || '').trim();
@@ -97,7 +102,8 @@ function doPost(e) {
       return jsonOut_({ ok: false, error: 'Cuerpo del correo inválido o demasiado grande.' });
     }
 
-    if (MailApp.getRemainingDailyQuota() < 1) {
+    const neededQuota = cc && cc !== to ? 2 : 1;
+    if (MailApp.getRemainingDailyQuota() < neededQuota) {
       return jsonOut_({ ok: false, error: 'Cuota diaria agotada.' });
     }
 
@@ -107,6 +113,7 @@ function doPost(e) {
       body: text,
       name: FIXED_SENDER_NAME_,
     };
+    if (cc && cc !== to) options.cc = cc;
     if (html) options.htmlBody = html;
     if (replyTo && isValidUgrEmail_(replyTo)) options.replyTo = replyTo;
 

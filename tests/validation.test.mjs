@@ -563,4 +563,11 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   ]) {
     assert.ok(tpl.includes(prefix), `Falta prefijo de asunto permitido: ${prefix}`);
   }
+
+  // Copia a dirección alternativa UGR (estudiantes @correo.ugr.es sin prefijo e., personal @ugr.es)
+  assert.match(tpl, /export function getAlternativeUgrEmail/);
+  assert.match(notifyBooking, /getAlternativeUgrEmail\(booking\.requester_email\)/);
+  const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
+  assert.match(gs, /if \(cc && !isValidUgrEmail_\(cc\)\)/);
+  assert.match(gs, /if \(cc && cc !== to\) options\.cc = cc;/);
 });

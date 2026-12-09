@@ -4,7 +4,11 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
-import { buildBookingStatusEmail, formatTimeShort } from '../_shared/email-templates.ts';
+import {
+  buildBookingStatusEmail,
+  formatTimeShort,
+  getAlternativeUgrEmail,
+} from '../_shared/email-templates.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
@@ -121,6 +125,7 @@ async function sendViaMailRelay(params: {
   fromName: string;
   replyTo?: string;
   toEmail: string;
+  ccEmail?: string;
   subject: string;
   html: string;
   text: string;
@@ -133,6 +138,7 @@ async function sendViaMailRelay(params: {
     body: JSON.stringify({
       secret: params.relaySecret,
       to: params.toEmail,
+      cc: params.ccEmail || '',
       subject: params.subject,
       text: params.text,
       html: params.html,
@@ -163,6 +169,7 @@ async function sendViaBrevo(params: {
   replyTo?: string;
   toEmail: string;
   toName: string;
+  ccEmail?: string;
   subject: string;
   html: string;
   text: string;
@@ -175,6 +182,9 @@ async function sendViaBrevo(params: {
     htmlContent: params.html,
     textContent: params.text,
   };
+  if (params.ccEmail) {
+    payload.cc = [{ email: params.ccEmail, name: params.toName }];
+  }
   if (params.replyTo) {
     payload.replyTo = { email: params.replyTo, name: params.fromName };
   }
@@ -210,6 +220,7 @@ async function sendViaResend(params: {
   fromName: string;
   replyTo?: string;
   toEmail: string;
+  ccEmail?: string;
   subject: string;
   html: string;
   text: string;
@@ -222,6 +233,9 @@ async function sendViaResend(params: {
     html: params.html,
     text: params.text,
   };
+  if (params.ccEmail) {
+    payload.cc = [params.ccEmail];
+  }
   if (params.replyTo) {
     payload.reply_to = params.replyTo;
   }
@@ -385,6 +399,7 @@ Deno.serve(async (req) => {
     };
 
     const { subject, html, text } = buildBookingStatusEmail(fullBooking);
+    const ccEmail = getAlternativeUgrEmail(booking.requester_email);
     const icsContent = booking.status === 'APROBADA' ? buildIcs(fullBooking) : undefined;
 
     const relayUrl = Deno.env.get('MAIL_RELAY_URL') || '';
@@ -420,6 +435,7 @@ Deno.serve(async (req) => {
           fromName,
           replyTo,
           toEmail: booking.requester_email,
+          ccEmail,
           subject,
           html,
           text,
@@ -433,6 +449,7 @@ Deno.serve(async (req) => {
           replyTo,
           toEmail: booking.requester_email,
           toName: booking.requester_name,
+          ccEmail,
           subject,
           html,
           text,
@@ -445,6 +462,7 @@ Deno.serve(async (req) => {
           fromName,
           replyTo,
           toEmail: booking.requester_email,
+          ccEmail,
           subject,
           html,
           text,
