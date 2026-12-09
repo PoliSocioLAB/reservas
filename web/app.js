@@ -283,6 +283,8 @@ const initialUrl = readInitialUrlParams();
 const state = {
   selectedRoom: initialUrl.room,
   date: initialUrl.date,
+  loadedDate: '',
+  loadingSlots: false,
   today: '',
   lastDate: '',
   holidayName: '',
@@ -357,6 +359,9 @@ function getCleanRedirectUrl() {
 function showAuthGate(message = '', kind = 'info') {
   state.userEmail = '';
   state.userName = '';
+  state.loadedDate = '';
+  state.loadingSlots = false;
+  state.slots = [];
   $('topbarSession').hidden = true;
   $('accountMenu').open = false;
   hideStaffLink();
@@ -400,9 +405,12 @@ function renderActiveView({ focusHeading = false } = {}) {
   if (hasRoom) {
     updateRoomHeader();
     updateRoomRailMeta();
-    if (state.date) {
+    if (state.date && state.loadedDate === state.date && !state.loadingSlots) {
       renderWeek();
       renderSelectedRoomSlots();
+    } else {
+      if (state.date) $('selectedDate').textContent = formatDateLongEs(state.date);
+      renderSlotsSkeleton();
     }
     if (focusHeading) $('detailSpaceTitle').focus();
   } else {
@@ -426,7 +434,11 @@ function showAppForUser(email, fullName = '', avatarUrl = '') {
 }
 
 function renderSlotsSkeleton() {
+  const summary = $('slotsSummary');
+  summary.textContent = '';
+  summary.hidden = true;
   const box = $('spaceSlots');
+  box.setAttribute('aria-busy', 'true');
   box.replaceChildren();
   for (let i = 0; i < 6; i++) {
     const row = document.createElement('div');
@@ -564,6 +576,7 @@ function buildSeatMeter(occupancy) {
 
 function renderSelectedRoomSlots() {
   const box = $('spaceSlots');
+  box.removeAttribute('aria-busy');
   box.replaceChildren();
   const roomKey = state.selectedRoom;
   if (!roomKey) return;
@@ -711,8 +724,8 @@ function selectRoom(roomKey, { pushHistory = false, focusHeading = false } = {})
   state.selectedRoom = roomKey;
   renderActiveView({ focusHeading });
   syncUrlState({ push: pushHistory });
-  if (!state.slots.length && !state.date) {
-    loadDay('');
+  if (!state.loadingSlots && (!state.loadedDate || (state.date && state.loadedDate !== state.date))) {
+    loadDay(state.date || '');
   }
 }
 
@@ -840,6 +853,7 @@ $('seatWholeRoomBtn')?.addEventListener('click', () => {
 
 async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
   const seq = ++state.loadSeq;
+  state.loadingSlots = true;
   if (!bannerMessage) {
     setStatus('');
   }
@@ -861,6 +875,8 @@ async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
     if (seq !== state.loadSeq) return;
 
     state.date = data.date;
+    state.loadedDate = data.date;
+    state.loadingSlots = false;
     state.today = data.today;
     state.lastDate = data.last_date;
     state.holidayName = typeof data.holiday_name === 'string' ? data.holiday_name : '';
@@ -878,6 +894,8 @@ async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
     if (!state.showingBookings) setStatus(bannerMessage, bannerKind);
   } catch (err) {
     if (seq !== state.loadSeq) return;
+    state.loadingSlots = false;
+    $('spaceSlots').removeAttribute('aria-busy');
     $('spaceSlots').replaceChildren();
     const empty = document.createElement('div');
     empty.className = 'empty-state';

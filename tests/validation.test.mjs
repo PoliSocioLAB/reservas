@@ -200,6 +200,8 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   assert.match(indexHtml, /id="homeLink"/);
   assert.match(indexHtml, /id="backToSpacesBtn"/);
   assert.match(indexHtml, /id="requestModeField"[^>]*hidden/);
+  assert.match(appJs, /state\.loadedDate === state\.date && !state\.loadingSlots/);
+  assert.match(appJs, /renderSlotsSkeleton\(\)/);
   const gateHtml = indexHtml.split('id="authGate"')[1].split('id="spacePicker"')[0];
   assert.doesNotMatch(gateHtml, /<a\b/i, 'La pantalla de acceso inicial no debe incluir enlaces salientes en las fichas');
   assert.match(gateHtml, /Entrar con Google para reservar/);
