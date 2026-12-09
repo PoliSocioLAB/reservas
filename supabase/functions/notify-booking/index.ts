@@ -4,6 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
+import { buildBookingStatusEmail, formatTimeShort } from '../_shared/email-templates.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
@@ -53,15 +54,6 @@ function hasOAuthAmr(token: string): boolean {
   return amr.some((entry) => typeof entry === 'object' && entry !== null && (entry as { method?: unknown }).method === 'oauth');
 }
 
-function escapeHtml(text: string): string {
-  return String(text || '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
 // Escape RFC 5545 (§3.3.11) para valores TEXT en archivos .ics (evita inyección CRLF/propiedades)
 function escapeIcsText(text: string): string {
   return String(text || '')
@@ -71,19 +63,6 @@ function escapeIcsText(text: string): string {
     .replaceAll(';', '\\;')
     .replaceAll(',', '\\,')
     .replaceAll('\n', '\\n');
-}
-
-function stripHeaderControls(text: string): string {
-  return String(text || '').replace(/[\r\n\x00-\x1F\x7F]+/g, ' ').trim();
-}
-
-function formatDateEs(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-');
-  return `${d}/${m}/${y}`;
-}
-
-function formatTimeShort(t: string): string {
-  return String(t || '').slice(0, 5);
 }
 
 function buildIcs(booking: {
@@ -134,98 +113,6 @@ function toBase64(str: string): string {
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary);
-}
-
-function buildEmailContent(booking: {
-  id: string;
-  requester_name: string;
-  booking_date: string;
-  start_time: string;
-  end_time: string;
-  status: string;
-  review_note: string;
-  purpose: string;
-  resource_label: string;
-}) {
-  const dateEs = formatDateEs(booking.booking_date);
-  const start = formatTimeShort(booking.start_time);
-  const end = formatTimeShort(booking.end_time);
-  const cleanLabel = stripHeaderControls(booking.resource_label);
-
-  const metaByStatus: Record<string, { subject: string; heading: string; lead: string; badgeBg: string; badgeColor: string }> = {
-    APROBADA: {
-      subject: `Reserva aprobada · ${cleanLabel} (${dateEs} ${start}–${end})`,
-      heading: 'Tu reserva ha sido aprobada',
-      lead: '',
-      badgeBg: '#e4f3ea',
-      badgeColor: '#1b5e36',
-    },
-    RECHAZADA: {
-      subject: `Solicitud rechazada · ${cleanLabel} (${dateEs} ${start}–${end})`,
-      heading: 'Tu solicitud no ha podido ser aprobada',
-      lead: 'Se ha rechazado la solicitud.',
-      badgeBg: '#fcebe8',
-      badgeColor: '#8c281f',
-    },
-    CANCELADA: {
-      subject: `Reserva cancelada · ${cleanLabel} (${dateEs} ${start}–${end})`,
-      heading: 'Tu reserva ha sido cancelada',
-      lead: 'La reserva previamente aprobada ha sido cancelada por el personal de la Facultad.',
-      badgeBg: '#f4ece7',
-      badgeColor: '#5f4b43',
-    },
-  };
-
-  const meta = metaByStatus[booking.status] ?? metaByStatus.RECHAZADA;
-  const noteBlock = booking.review_note
-    ? `<p style="margin:16px 0;padding:12px 14px;background:#fff7f2;border-left:4px solid #f37020;border-radius:4px"><strong>Comentario:</strong> ${escapeHtml(booking.review_note)}</p>`
-    : '';
-
-  const html = `<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-top:5px solid #f37020;border-radius:10px;overflow:hidden">
-    <div style="background:#ffffff;color:#0f172a;padding:20px 24px;border-bottom:1px solid #e2e8f0">
-      <div style="font-size:21px;font-weight:700;letter-spacing:-0.02em;color:#d95708">PoliSocioLAB</div>
-      <div style="font-size:13px;color:#475569;margin-top:2px">Facultad de Ciencias Políticas y Sociología · Universidad de Granada</div>
-    </div>
-    <div style="padding:24px">
-      <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:${meta.badgeBg};color:${meta.badgeColor}">${escapeHtml(booking.status)}</span>
-      <h1 style="font-size:20px;margin:12px 0 8px;color:#0f172a">${escapeHtml(meta.heading)}</h1>
-      <p style="margin:0 0 16px;line-height:1.5">Hola, ${escapeHtml(booking.requester_name)}:</p>
-      ${meta.lead ? `<p style="margin:0 0 16px;line-height:1.5">${escapeHtml(meta.lead)}</p>` : ''}
-      <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
-        <tr><td style="padding:8px 12px;color:#475569;width:120px">Espacio</td><td style="padding:8px 12px;font-weight:600">${escapeHtml(booking.resource_label)}</td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Fecha</td><td style="padding:8px 12px;font-weight:600;border-top:1px solid #e2e8f0">${escapeHtml(dateEs)}</td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Horario</td><td style="padding:8px 12px;font-weight:600;border-top:1px solid #e2e8f0">${escapeHtml(start)} – ${escapeHtml(end)}</td></tr>
-        ${booking.purpose ? `<tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Actividad</td><td style="padding:8px 12px;border-top:1px solid #e2e8f0">${escapeHtml(booking.purpose)}</td></tr>` : ''}
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Referencia</td><td style="padding:8px 12px;font-family:monospace;font-size:12px;border-top:1px solid #e2e8f0">${escapeHtml(booking.id)}</td></tr>
-      </table>
-      ${noteBlock}
-    </div>
-  </div>
-</body>
-</html>`;
-
-  const text = [
-    meta.heading,
-    '',
-    `Hola, ${booking.requester_name}:`,
-    meta.lead,
-    '',
-    `Espacio: ${booking.resource_label}`,
-    `Fecha: ${dateEs}`,
-    `Horario: ${start}–${end}`,
-    booking.purpose ? `Actividad: ${booking.purpose}` : '',
-    booking.review_note ? `Comentario: ${booking.review_note}` : '',
-    `Referencia: ${booking.id}`,
-    '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · UGR',
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  return { subject: meta.subject, html, text };
 }
 
 async function sendViaMailRelay(params: {
@@ -497,7 +384,7 @@ Deno.serve(async (req) => {
       resource_label: resourceLabel,
     };
 
-    const { subject, html, text } = buildEmailContent(fullBooking);
+    const { subject, html, text } = buildBookingStatusEmail(fullBooking);
     const icsContent = booking.status === 'APROBADA' ? buildIcs(fullBooking) : undefined;
 
     const relayUrl = Deno.env.get('MAIL_RELAY_URL') || '';

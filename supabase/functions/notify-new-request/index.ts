@@ -4,6 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
+import { buildStaffAlertEmail } from '../_shared/email-templates.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GO_UGR_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@go\.ugr\.es$/i;
@@ -51,99 +52,6 @@ function hasOAuthAmr(token: string): boolean {
   const amr = payload?.amr;
   if (!Array.isArray(amr)) return false;
   return amr.some((entry) => typeof entry === 'object' && entry !== null && (entry as { method?: unknown }).method === 'oauth');
-}
-
-function escapeHtml(text: string): string {
-  return String(text || '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function stripHeaderControls(text: string): string {
-  return String(text || '').replace(/[\r\n\x00-\x1F\x7F]+/g, ' ').trim();
-}
-
-function formatDateEs(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-');
-  return `${d}/${m}/${y}`;
-}
-
-function formatTimeShort(t: string): string {
-  return String(t || '').slice(0, 5);
-}
-
-function buildStaffAlertEmail(
-  booking: {
-    id: string;
-    requester_name: string;
-    requester_email: string;
-    booking_date: string;
-    start_time: string;
-    end_time: string;
-    purpose: string;
-    resource_label: string;
-  },
-  adminUrl: string
-) {
-  const dateEs = formatDateEs(booking.booking_date);
-  const start = formatTimeShort(booking.start_time);
-  const end = formatTimeShort(booking.end_time);
-  const cleanLabel = stripHeaderControls(booking.resource_label);
-
-  const subject = `Nueva solicitud de reserva · ${cleanLabel} (${dateEs} ${start}–${end})`;
-
-  const html = `<!doctype html>
-<html lang="es">
-<body style="margin:0;padding:24px;background:#f8fafc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#0f172a">
-  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-top:5px solid #f37020;border-radius:10px;overflow:hidden">
-    <div style="background:#ffffff;color:#0f172a;padding:20px 24px;border-bottom:1px solid #e2e8f0">
-      <div style="font-size:21px;font-weight:700;letter-spacing:-0.02em;color:#d95708">PoliSocioLAB</div>
-      <div style="font-size:13px;color:#475569;margin-top:2px">Facultad de Ciencias Políticas y Sociología · Universidad de Granada</div>
-    </div>
-    <div style="padding:24px">
-      <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#ffedd5;color:#9a3412">PENDIENTE DE REVISIÓN</span>
-      <h1 style="font-size:20px;margin:12px 0 8px;color:#0f172a">Nueva solicitud de reserva</h1>
-      <p style="margin:0 0 16px;line-height:1.5">Se ha registrado una nueva petición de uso de laboratorio pendiente de aprobación.</p>
-      <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px">
-        <tr><td style="padding:8px 12px;color:#475569;width:120px">Solicitante</td><td style="padding:8px 12px;font-weight:600">${escapeHtml(booking.requester_name)}</td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Correo</td><td style="padding:8px 12px;border-top:1px solid #e2e8f0"><a href="mailto:${escapeHtml(booking.requester_email)}" style="color:#c84f08">${escapeHtml(booking.requester_email)}</a></td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Espacio</td><td style="padding:8px 12px;font-weight:600;border-top:1px solid #e2e8f0">${escapeHtml(booking.resource_label)}</td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Fecha</td><td style="padding:8px 12px;font-weight:600;border-top:1px solid #e2e8f0">${escapeHtml(dateEs)}</td></tr>
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Horario</td><td style="padding:8px 12px;font-weight:600;border-top:1px solid #e2e8f0">${escapeHtml(start)} – ${escapeHtml(end)}</td></tr>
-        ${booking.purpose ? `<tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Actividad</td><td style="padding:8px 12px;border-top:1px solid #e2e8f0">${escapeHtml(booking.purpose)}</td></tr>` : ''}
-        <tr><td style="padding:8px 12px;color:#475569;border-top:1px solid #e2e8f0">Referencia</td><td style="padding:8px 12px;font-family:monospace;font-size:12px;border-top:1px solid #e2e8f0">${escapeHtml(booking.id)}</td></tr>
-      </table>
-      <p style="margin:20px 0 0">
-        <a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:11px 18px;background:#c84f08;color:#ffffff;text-decoration:none;font-weight:700;border-radius:6px">Revisar en el panel de gestión</a>
-      </p>
-      <p style="margin:18px 0 0;font-size:12px;color:#475569">Si necesitas contactar con quien solicita la reserva antes de resolverla, puedes responder directamente a este correo.</p>
-    </div>
-  </div>
-</body>
-</html>`;
-
-  const text = [
-    'Nueva solicitud de reserva pendiente de revisión',
-    '',
-    `Solicitante: ${booking.requester_name}`,
-    `Correo: ${booking.requester_email}`,
-    `Espacio: ${booking.resource_label}`,
-    `Fecha: ${dateEs}`,
-    `Horario: ${start}–${end}`,
-    booking.purpose ? `Actividad: ${booking.purpose}` : '',
-    `Referencia: ${booking.id}`,
-    '',
-    `Panel de gestión: ${adminUrl}`,
-    '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · UGR',
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  return { subject, html, text };
 }
 
 async function sendViaMailRelay(params: {

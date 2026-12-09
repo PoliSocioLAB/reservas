@@ -527,3 +527,38 @@ test('el detalle estacional de diciembre solo se activa en diciembre y cumple CS
   assert.doesNotMatch(eggJs, /\.innerHTML\s*=/);
   assert.doesNotMatch(eggJs, /\.style\./);
 });
+
+test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos permitidos', () => {
+  const tpl = fs.readFileSync(
+    path.join(root, 'supabase/functions/_shared/email-templates.ts'),
+    'utf8'
+  );
+  const notifyBooking = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-booking/index.ts'),
+    'utf8'
+  );
+  const notifyNewRequest = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-new-request/index.ts'),
+    'utf8'
+  );
+
+  assert.match(notifyBooking, /from '\.\.\/_shared\/email-templates\.ts'/);
+  assert.match(notifyNewRequest, /from '\.\.\/_shared\/email-templates\.ts'/);
+  // Cabecera institucional y paleta de DESIGN.md
+  assert.match(tpl, /#B84408/);
+  assert.match(tpl, /#F4F5F7/);
+  assert.match(tpl, /#EAECEF/);
+  assert.match(tpl, /logo-facultad-blanco\.png/);
+  // Sin barras laterales de acento ni paleta genérica Tailwind
+  assert.doesNotMatch(tpl, /border-left\s*:/i);
+  assert.doesNotMatch(tpl, /#f37020|#f8fafc|#0f172a/i);
+  // Prefijos exactos aceptados por Code.gs
+  for (const prefix of [
+    'Reserva aprobada · ',
+    'Solicitud rechazada · ',
+    'Reserva cancelada · ',
+    'Nueva solicitud de reserva · ',
+  ]) {
+    assert.ok(tpl.includes(prefix), `Falta prefijo de asunto permitido: ${prefix}`);
+  }
+});
