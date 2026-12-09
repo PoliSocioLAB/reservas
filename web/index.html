@@ -8,8 +8,11 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
   <title>Reservas de laboratorios · PoliSocioLAB (UGR)</title>
   <meta name="description" content="Consulta la disponibilidad en tiempo real y solicita reservas en los laboratorios de PoliSocioLAB (Facultad de Ciencias Políticas y Sociología, UGR).">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=diciembre">
+  <link rel="stylesheet" href="styles.css?v=inicio-claro">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -77,7 +80,7 @@
         <section class="gate-primary" aria-labelledby="authGateTitle">
           <h1 id="authGateTitle">Reserva tu laboratorio en <span translate="no">PoliSocioLAB</span></h1>
           <p class="lead">
-            Consulta los horarios disponibles y solicita turno en los laboratorios de la Facultad.
+            Inicia sesión para elegir laboratorio, consultar los horarios disponibles y solicitar turno.
           </p>
           <p>
             Acceso exclusivo para la comunidad UGR con cuenta de Google <code translate="no">@go.ugr.es</code>.
@@ -92,27 +95,19 @@
                   <path fill="#EA4335" d="M12 4.76c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4 3.1c.95-2.84 3.6-4.95 6.72-4.95z"/>
                 </svg>
               </span>
-              <span>Entrar con Google (<span translate="no">@go.ugr.es</span>)</span>
+              <span>Entrar con Google para reservar</span>
             </button>
           </div>
         </section>
 
         <aside class="gate-directory" aria-labelledby="gateSpacesTitle">
-          <h2 id="gateSpacesTitle">Espacios disponibles</h2>
-          <ul class="gate-space-list">
+          <h2 id="gateSpacesTitle">Laboratorios que podrás reservar</h2>
+          <ul class="gate-space-list" role="list">
             <li class="gate-space-item">
               <img src="assets/space-radio.webp" width="958" height="1128" alt="Cabina y mesa de control del Laboratorio de radio">
               <div class="gate-space-copy">
                 <strong>Laboratorio de radio</strong>
                 <span>Locución y control técnico</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
-                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                    <polyline points="15 3 21 3 21 9"/>
-                    <line x1="10" y1="14" x2="21" y2="3"/>
-                  </svg>
-                </a>
               </div>
             </li>
             <li class="gate-space-item">
@@ -120,14 +115,6 @@
               <div class="gate-space-copy">
                 <strong>Laboratorio cualitativo 1</strong>
                 <span>Grupos de discusión y entrevistas</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 1 en polisocio.ugr.es (se abre en otra pestaña)">
-                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                    <polyline points="15 3 21 3 21 9"/>
-                    <line x1="10" y1="14" x2="21" y2="3"/>
-                  </svg>
-                </a>
               </div>
             </li>
             <li class="gate-space-item">
@@ -135,14 +122,6 @@
               <div class="gate-space-copy">
                 <strong>Laboratorio cualitativo 2</strong>
                 <span>Aforo compartido · Hasta 10 plazas simultáneas</span>
-                <a class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 2 en polisocio.ugr.es (se abre en otra pestaña)">
-                  <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
-                    <polyline points="15 3 21 3 21 9"/>
-                    <line x1="10" y1="14" x2="21" y2="3"/>
-                  </svg>
-                </a>
               </div>
             </li>
           </ul>
@@ -172,8 +151,8 @@
             <p class="space-card-desc">Primera planta, ala B. Estudio de locución, sala de control con edición de audio y sala de grabación audiovisual con croma.</p>
             <div class="space-card-foot">
               <button type="button" class="primary space-card-btn" data-pick-room="RADIO" aria-label="Ver horarios de Laboratorio de radio">Ver horarios</button>
-              <a class="space-info-link" data-room-info="RADIO" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
-                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+              <a class="space-info-link" data-room-info="RADIO" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio de radio (se abre en otra pestaña)">
+                <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                   <polyline points="15 3 21 3 21 9"/>
@@ -193,8 +172,8 @@
             <p class="space-card-desc">Segunda planta, aula 27. Sala para entrevistas y grupos de discusión, con equipo de grabación y pantalla de 65 pulgadas.</p>
             <div class="space-card-foot">
               <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO1" aria-label="Ver horarios de Laboratorio cualitativo 1">Ver horarios</button>
-              <a class="space-info-link" data-room-info="CUALITATIVO1" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 1 en polisocio.ugr.es (se abre en otra pestaña)">
-                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+              <a class="space-info-link" data-room-info="CUALITATIVO1" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio cualitativo 1 (se abre en otra pestaña)">
+                <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                   <polyline points="15 3 21 3 21 9"/>
@@ -215,8 +194,8 @@
             <p class="space-card-desc">Segunda planta, aula 27. Puestos Mac para análisis cualitativo y edición audiovisual, con programas como NVivo, ATLAS.ti y DaVinci Resolve.</p>
             <div class="space-card-foot">
               <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO2" aria-label="Ver horarios de Laboratorio cualitativo 2">Ver horarios</button>
-              <a class="space-info-link" data-room-info="CUALITATIVO2" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio cualitativo 2 en polisocio.ugr.es (se abre en otra pestaña)">
-                <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+              <a class="space-info-link" data-room-info="CUALITATIVO2" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio cualitativo 2 (se abre en otra pestaña)">
+                <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                   <polyline points="15 3 21 3 21 9"/>
@@ -340,8 +319,8 @@
           <img id="detailSpaceImg" src="assets/space-radio.webp" width="958" height="1128" alt="Cabina y mesa de control del Laboratorio de radio">
           <figcaption>
             <span id="detailSpaceCaption">Cabina de locución y control técnico.</span>
-            <a id="detailSpaceInfo" class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Ver ficha externa del Laboratorio de radio en polisocio.ugr.es (se abre en otra pestaña)">
-              <span>Ficha en <span translate="no">polisocio.ugr.es</span></span>
+            <a id="detailSpaceInfo" class="space-info-link" href="https://polisocio.ugr.es/investigacion/polisociolab/tallerradio" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio de radio (se abre en otra pestaña)">
+              <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
                 <polyline points="15 3 21 3 21 9"/>

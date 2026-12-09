@@ -840,7 +840,7 @@ main {
 .gate-space-copy {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.2rem;
   min-width: 0;
 }
 
@@ -968,11 +968,12 @@ main {
 }
 
 .space-info-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
+  display: inline-block;
+  min-height: 1.5rem;
+  padding-block: 0.125rem;
   font-size: 0.8125rem;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--muted);
   text-decoration: underline;
   text-decoration-color: var(--line);
@@ -986,13 +987,18 @@ main {
 }
 
 .space-info-link svg {
-  flex-shrink: 0;
+  display: inline;
+  vertical-align: -0.15em;
+  margin-inline-start: 0.25rem;
   opacity: 0.78;
 }
 
-.gate-space-copy .space-info-link,
+.space-card-foot .space-info-link {
+  text-align: center;
+}
+
 .rail-plan .space-info-link {
-  margin-top: 0.3rem;
+  margin-top: 0.25rem;
   align-self: flex-start;
 }
 

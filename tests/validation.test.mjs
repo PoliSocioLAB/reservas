@@ -174,6 +174,9 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   assert.ok(fs.existsSync(path.join(root, 'web/vendor/supabase-js.mjs')));
   assert.ok(fs.existsSync(path.join(root, 'web/assets/fonts/schibsted-grotesk-latin.woff2')));
   assert.ok(fs.existsSync(path.join(root, 'web/assets/fonts/schibsted-grotesk-latin-ext.woff2')));
+  assert.ok(fs.existsSync(path.join(root, 'web/favicon.ico')));
+  assert.ok(fs.existsSync(path.join(root, 'web/assets/favicon-32.png')));
+  assert.ok(fs.existsSync(path.join(root, 'web/assets/favicon.png')));
   for (const js of [appJs, adminJs]) {
     assert.match(js, /from '\.\/vendor\/supabase-js\.mjs'/);
     assert.match(js, /flowType:\s*'pkce'/);
@@ -186,6 +189,8 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   for (const html of [indexHtml, adminHtml, privHtml]) {
     assert.match(html, /http-equiv="Content-Security-Policy"/);
     assert.match(html, /name="referrer"\s+content="strict-origin-when-cross-origin"/);
+    assert.match(html, /<link rel="icon" href="favicon\.ico" sizes="any">/);
+    assert.match(html, /<link rel="icon" type="image\/png" sizes="128x128" href="assets\/favicon\.png">/);
     assert.doesNotMatch(html, /\sstyle="/);
     assert.doesNotMatch(html, /frame-ancestors/); // ignorada en <meta>
     assert.doesNotMatch(html, /fonts\.googleapis\.com/);
@@ -195,8 +200,13 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   assert.match(indexHtml, /id="homeLink"/);
   assert.match(indexHtml, /id="backToSpacesBtn"/);
   assert.match(indexHtml, /id="requestModeField"[^>]*hidden/);
+  const gateHtml = indexHtml.split('id="authGate"')[1].split('id="spacePicker"')[0];
+  assert.doesNotMatch(gateHtml, /<a\b/i, 'La pantalla de acceso inicial no debe incluir enlaces salientes en las fichas');
+  assert.match(gateHtml, /Entrar con Google para reservar/);
   const pickerHtml = indexHtml.split('id="spacePicker"')[1].split('</section>')[0];
   assert.doesNotMatch(pickerHtml, /sala completa/i);
+  assert.match(pickerHtml, /Equipamiento y ubicación en <span translate="no">polisocio\.ugr\.es<\/span>/);
+  assert.match(pickerHtml, /aria-label="Equipamiento y ubicación en polisocio\.ugr\.es: Laboratorio de radio/);
   assert.match(adminHtml, /<dialog id="cancelDialog"/);
   assert.match(adminHtml, /<dialog id="deleteBlockDialog"/);
   const adminHtmlNoComments = adminHtml.replace(/<!--[\s\S]*?-->/g, '');
