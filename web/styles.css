@@ -36,8 +36,8 @@
   --brand-ink: #A63C06;
   --brand-soft: #FFF1E8;
   --brand-line: #E8B598;
-  --topbar-border: #963605;
-  --topbar-muted: #FFF5EE;
+  --topbar-border: #D4D8E0;
+  --topbar-muted: #4C525C;
 
   --ok: #0E6A52;
   --ok-ink: #0B5542;
@@ -213,14 +213,14 @@ code {
 }
 
 /* ==========================================================================
-   Cabecera institucional fija (Naranja Facultad)
+   Cabecera institucional fija (superficie blanca · logo naranja Facultad)
    ========================================================================== */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
-  background: var(--brand);
-  color: #FFFFFF;
+  background: var(--surface);
+  color: var(--ink);
   border-bottom: 1px solid var(--topbar-border);
   padding-inline: max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-right));
 }
@@ -256,12 +256,13 @@ code {
 }
 
 .topbar-brand-link:hover .brand-wordmark {
+  color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 0.16em;
 }
 
 .topbar-brand-link:focus-visible {
-  outline: 3px solid #FFFFFF;
+  outline: 3px solid var(--brand);
   outline-offset: 3px;
 }
 
@@ -269,7 +270,7 @@ code {
   display: inline-flex;
   align-items: center;
   padding-inline-end: 0.9rem;
-  border-inline-end: 1px solid rgb(255 255 255 / 0.28);
+  border-inline-end: 1px solid var(--line);
   flex-shrink: 0;
 }
 
@@ -290,16 +291,16 @@ code {
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.03em;
-  color: #FFFFFF;
+  color: var(--ink);
   text-decoration: none;
 }
 
 .brand-wordmark:hover {
-  color: #FFFFFF;
+  color: var(--brand-ink);
 }
 
 .brand-wordmark:focus-visible {
-  outline-color: #FFFFFF;
+  outline-color: var(--brand);
 }
 
 .brand-subtitle {
@@ -348,8 +349,8 @@ code {
 .user-avatar {
   display: block;
   object-fit: cover;
-  border: 2px solid rgb(255 255 255 / 0.85);
-  background: var(--ink);
+  border: 2px solid var(--line);
+  background: var(--rail);
 }
 
 .user-avatar-fallback {
@@ -360,7 +361,7 @@ code {
   color: #FFFFFF;
   font-weight: 700;
   font-size: 0.9rem;
-  border: 2px solid rgb(255 255 255 / 0.6);
+  border: 2px solid var(--line);
 }
 
 .session-text {
@@ -373,7 +374,7 @@ code {
 .session-text strong {
   font-size: 0.9rem;
   font-weight: 700;
-  color: #FFFFFF;
+  color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -397,24 +398,24 @@ code {
   min-height: 2.75rem;
   padding: 0.45rem 0.9rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgb(255 255 255 / 0.55);
-  background: rgb(23 27 32 / 0.18);
-  color: #FFFFFF;
+  border: 1px solid var(--line);
+  background: var(--surface-tint);
+  color: var(--ink);
   font: 600 0.875rem/1.2 var(--font-sans);
   text-decoration: none;
   cursor: pointer;
   touch-action: manipulation;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .topbar-btn:hover:not(:disabled) {
-  background: rgb(23 27 32 / 0.34);
-  border-color: #FFFFFF;
-  color: #FFFFFF;
+  background: var(--ground);
+  border-color: var(--input-border);
+  color: var(--ink);
 }
 
 .topbar-btn:focus-visible {
-  outline: 3px solid #FFFFFF;
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
 
@@ -422,8 +423,15 @@ code {
   position: relative;
   background: transparent;
   border-color: transparent;
+  color: var(--brand-ink);
   text-decoration: underline;
   text-underline-offset: 0.23em;
+}
+
+.staff-nav-link:hover:not(:disabled) {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--brand-hover);
 }
 
 .staff-pending-count {
@@ -433,8 +441,8 @@ code {
   block-size: 1.375rem;
   padding-inline: 0.25rem;
   border-radius: 999px;
-  background: #fff;
-  color: var(--brand-ink);
+  background: var(--brand);
+  color: #FFFFFF;
   font-size: 0.8125rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -466,14 +474,14 @@ code {
   height: 0.48rem;
   flex-shrink: 0;
   margin: -0.2rem 0.15rem 0 auto;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
   transform: rotate(45deg);
 }
 
 .account-toggle:hover,
 .account-menu[open] .account-toggle {
-  background: rgb(23 27 32 / 0.18);
+  background: var(--ground);
 }
 
 .account-menu[open] .account-toggle::after {
@@ -481,7 +489,7 @@ code {
 }
 
 .account-toggle:focus-visible {
-  outline-color: #FFFFFF;
+  outline-color: var(--brand);
 }
 
 .account-menu-panel {
@@ -493,6 +501,7 @@ code {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
+  box-shadow: 0 12px 28px -8px rgb(23 27 32 / 0.14);
 }
 
 #pendingSound {
@@ -1989,13 +1998,15 @@ main {
 
 .topbar-btn[aria-current="page"] {
   color: var(--brand-ink);
-  background: var(--surface);
-  border-color: var(--surface);
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  font-weight: 700;
 }
 
 .topbar-btn[aria-current="page"]:hover {
-  color: var(--brand-ink);
-  background: var(--brand-soft);
+  color: var(--brand-hover);
+  background: #FFE6D6;
+  border-color: var(--brand-hover);
 }
 
 .bookings-sheet {
@@ -3613,6 +3624,8 @@ dialog.request-dialog {
     border-color: CanvasText;
   }
 
+  .topbar-btn[aria-current="page"],
+  .staff-pending-count,
   .room-tab[aria-pressed="true"],
   .room-tab[aria-selected="true"],
   .day-btn[aria-current="date"],
@@ -3747,6 +3760,7 @@ dialog.request-dialog {
   .account-menu-panel {
     position: static;
     margin-block-start: 0.35rem;
+    box-shadow: none;
   }
 
   .faculty-logo {

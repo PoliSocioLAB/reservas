@@ -1,5 +1,5 @@
 // Detalle estacional discreto (solo diciembre, hora de Madrid).
-// Activa automáticamente una nevada geométrica sutil confinada a la cabecera naranja.
+// Activa automáticamente una nevada geométrica sutil confinada a la cabecera.
 // Sin dependencias externas, sin innerHTML ni estilos inline (compatible con CSP estricta).
 
 export function isDecemberInMadrid(now = new Date()) {
@@ -66,7 +66,7 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
         if (f.x < -4) f.x = rect.width + 4;
         if (f.x > rect.width + 4) f.x = -4;
       }
-      ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(125, 168, 214, ${(f.alpha * 0.62).toFixed(2)})`;
       ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
 
