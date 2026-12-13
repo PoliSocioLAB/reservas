@@ -13,12 +13,15 @@ import {
   formatMadridToday,
   detectSpaceMismatch,
   getBookingRoomKey,
+  getBookingSeatCount,
   findBookingOverlaps,
   classifyRelativeDate,
   buildBookingsCsv,
+  formatReviewerAttribution,
+  isBookingUpcoming,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=cuantitativo';
+} from './shared.js?v=reabrir-espacio';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
@@ -100,6 +103,15 @@ let historyBookings = [];
 let lastFilteredHistory = [];
 let activeBlocksCount = 0;
 let currentUserEmail = '';
+let staffDirectory = {};
+let activeManageBooking = null;
+
+const ROOM_LOCATIONS_SHORT = {
+  RADIO: 'primera planta, ala B',
+  CUALITATIVO1: 'segunda planta, aula 27',
+  CUALITATIVO2: 'segunda planta, aula 27',
+  CUANTITATIVO: 'segunda planta, aula 29',
+};
 
 const madridClock = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid',
@@ -335,10 +347,131 @@ function renderEmpty(container, heading, copy, actionLabel = '', onAction = null
 function hasUnsavedAdminInput() {
   if ($('blockReason').value.trim().length > 0) return true;
   if ($('cancelDialog').open && $('cancelReason').value.trim().length > 0) return true;
+  if ($('manageBookingDialog')?.open && $('manageNote').value.trim().length > 0) return true;
   for (const input of document.querySelectorAll('#pendingList input[name="review_note"]')) {
     if (input.value.trim().length > 0) return true;
   }
   return false;
+}
+
+function buildSuggestedManageNote(booking, targetRoom, seatCount) {
+  const prevRoom = getBookingRoomKey(booking);
+  const targetName = ROOM_NAMES[targetRoom] || targetRoom;
+  const location = ROOM_LOCATIONS_SHORT[targetRoom] ? ` (${ROOM_LOCATIONS_SHORT[targetRoom]})` : '';
+  const seatSuffix =
+    isPooledRoom(targetRoom) && seatCount === 10
+      ? ' (sala completa para docencia)'
+      : isPooledRoom(targetRoom) && seatCount > 1
+        ? ` (${seatCount} plazas)`
+        : '';
+  const wasClosed = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+
+  if (prevRoom !== targetRoom) {
+    return wasClosed
+      ? `Hemos reabierto y reubicado tu reserva en el ${targetName}${location}${seatSuffix}. Queda aprobada para la misma franja horaria.`
+      : `Hemos reubicado tu reserva en el ${targetName}${location}${seatSuffix} para que dispongas del equipamiento adecuado.`;
+  }
+  if (wasClosed) {
+    return `Hemos revisado de nuevo tu solicitud y queda aprobada en el ${targetName}${location}${seatSuffix}.`;
+  }
+  return `Hemos actualizado las plazas de tu reserva en el ${targetName}${location}${seatSuffix}.`;
+}
+
+function syncManageDialogControls() {
+  const booking = activeManageBooking;
+  if (!booking) return;
+  const targetRoom = $('manageTargetRoom').value;
+  const pooled = isPooledRoom(targetRoom);
+  $('manageSeatCountField').hidden = !pooled;
+  $('manageSeatCount').disabled = !pooled;
+
+  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const targetName = ROOM_NAMES[targetRoom] || targetRoom;
+  $('manageBookingSubmitBtn').textContent = isReopen
+    ? `Reabrir y aprobar en ${targetName}`
+    : booking.status === 'PENDIENTE'
+      ? `Aprobar en ${targetName}`
+      : `Cambiar a ${targetName} y avisar`;
+}
+
+function openManageBookingDialog(booking, { suggestedRoom = '' } = {}) {
+  activeManageBooking = booking;
+  const dialog = $('manageBookingDialog');
+  const form = $('manageBookingForm');
+  form.reset();
+  $('manageBookingError').hidden = true;
+
+  const currentRoom = getBookingRoomKey(booking) || 'RADIO';
+  const initialRoom =
+    suggestedRoom && ROOM_NAMES[suggestedRoom] ? suggestedRoom : currentRoom;
+  const currentSeats = getBookingSeatCount(booking);
+  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const reviewerText = formatReviewerAttribution(booking, staffDirectory);
+
+  $('manageBookingTitle').textContent = isReopen
+    ? 'Reabrir y aprobar reserva'
+    : booking.status === 'PENDIENTE'
+      ? 'Cambiar espacio y aprobar'
+      : 'Cambiar espacio de la reserva';
+
+  const summaryEntries = [
+    ['Espacio actual', formatBookingResourceLabel(booking)],
+    ['Fecha y horario', `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`],
+    ['Solicitante', `${booking.requester_name} (${booking.requester_email})`],
+  ];
+  if (reviewerText) {
+    summaryEntries.push(['Estado actual', reviewerText]);
+  }
+  if (booking.purpose) {
+    summaryEntries.push(['Actividad', booking.purpose]);
+  }
+  $('manageBookingMeta').replaceChildren(createSummaryList(summaryEntries));
+
+  const reopenWarning = $('manageReopenWarning');
+  reopenWarning.hidden = !isReopen;
+  if (isReopen) {
+    const prevStateWord = booking.status === 'RECHAZADA' ? 'rechazada' : 'cancelada';
+    $('manageReopenWarningText').textContent =
+      `Esta reserva ya fue ${prevStateWord}. Indica el motivo al solicitante y marca la confirmación inferior para aprobarla y enviar un nuevo correo con invitación (.ics).`;
+  }
+
+  const mismatch = detectSpaceMismatch(currentRoom, booking.purpose || '');
+  const mismatchHint = $('manageMismatchHint');
+  if (mismatch && !isReopen) {
+    mismatchHint.hidden = false;
+    mismatchHint.textContent = mismatch.reason;
+  } else {
+    mismatchHint.hidden = true;
+    mismatchHint.textContent = '';
+  }
+
+  $('manageTargetRoom').value = initialRoom;
+  $('manageSeatCount').value = String(Math.min(10, Math.max(1, currentSeats)));
+
+  const noteInput = $('manageNote');
+  noteInput.required = isReopen;
+  noteInput.minLength = isReopen ? 5 : 0;
+  noteInput.setCustomValidity('');
+  $('manageNoteLabel').textContent = isReopen
+    ? 'Mensaje para el solicitante (obligatorio)'
+    : 'Mensaje para el solicitante (opcional)';
+  $('manageNoteHint').textContent = isReopen
+    ? 'Explica el cambio o la reaprobación (mínimo 5 caracteres). Se incluirá en el correo.'
+    : 'Se incluirá en el correo de confirmación junto con la invitación de calendario.';
+
+  const confirmField = $('manageConfirmField');
+  const confirmCheck = $('manageConfirmCheck');
+  confirmField.hidden = !isReopen;
+  confirmCheck.required = isReopen;
+  confirmCheck.checked = false;
+
+  if (suggestedRoom && suggestedRoom !== currentRoom) {
+    noteInput.value = buildSuggestedManageNote(booking, initialRoom, currentSeats);
+  }
+
+  syncManageDialogControls();
+  dialog.showModal();
+  $('manageTargetRoom').focus();
 }
 
 window.addEventListener('beforeunload', (e) => {
@@ -583,6 +716,15 @@ function renderPending() {
     approveBtn.className = 'primary';
     approveBtn.textContent = 'Aprobar y avisar';
 
+    const reassignBtn = document.createElement('button');
+    reassignBtn.type = 'button';
+    reassignBtn.textContent = mismatch
+      ? `Mover a ${mismatch.suggestedRoomName}`
+      : 'Cambiar espacio';
+    reassignBtn.addEventListener('click', () => {
+      openManageBookingDialog(b, { suggestedRoom: mismatch?.suggestedRoom || '' });
+    });
+
     const rejectBtn = document.createElement('button');
     rejectBtn.type = 'button';
     rejectBtn.className = 'danger';
@@ -627,7 +769,7 @@ function renderPending() {
 
     approveBtn.addEventListener('click', () => handleDecision('APROBADA'));
     rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
-    actions.append(approveBtn, rejectBtn);
+    actions.append(approveBtn, reassignBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
     decisionWrap.append(quickRow, decisionBar);
 
@@ -675,7 +817,9 @@ function renderHistory() {
     if (periodFilter === 'PAST' && b.booking_date >= today) return false;
 
     if (!query) return true;
-    const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${b.review_note || ''} ${formatBookingResourceLabel(b)}`.toLowerCase();
+    const reviewerEmail = String(b.reviewed_by || '').toLowerCase();
+    const reviewerName = staffDirectory[reviewerEmail] || '';
+    const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${b.review_note || ''} ${reviewerEmail} ${reviewerName} ${formatBookingResourceLabel(b)}`.toLowerCase();
     return haystack.includes(query);
   });
 
@@ -735,6 +879,13 @@ function renderHistory() {
       note.textContent = `Nota del personal: ${b.review_note}`;
       details.appendChild(note);
     }
+    const attribution = formatReviewerAttribution(b, staffDirectory);
+    if (attribution) {
+      const reviewerLine = document.createElement('div');
+      reviewerLine.className = 'admin-reviewer-line';
+      reviewerLine.textContent = attribution;
+      details.appendChild(reviewerLine);
+    }
     if (b.mail_error) {
       const err = document.createElement('div');
       err.className = 'mail-error';
@@ -744,6 +895,7 @@ function renderHistory() {
 
     const actions = document.createElement('div');
     actions.className = 'admin-actions';
+    const upcoming = isBookingUpcoming(b);
 
     if (b.mail_status !== 'ENVIADO') {
       const resendBtn = document.createElement('button');
@@ -764,6 +916,29 @@ function renderHistory() {
         }
       });
       actions.appendChild(resendBtn);
+    }
+
+    if (b.status === 'APROBADA' && upcoming) {
+      const moveBtn = document.createElement('button');
+      moveBtn.type = 'button';
+      moveBtn.textContent = 'Cambiar espacio';
+      moveBtn.addEventListener('click', () => {
+        openManageBookingDialog(b);
+      });
+      actions.appendChild(moveBtn);
+    }
+
+    if ((b.status === 'RECHAZADA' || b.status === 'CANCELADA') && upcoming) {
+      const mismatch = detectSpaceMismatch(getBookingRoomKey(b), b.purpose || '');
+      const reopenBtn = document.createElement('button');
+      reopenBtn.type = 'button';
+      reopenBtn.textContent = mismatch
+        ? `Reabrir en ${mismatch.suggestedRoomName}`
+        : 'Reabrir y aprobar';
+      reopenBtn.addEventListener('click', () => {
+        openManageBookingDialog(b, { suggestedRoom: mismatch?.suggestedRoom || '' });
+      });
+      actions.appendChild(reopenBtn);
     }
 
     if (b.status === 'APROBADA') {
@@ -1045,7 +1220,7 @@ async function renderHolidays() {
 }
 
 async function refreshData(statusMessage = '', statusKind = 'ok') {
-  const [pendingRes, historyRes] = await Promise.all([
+  const [pendingRes, historyRes, staffRes] = await Promise.all([
     supabase
       .from('bookings')
       .select('*')
@@ -1058,12 +1233,21 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
       .neq('status', 'PENDIENTE')
       .order('created_at', { ascending: false })
       .limit(300),
+    supabase.from('staff_users').select('email, display_name'),
   ]);
 
   if (pendingRes.error || historyRes.error) {
     const err = pendingRes.error || historyRes.error;
     setStatus(`No se pudieron cargar las solicitudes (${err.message}). Comprueba tu conexión y pulsa «Actualizar».`, 'error');
     return;
+  }
+
+  if (!staffRes.error && Array.isArray(staffRes.data)) {
+    staffDirectory = Object.fromEntries(
+      staffRes.data
+        .filter((s) => s?.email)
+        .map((s) => [s.email.toLowerCase(), s.display_name || s.email])
+    );
   }
 
   pendingBookings = pendingRes.data || [];
@@ -1319,6 +1503,98 @@ $('logoutBtn').addEventListener('click', async () => {
 
 $('closeCancelDialogBtn')?.addEventListener('click', () => $('cancelDialog').close());
 $('closeDeleteDialogBtn')?.addEventListener('click', () => $('deleteBlockDialog').close());
+$('closeManageBookingBtn')?.addEventListener('click', () => $('manageBookingDialog').close());
+$('cancelManageBookingBtn')?.addEventListener('click', () => $('manageBookingDialog').close());
+$('manageBookingDialog')?.addEventListener('close', () => {
+  activeManageBooking = null;
+});
+$('manageTargetRoom')?.addEventListener('change', syncManageDialogControls);
+$('manageNote')?.addEventListener('input', () => $('manageNote').setCustomValidity(''));
+$('manageNoteSuggestBtn')?.addEventListener('click', () => {
+  if (!activeManageBooking) return;
+  const targetRoom = $('manageTargetRoom').value;
+  const seatCount = isPooledRoom(targetRoom) ? Number($('manageSeatCount').value) || 1 : 1;
+  const noteInput = $('manageNote');
+  noteInput.value = buildSuggestedManageNote(activeManageBooking, targetRoom, seatCount);
+  noteInput.setCustomValidity('');
+  noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+  noteInput.focus();
+});
+
+$('manageBookingForm')?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const booking = activeManageBooking;
+  if (!booking) return;
+
+  const errBox = $('manageBookingError');
+  errBox.hidden = true;
+
+  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const noteInput = $('manageNote');
+  const trimmedNote = noteInput.value.trim();
+  if (isReopen && trimmedNote.length < 5) {
+    noteInput.setCustomValidity('Escribe un mensaje para el solicitante (mínimo 5 caracteres).');
+  } else {
+    noteInput.setCustomValidity('');
+  }
+
+  const form = event.currentTarget;
+  if (!form.checkValidity()) {
+    const firstInvalid = form.querySelector(':invalid');
+    if (firstInvalid) {
+      firstInvalid.dispatchEvent(new Event('invalid', { cancelable: true }));
+      firstInvalid.focus();
+    }
+    return;
+  }
+
+  if (isReopen && !$('manageConfirmCheck').checked) {
+    errBox.textContent = 'Marca la casilla de confirmación antes de reabrir y aprobar esta reserva.';
+    errBox.hidden = false;
+    $('manageConfirmCheck').focus();
+    return;
+  }
+
+  const targetRoom = $('manageTargetRoom').value;
+  const seatCount = isPooledRoom(targetRoom) ? Number($('manageSeatCount').value) || 1 : 1;
+  const submitBtn = $('manageBookingSubmitBtn');
+  const cancelBtn = $('cancelManageBookingBtn');
+  const prevLabel = submitBtn.textContent;
+  submitBtn.disabled = true;
+  cancelBtn.disabled = true;
+  submitBtn.setAttribute('aria-busy', 'true');
+  submitBtn.textContent = 'Guardando y avisando…';
+
+  try {
+    const { data, error } = await supabase.rpc('staff_reassign_or_approve_booking', {
+      p_booking_id: booking.id,
+      p_target_room: targetRoom,
+      p_seat_count: seatCount,
+      p_note: trimmedNote,
+      p_allow_reopen: isReopen,
+    });
+    if (error) throw new Error(error.message);
+
+    $('manageBookingDialog').close();
+    let msg = `Reserva aprobada en ${data?.resource_label || ROOM_NAMES[targetRoom]} y correo enviado al solicitante.`;
+    let kind = 'ok';
+    try {
+      await sendNotification(booking.id);
+    } catch (mailErr) {
+      msg = `Reserva actualizada en ${data?.resource_label || ROOM_NAMES[targetRoom]}, pero falló el correo (${mailErr.message}). Reinténtalo con «Reenviar correo».`;
+      kind = 'error';
+    }
+    await refreshData(msg, kind);
+  } catch (err) {
+    errBox.textContent = `${err?.message || 'No se pudo actualizar la reserva.'} Revisa la disponibilidad o vuelve a intentarlo.`;
+    errBox.hidden = false;
+  } finally {
+    submitBtn.disabled = false;
+    cancelBtn.disabled = false;
+    submitBtn.removeAttribute('aria-busy');
+    submitBtn.textContent = prevLabel;
+  }
+});
 
 $('refreshAll').addEventListener('click', () => {
   if (activeTab === 'system') return systemStatus.refresh();
@@ -1349,7 +1625,7 @@ $('clearHistoryFiltersBtn')?.addEventListener('click', clearHistoryFilters);
 
 $('exportHistoryBtn')?.addEventListener('click', () => {
   if (!lastFilteredHistory.length) return;
-  const csv = buildBookingsCsv(lastFilteredHistory);
+  const csv = buildBookingsCsv(lastFilteredHistory, staffDirectory);
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=cuantitativo">
+  <link rel="stylesheet" href="styles.css?v=reabrir-espacio">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -519,6 +519,100 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=cuantitativo"></script>
+  <!-- Diálogo modal nativo para cambiar espacio o reabrir y aprobar una reserva -->
+  <dialog id="manageBookingDialog" class="request-dialog" closedby="any" aria-labelledby="manageBookingTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="manageBookingTitle">Cambiar espacio y aprobar</h2>
+      <button id="closeManageBookingBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div id="manageBookingMeta" class="dialog-space admin-dialog-summary"></div>
+    <form id="manageBookingForm" class="request-dialog-form" novalidate>
+      <div id="manageReopenWarning" class="dialog-mismatch" hidden>
+        <svg class="dialog-mismatch-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <div class="dialog-mismatch-body">
+          <p id="manageReopenWarningText"></p>
+        </div>
+      </div>
+
+      <p id="manageMismatchHint" class="admin-inline-alert" data-tone="warn" hidden></p>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="manageTargetRoom">Laboratorio asignado</label>
+          <select id="manageTargetRoom" name="target_room" autocomplete="off" required>
+            <option value="RADIO">Laboratorio de radio</option>
+            <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
+            <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
+            <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
+          </select>
+        </div>
+        <div id="manageSeatCountField" class="field" hidden>
+          <label for="manageSeatCount">Plazas asignadas</label>
+          <select id="manageSeatCount" name="seat_count" autocomplete="off">
+            <option value="1">1 plaza</option>
+            <option value="2">2 plazas</option>
+            <option value="3">3 plazas</option>
+            <option value="4">4 plazas</option>
+            <option value="5">5 plazas</option>
+            <option value="6">6 plazas</option>
+            <option value="7">7 plazas</option>
+            <option value="8">8 plazas</option>
+            <option value="9">9 plazas</option>
+            <option value="10">10 plazas (sala completa para docencia)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="admin-field-head">
+          <label id="manageNoteLabel" for="manageNote">Mensaje para el solicitante</label>
+          <button id="manageNoteSuggestBtn" type="button" class="admin-note-chip">Rellenar mensaje sugerido</button>
+        </div>
+        <span id="manageNoteHint" class="hint">Se incluirá en el correo de confirmación junto con la invitación de calendario.</span>
+        <textarea
+          id="manageNote"
+          name="note"
+          autocomplete="off"
+          maxlength="500"
+          aria-describedby="manageNoteHint"
+          data-error="manageNoteError"
+          placeholder="Ej.: Hemos reubicado y aprobado tu reserva en el Laboratorio cuantitativo (Aula 29)."
+        ></textarea>
+        <div id="manageNoteError" class="error-msg">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <span>Escribe un mensaje explicativo para el solicitante (mínimo 5 caracteres).</span>
+        </div>
+      </div>
+
+      <div id="manageConfirmField" class="admin-confirm-check" hidden>
+        <input id="manageConfirmCheck" name="confirm_reopen" type="checkbox">
+        <label id="manageConfirmLabel" for="manageConfirmCheck">
+          Confirmo que quiero reabrir esta reserva, aprobarla en el espacio seleccionado y enviar un nuevo correo de confirmación al solicitante.
+        </label>
+      </div>
+
+      <p id="manageBookingError" class="notice" role="alert" data-kind="error" hidden></p>
+
+      <div class="dialog-actions">
+        <button id="cancelManageBookingBtn" type="button">Cancelar</button>
+        <button id="manageBookingSubmitBtn" type="submit" class="primary">Guardar y avisar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="admin.js?v=reabrir-espacio"></script>
 </body>
 </html>

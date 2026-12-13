@@ -22,6 +22,8 @@ import {
   findBookingOverlaps,
   classifyRelativeDate,
   buildBookingsCsv,
+  formatReviewerAttribution,
+  isBookingUpcoming,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -682,16 +684,39 @@ test('utilidades del panel de gestión: conflictos, urgencia relativa y exportac
       end_time: '09:00:00',
       resource_id: 'RADIO',
       status: 'APROBADA',
+      reviewed_by: 'vcalero@go.ugr.es',
       mail_status: 'ENVIADO',
       requester_name: 'Ana Pérez',
       requester_email: 'ana@go.ugr.es',
       purpose: '=HYPERLINK("http://evil")',
       review_note: 'Todo correcto; traer USB',
     },
-  ]);
-  assert.ok(csv.startsWith('\uFEFFFecha;Inicio;Fin;'));
+  ], { 'vcalero@go.ugr.es': 'Virginia Calero' });
+  assert.ok(csv.startsWith('\uFEFFFecha;Inicio;Fin;Laboratorio;Estado;Resuelta por;'));
+  assert.match(csv, /Virginia Calero/);
   assert.match(csv, /"'=HYPERLINK\(""http:\/\/evil""\)"/);
   assert.match(csv, /"Todo correcto; traer USB"/);
+
+  // Atribución de revisión y comprobación de turno futuro
+  assert.match(
+    formatReviewerAttribution(
+      { status: 'RECHAZADA', reviewed_by: 'vcalero@go.ugr.es', reviewed_at: '2026-12-13T18:15:00Z' },
+      { 'vcalero@go.ugr.es': 'Virginia Calero' }
+    ),
+    /^Rechazada por Virginia Calero el /
+  );
+  assert.equal(
+    formatReviewerAttribution({ status: 'APROBADA', reviewed_by: 'godoy@go.ugr.es' }, {}),
+    'Aprobada por godoy@go.ugr.es'
+  );
+  assert.equal(
+    isBookingUpcoming({ booking_date: '2026-12-14', start_time: '14:00:00' }, new Date('2026-12-13T19:00:00Z')),
+    true
+  );
+  assert.equal(
+    isBookingUpcoming({ booking_date: '2026-12-13', start_time: '14:00:00' }, new Date('2026-12-13T19:00:00Z')),
+    false
+  );
 });
 
 test('Laboratorio cuantitativo soporta aforo de 10 plazas, docencia y migración 016', () => {
@@ -729,4 +754,13 @@ test('Laboratorio cuantitativo soporta aforo de 10 plazas, docencia y migración
   assert.match(sqlCuant, /create_room_seat_block/);
   assert.match(sqlCuant, /'Q01'/);
   assert.match(sqlCuant, /'Q10'/);
+
+  const sqlReopen = fs.readFileSync(
+    path.join(root, 'supabase/migrations/017_staff_reopen_and_reassign_booking.sql'),
+    'utf8'
+  );
+  assert.match(sqlReopen, /staff_reassign_or_approve_booking/);
+  assert.match(sqlReopen, /p_allow_reopen/);
+  assert.match(sqlReopen, /length\(v_clean_note\) < 5/);
+  assert.match(sqlReopen, /revoke all on function public\.staff_reassign_or_approve_booking/i);
 });

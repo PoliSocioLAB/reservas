@@ -672,13 +672,14 @@ function escapeCsvCell(value) {
   return str;
 }
 
-export function buildBookingsCsv(bookings) {
+export function buildBookingsCsv(bookings, staffMap = {}) {
   const header = [
     'Fecha',
     'Inicio',
     'Fin',
     'Laboratorio',
     'Estado',
+    'Resuelta por',
     'Correo',
     'Solicitante',
     'Email',
@@ -687,6 +688,8 @@ export function buildBookingsCsv(bookings) {
   ];
   const lines = [header.map(escapeCsvCell).join(';')];
   for (const b of bookings || []) {
+    const reviewerEmail = String(b.reviewed_by || '').trim().toLowerCase();
+    const reviewerLabel = reviewerEmail ? staffMap[reviewerEmail] || reviewerEmail : '';
     lines.push(
       [
         formatDateShortEs(b.booking_date),
@@ -694,6 +697,7 @@ export function buildBookingsCsv(bookings) {
         String(b.end_time || '').slice(0, 5),
         formatBookingResourceLabel(b),
         b.status || '',
+        reviewerLabel,
         b.mail_status || '',
         b.requester_name || '',
         b.requester_email || '',
@@ -705,4 +709,53 @@ export function buildBookingsCsv(bookings) {
     );
   }
   return '\uFEFF' + lines.join('\r\n');
+}
+
+const REVIEW_STATUS_PREFIX = {
+  APROBADA: 'Aprobada',
+  RECHAZADA: 'Rechazada',
+  CANCELADA: 'Cancelada',
+};
+
+export function formatReviewerAttribution(booking, staffMap = {}) {
+  const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
+  if (!reviewerEmail) return '';
+  const verb = REVIEW_STATUS_PREFIX[booking?.status] || 'Gestionada';
+  const name = staffMap[reviewerEmail] || reviewerEmail;
+  let when = '';
+  if (booking?.reviewed_at) {
+    const parsed = new Date(booking.reviewed_at);
+    if (!Number.isNaN(parsed.getTime())) {
+      when = new Intl.DateTimeFormat('es-ES', {
+        timeZone: 'Europe/Madrid',
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(parsed);
+    }
+  }
+  return when ? `${verb} por ${name} el ${when}` : `${verb} por ${name}`;
+}
+
+export function isBookingUpcoming(booking, now = new Date()) {
+  const date = String(booking?.booking_date || '');
+  const start = String(booking?.start_time || '').slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start)) return false;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const todayIso = `${map.year}-${map.month}-${map.day}`;
+  const nowHm = `${map.hour === '24' ? '00' : map.hour}:${map.minute}`;
+  if (date > todayIso) return true;
+  if (date < todayIso) return false;
+  return start > nowHm;
 }
