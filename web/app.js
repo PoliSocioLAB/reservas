@@ -55,9 +55,9 @@ const BOOKINGS_PAGE_SIZE = 12;
 const SPACE_META = {
   RADIO: {
     name: ROOM_NAMES.RADIO,
-    location: '1.ª planta, ala B',
+    location: 'Planta 1 · Ala B',
     summary: 'Primera planta, ala B. Estudio de locución, edición de audio y grabación con croma.',
-    caption: 'Primera planta, ala B. Cabina de locución, control de audio y croma.',
+    caption: 'Cabina de locución, control de audio y croma.',
     placeholder: 'Ej.: grabación de podcast de asignatura, programa de radio, vídeo en croma…',
     image: 'assets/space-radio.webp',
     alt: 'Cabina y mesa de control del Laboratorio de radio',
@@ -67,9 +67,9 @@ const SPACE_META = {
   },
   CUALITATIVO1: {
     name: ROOM_NAMES.CUALITATIVO1,
-    location: '2.ª planta, aula 27',
+    location: 'Planta 2 · Aula 27',
     summary: 'Segunda planta, aula 27. Sala para entrevistas y grupos de discusión, con grabación y pantalla de 65".',
-    caption: 'Segunda planta, aula 27. Sala de entrevistas y grupos de discusión.',
+    caption: 'Sala de entrevistas y grupos de discusión.',
     placeholder: 'Ej.: grupo de discusión de TFG, entrevista en profundidad de asignatura…',
     image: 'assets/space-cualitativo1.webp',
     alt: 'Grupo reunido alrededor de la mesa del Laboratorio cualitativo 1',
@@ -79,10 +79,10 @@ const SPACE_META = {
   },
   CUALITATIVO2: {
     name: ROOM_NAMES.CUALITATIVO2,
-    location: '2.ª planta, aula 27',
+    location: 'Planta 2 · Aula 27 · 10 Mac',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 27. 10 puestos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
-    caption: 'Segunda planta, aula 27. 10 puestos Mac con NVivo, ATLAS.ti y DaVinci.',
+    caption: 'NVivo, ATLAS.ti y DaVinci Resolve.',
     placeholder: 'Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci Resolve…',
     groupPlaceholder: 'Ej.: práctica con NVivo o ATLAS.ti de la asignatura Métodos de Investigación…',
     image: 'assets/space-cualitativo2.webp',
@@ -93,10 +93,10 @@ const SPACE_META = {
   },
   CUANTITATIVO: {
     name: ROOM_NAMES.CUANTITATIVO,
-    location: '2.ª planta, aula 29',
+    location: 'Planta 2 · Aula 29 · 10 puestos',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 29. 10 puestos con SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
-    caption: 'Segunda planta, aula 29. 10 puestos con SPSS, Stata, RStudio y CATI.',
+    caption: 'CATI, SPSS, Stata, RStudio, Gephi y Orange.',
     placeholder: 'Ej.: análisis estadístico con SPSS o Stata, práctica de RStudio, encuestas CATI…',
     groupPlaceholder: 'Ej.: práctica con SPSS o Stata de la asignatura Estadística Aplicada…',
     image: 'assets/space-cuantitativo.webp',
@@ -543,6 +543,7 @@ function updateRoomHeader() {
   detailImage.height = meta.height;
   detailImage.alt = meta.alt;
   detailImage.src = meta.image;
+  $('detailSpaceLocation').textContent = meta.location;
   $('detailSpaceCaption').textContent = meta.caption;
   const roomInfo = document.querySelector(`.space-card [data-room-info="${state.selectedRoom}"]`);
   const detailInfo = $('detailSpaceInfo');

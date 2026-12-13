@@ -216,8 +216,8 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   assert.match(gateHtml, /Entrar con Google para reservar/);
   const pickerHtml = indexHtml.split('id="spacePicker"')[1].split('</section>')[0];
   assert.doesNotMatch(pickerHtml, /sala completa/i);
-  assert.match(pickerHtml, /Equipamiento y ubicación en <span translate="no">polisocio\.ugr\.es<\/span>/);
-  assert.match(pickerHtml, /aria-label="Equipamiento y ubicación en polisocio\.ugr\.es: Laboratorio de radio/);
+  assert.match(pickerHtml, /Ficha del espacio/);
+  assert.match(pickerHtml, /aria-label="Ficha y equipamiento en polisocio\.ugr\.es: Laboratorio de radio/);
   assert.match(adminHtml, /<dialog id="cancelDialog"/);
   assert.match(adminHtml, /<dialog id="deleteBlockDialog"/);
   const adminHtmlNoComments = adminHtml.replace(/<!--[\s\S]*?-->/g, '');
