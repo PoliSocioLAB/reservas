@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=modal-sugerido">
+  <link rel="stylesheet" href="styles.css?v=modal-conciso">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -297,10 +297,7 @@
           <section id="panelBlocks" role="tabpanel" aria-labelledby="tabBlocks" hidden>
             <div class="block-form-sheet">
               <div class="block-form-head">
-                <div>
-                  <h2 id="blockFormTitle">Nuevo bloqueo</h2>
-                  <p class="hint">Impide reservar la sala o las plazas indicadas en ese horario.</p>
-                </div>
+                <h2 id="blockFormTitle">Nuevo bloqueo</h2>
                 <div class="time-presets" role="group" aria-label="Atajos de horario">
                   <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="21:00" aria-pressed="true">Todo el día</button>
                   <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="14:00" aria-pressed="false">Mañana</button>
@@ -481,14 +478,12 @@
     <form id="cancelForm" class="request-dialog-form" method="dialog">
       <div class="field">
         <label for="cancelReason">Motivo de cancelación (opcional)</label>
-        <span id="cancelReasonHint" class="hint">Se incluirá en el correo de aviso al solicitante.</span>
         <textarea
           id="cancelReason"
           name="reason"
           autocomplete="off"
           maxlength="500"
           placeholder="Ej.: incidencia técnica en la cabina, cambio de horario…"
-          aria-describedby="cancelReasonHint"
         ></textarea>
       </div>
       <div class="dialog-actions">
@@ -564,13 +559,11 @@
           <label id="manageNoteLabel" for="manageNote">Mensaje para el solicitante</label>
           <button id="manageNoteSuggestBtn" type="button" class="admin-suggest-link">Usar mensaje sugerido</button>
         </div>
-        <span id="manageNoteHint" class="hint">Se enviará por correo junto con la invitación de calendario.</span>
         <textarea
           id="manageNote"
           name="note"
           autocomplete="off"
           maxlength="500"
-          aria-describedby="manageNoteHint"
           data-error="manageNoteError"
           placeholder="Ej.: Hemos reubicado tu reserva en el Laboratorio cuantitativo (Aula 29)."
         ></textarea>
@@ -593,6 +586,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=modal-sugerido"></script>
+  <script type="module" src="admin.js?v=modal-conciso"></script>
 </body>
 </html>

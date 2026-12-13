@@ -548,8 +548,6 @@ function openManageBookingDialog(booking, { suggestedRoom = '' } = {}) {
   $('manageNoteLabel').textContent = isReopen
     ? 'Mensaje para el solicitante (obligatorio)'
     : 'Mensaje para el solicitante (opcional)';
-  $('manageNoteHint').textContent =
-    'Se enviará por correo junto con la invitación de calendario.';
 
   syncManageDialogControls();
   dialog.showModal();

@@ -2693,7 +2693,7 @@ main {
   align-items: baseline;
   justify-content: space-between;
   gap: 0.25rem 0.75rem;
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.45rem;
 }
 
 .admin-field-head label {
