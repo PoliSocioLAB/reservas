@@ -106,6 +106,13 @@ let currentUserEmail = '';
 let staffDirectory = {};
 let activeManageBooking = null;
 
+const ROOM_LOCATIONS_SHORT = {
+  RADIO: 'primera planta, ala B',
+  CUALITATIVO1: 'segunda planta, aula 27',
+  CUALITATIVO2: 'segunda planta, aula 27',
+  CUANTITATIVO: 'segunda planta, aula 29',
+};
+
 const madridClock = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid',
   hour: '2-digit',
@@ -438,6 +445,32 @@ function hasUnsavedAdminInput() {
     if (input.value.trim().length > 0) return true;
   }
   return false;
+}
+
+function buildSuggestedManageNote(booking, targetRoom, seatCount) {
+  const currentRoom = getBookingRoomKey(booking);
+  const roomName = ROOM_NAMES[targetRoom] || targetRoom;
+  const location = ROOM_LOCATIONS_SHORT[targetRoom] || '';
+  const where = location ? `${roomName} (${location})` : roomName;
+  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const changedRoom = Boolean(currentRoom && targetRoom && currentRoom !== targetRoom);
+  const seatsSuffix =
+    isPooledRoom(targetRoom) && seatCount === 10
+      ? ', sala completa para docencia'
+      : isPooledRoom(targetRoom) && seatCount > 1
+        ? `, ${seatCount} plazas`
+        : '';
+
+  if (isReopen && changedRoom) {
+    return `Hemos reabierto y reubicado tu reserva en el ${where}${seatsSuffix}. Queda aprobada para la misma franja horaria.`;
+  }
+  if (isReopen) {
+    return `Hemos revisado y reabierto tu reserva en el ${where}${seatsSuffix}. Queda aprobada para la misma franja horaria.`;
+  }
+  if (changedRoom) {
+    return `Hemos reubicado tu reserva en el ${where}${seatsSuffix} para que dispongas del equipamiento adecuado.`;
+  }
+  return `Hemos actualizado y confirmado tu reserva en el ${where}${seatsSuffix}.`;
 }
 
 function syncManageDialogControls() {
@@ -1535,6 +1568,17 @@ $('manageBookingDialog')?.addEventListener('close', () => {
 });
 $('manageTargetRoom')?.addEventListener('change', syncManageDialogControls);
 $('manageNote')?.addEventListener('input', () => $('manageNote').setCustomValidity(''));
+$('manageNoteSuggestBtn')?.addEventListener('click', () => {
+  if (!activeManageBooking) return;
+  const targetRoom = $('manageTargetRoom').value;
+  const seatCount = isPooledRoom(targetRoom) ? Number($('manageSeatCount').value) || 1 : 1;
+  const noteInput = $('manageNote');
+  noteInput.value = buildSuggestedManageNote(activeManageBooking, targetRoom, seatCount);
+  noteInput.setCustomValidity('');
+  noteInput.dispatchEvent(new Event('input', { bubbles: true }));
+  noteInput.focus();
+  noteInput.setSelectionRange(noteInput.value.length, noteInput.value.length);
+});
 
 $('manageBookingForm')?.addEventListener('submit', async (event) => {
   event.preventDefault();

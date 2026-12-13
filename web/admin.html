@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=modal-esencial">
+  <link rel="stylesheet" href="styles.css?v=modal-sugerido">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -560,7 +560,10 @@
       </div>
 
       <div class="field">
-        <label id="manageNoteLabel" for="manageNote">Mensaje para el solicitante</label>
+        <div class="admin-field-head">
+          <label id="manageNoteLabel" for="manageNote">Mensaje para el solicitante</label>
+          <button id="manageNoteSuggestBtn" type="button" class="admin-suggest-link">Usar mensaje sugerido</button>
+        </div>
         <span id="manageNoteHint" class="hint">Se enviará por correo junto con la invitación de calendario.</span>
         <textarea
           id="manageNote"
@@ -590,6 +593,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=modal-esencial"></script>
+  <script type="module" src="admin.js?v=modal-sugerido"></script>
 </body>
 </html>

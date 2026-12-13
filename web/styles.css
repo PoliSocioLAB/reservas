@@ -2687,6 +2687,47 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+.admin-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: 0.3rem;
+}
+
+.admin-field-head label {
+  margin-bottom: 0;
+}
+
+.admin-suggest-link {
+  background: transparent;
+  border: none;
+  padding: 0.15rem 0;
+  min-height: 0;
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--brand);
+  text-decoration: underline;
+  text-decoration-color: rgba(184, 68, 8, 0.35);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.admin-suggest-link:hover {
+  background: transparent;
+  border: none;
+  color: var(--brand-dark);
+  text-decoration-color: currentColor;
+}
+
+.admin-suggest-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
 /* ==========================================================================
    Página de lectura (privacidad.html · Read Mode)
    ========================================================================== */
