@@ -17,23 +17,60 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   --font-sans: "Schibsted Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --paper: #F6F6F4;
-  --surface: #FFFFFF;
-  --ink: #141619;
-  --muted: #525760;
-  --rule: #D6D8DC;
-  --rule-strong: #898F99;
+  --paper: light-dark(#F6F6F4, #0F1216);
+  --surface: light-dark(#FFFFFF, #181D24);
+  --ink: light-dark(#141619, #EEF1F6);
+  --muted: light-dark(#525760, #9BA5B5);
+  --rule: light-dark(#D6D8DC, #2D3542);
+  --rule-strong: light-dark(#898F99, #5F6A7D);
 
-  --brand: #B84408;
-  --brand-hover: #963605;
+  --brand: light-dark(#B84408, #C4490A);
+  --brand-hover: light-dark(#963605, #A83C06);
   --brand-fg: #FFFFFF;
+  --focus-ring: light-dark(#B84408, #F78C46);
 
   --edge: clamp(1.25rem, 0.7rem + 2.4vw, 3rem);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+@supports not (color: light-dark(white, black)) {
+  :root {
+    --paper: #F6F6F4;
+    --surface: #FFFFFF;
+    --ink: #141619;
+    --muted: #525760;
+    --rule: #D6D8DC;
+    --rule-strong: #898F99;
+    --brand: #B84408;
+    --brand-hover: #963605;
+    --focus-ring: #B84408;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0F1216;
+      --surface: #181D24;
+      --ink: #EEF1F6;
+      --muted: #9BA5B5;
+      --rule: #2D3542;
+      --rule-strong: #5F6A7D;
+      --brand: #C4490A;
+      --brand-hover: #A83C06;
+      --focus-ring: #F78C46;
+    }
+  }
 }
 
 *,
@@ -320,7 +357,7 @@ body {
 }
 
 :where(a:any-link, button):focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
 

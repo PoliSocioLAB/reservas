@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181D24" media="(prefers-color-scheme: dark)">
+  <script src="theme.js"></script>
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex, nofollow">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
@@ -37,40 +40,58 @@
         </span>
       </div>
 
-      <div id="topbarCalendarActions" class="topbar-actions" hidden>
-        <nav class="session-controls" aria-label="Navegación de gestión">
-          <a id="calAdminLink" class="topbar-btn" href="admin.html" hidden>
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="3" width="7" height="7" rx="1"/>
-              <rect x="14" y="3" width="7" height="7" rx="1"/>
-              <rect x="3" y="14" width="7" height="7" rx="1"/>
-              <rect x="14" y="14" width="7" height="7" rx="1"/>
-            </svg>
-            <span>Panel de gestión</span>
-          </a>
-          <a id="calPortalLink" class="topbar-btn" href="index.html" hidden>
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 10.5 12 3l9 7.5"/>
-              <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
-            </svg>
-            <span>Portal de reservas</span>
-          </a>
-        </nav>
+      <div class="topbar-end">
+        <div id="topbarCalendarActions" class="topbar-actions" hidden>
+          <nav class="session-controls" aria-label="Navegación de gestión">
+            <a id="calAdminLink" class="topbar-btn" href="admin.html" hidden>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1"/>
+                <rect x="14" y="3" width="7" height="7" rx="1"/>
+                <rect x="3" y="14" width="7" height="7" rx="1"/>
+                <rect x="14" y="14" width="7" height="7" rx="1"/>
+              </svg>
+              <span>Panel de gestión</span>
+            </a>
+            <a id="calPortalLink" class="topbar-btn" href="index.html" hidden>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5"/>
+                <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+              </svg>
+              <span>Portal de reservas</span>
+            </a>
+          </nav>
 
-        <details id="calAccountMenu" class="account-menu">
-          <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
-            <span id="calAvatarSlot" class="user-avatar-slot">
-              <span id="calAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
-            </span>
-            <span class="session-text">
-              <strong id="calAccountName"></strong>
-              <small id="calAccountSub" translate="no"></small>
-            </span>
-          </summary>
-          <div class="account-menu-panel">
-            <button id="calLogoutBtn" type="button" class="danger">Cerrar sesión</button>
-          </div>
-        </details>
+          <details id="calAccountMenu" class="account-menu">
+            <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
+              <span id="calAvatarSlot" class="user-avatar-slot">
+                <span id="calAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
+              </span>
+              <span class="session-text">
+                <strong id="calAccountName"></strong>
+                <small id="calAccountSub" translate="no"></small>
+              </span>
+            </summary>
+            <div class="account-menu-panel">
+              <button id="calLogoutBtn" type="button" class="danger">Cerrar sesión</button>
+            </div>
+          </details>
+        </div>
+
+        <button type="button" class="topbar-btn theme-toggle" data-theme-toggle>
+          <span class="theme-option theme-to-dark">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <span class="visually-hidden">Activar modo oscuro</span>
+          </span>
+          <span class="theme-option theme-to-light">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <span class="visually-hidden">Activar modo claro</span>
+          </span>
+        </button>
       </div>
     </div>
   </header>

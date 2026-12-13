@@ -27,6 +27,13 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
   const reducedMotion = () =>
     window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  const isDarkTheme = () => {
+    if (window.poliSocioTheme?.getResolved) {
+      return window.poliSocioTheme.getResolved() === 'dark';
+    }
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  };
+
   function resizeCanvas() {
     const rect = topbar.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -55,6 +62,7 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
     const rect = topbar.getBoundingClientRect();
     ctx.clearRect(0, 0, rect.width, rect.height);
 
+    const dark = isDarkTheme();
     for (const f of flakes) {
       if (animate) {
         f.y += f.vy;
@@ -66,7 +74,9 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
         if (f.x < -4) f.x = rect.width + 4;
         if (f.x > rect.width + 4) f.x = -4;
       }
-      ctx.fillStyle = `rgba(125, 168, 214, ${(f.alpha * 0.62).toFixed(2)})`;
+      ctx.fillStyle = dark
+        ? `rgba(226, 236, 250, ${(f.alpha * 0.65).toFixed(2)})`
+        : `rgba(125, 168, 214, ${(f.alpha * 0.62).toFixed(2)})`;
       ctx.fillRect(Math.round(f.x), Math.round(f.y), f.size, f.size);
     }
 
@@ -84,6 +94,17 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
     seedFlakes();
     if (reducedMotion()) drawFrame(false);
   });
+
+  window.addEventListener('polisociolab:themechange', () => {
+    if (reducedMotion()) drawFrame(false);
+  });
+
+  const colorSchemeMedia = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (colorSchemeMedia && colorSchemeMedia.addEventListener) {
+    colorSchemeMedia.addEventListener('change', () => {
+      if (reducedMotion()) drawFrame(false);
+    });
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (reducedMotion()) return;

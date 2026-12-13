@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181D24" media="(prefers-color-scheme: dark)">
+  <script src="theme.js"></script>
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
   <title>Reservas de laboratorios · PoliSocioLAB (UGR)</title>
@@ -37,40 +40,58 @@
         </span>
       </a>
 
-      <div id="topbarSession" class="topbar-actions" hidden>
-        <nav class="session-controls" aria-label="Navegación principal">
-          <a id="homeLink" href="index.html" class="topbar-btn">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 10.5 12 3l9 7.5"/>
-              <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+      <div class="topbar-end">
+        <div id="topbarSession" class="topbar-actions" hidden>
+          <nav class="session-controls" aria-label="Navegación principal">
+            <a id="homeLink" href="index.html" class="topbar-btn">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5 12 3l9 7.5"/>
+                <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+              </svg>
+              <span>Inicio</span>
+            </a>
+            <a id="myBookingsLink" href="?vista=mis-reservas" class="topbar-btn">Mis reservas</a>
+            <a id="staffPanelLink" href="admin.html" class="topbar-btn staff-nav-link" hidden>
+              Panel de gestión
+              <span id="staffPendingCount" class="staff-pending-count" aria-hidden="true" hidden></span>
+              <span id="staffPendingLabel" class="visually-hidden" aria-live="polite" aria-atomic="true"></span>
+            </a>
+          </nav>
+          <details id="accountMenu" class="account-menu">
+            <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
+              <span id="sessionAvatarSlot" class="user-avatar-slot">
+                <span id="sessionAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
+              </span>
+              <span class="session-text">
+                <strong id="sessionName"></strong>
+                <small id="sessionEmail" translate="no"></small>
+              </span>
+            </summary>
+            <div class="account-menu-panel">
+              <button id="pendingSound" type="button" aria-pressed="true" hidden>
+                Sonido de solicitudes
+                <span aria-hidden="true">✓</span>
+              </button>
+              <button id="logoutBtn" type="button" class="danger">Cerrar sesión</button>
+            </div>
+          </details>
+        </div>
+
+        <button type="button" class="topbar-btn theme-toggle" data-theme-toggle>
+          <span class="theme-option theme-to-dark">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
             </svg>
-            <span>Inicio</span>
-          </a>
-          <a id="myBookingsLink" href="?vista=mis-reservas" class="topbar-btn">Mis reservas</a>
-          <a id="staffPanelLink" href="admin.html" class="topbar-btn staff-nav-link" hidden>
-            Panel de gestión
-            <span id="staffPendingCount" class="staff-pending-count" aria-hidden="true" hidden></span>
-            <span id="staffPendingLabel" class="visually-hidden" aria-live="polite" aria-atomic="true"></span>
-          </a>
-        </nav>
-        <details id="accountMenu" class="account-menu">
-          <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
-            <span id="sessionAvatarSlot" class="user-avatar-slot">
-              <span id="sessionAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
-            </span>
-            <span class="session-text">
-              <strong id="sessionName"></strong>
-              <small id="sessionEmail" translate="no"></small>
-            </span>
-          </summary>
-          <div class="account-menu-panel">
-            <button id="pendingSound" type="button" aria-pressed="true" hidden>
-              Sonido de solicitudes
-              <span aria-hidden="true">✓</span>
-            </button>
-            <button id="logoutBtn" type="button" class="danger">Cerrar sesión</button>
-          </div>
-        </details>
+            <span class="visually-hidden">Activar modo oscuro</span>
+          </span>
+          <span class="theme-option theme-to-light">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <span class="visually-hidden">Activar modo claro</span>
+          </span>
+        </button>
       </div>
     </div>
   </header>

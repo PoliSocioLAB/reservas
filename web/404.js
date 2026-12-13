@@ -61,7 +61,7 @@
   );
   let prefersReduced = reducedMotionQuery.matches;
 
-  const COLORS = {
+  const LIGHT_COLORS = {
     paper: "#F6F6F4",
     plate: "#FFFFFF",
     ink: "#181B20",
@@ -71,6 +71,28 @@
     brandDash: "rgba(184, 68, 8, 0.62)",
     guide: "rgba(20, 22, 25, 0.08)",
   };
+
+  const DARK_COLORS = {
+    paper: "#0F1216",
+    plate: "#181D24",
+    ink: "#EEF1F6",
+    inkSoft: "rgba(238, 241, 246, 0.28)",
+    brand: "#F38023",
+    brandWash: "rgba(243, 128, 35, 0.14)",
+    brandDash: "rgba(243, 128, 35, 0.75)",
+    guide: "rgba(238, 241, 246, 0.08)",
+  };
+
+  const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function getPalette() {
+    const dark = window.poliSocioTheme?.getResolved
+      ? window.poliSocioTheme.getResolved() === "dark"
+      : colorSchemeQuery.matches;
+    return dark ? DARK_COLORS : LIGHT_COLORS;
+  }
+
+  let COLORS = getPalette();
 
   // Matriz geométrica 15x7 para "4 0 4" (el 0 central es el espacio vacío en naranja discontinuo)
   const GLYPH_MAP = [
@@ -325,6 +347,18 @@
       render();
     }
   });
+
+  window.addEventListener("polisociolab:themechange", () => {
+    COLORS = getPalette();
+    render();
+  });
+
+  if (colorSchemeQuery.addEventListener) {
+    colorSchemeQuery.addEventListener("change", () => {
+      COLORS = getPalette();
+      render();
+    });
+  }
 
   window.addEventListener("resize", resize);
   resize();
