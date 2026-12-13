@@ -17,7 +17,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --font-sans: "Schibsted Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Paleta comprometida: Plano de Aulario · claro y oscuro adaptativos */
@@ -89,10 +89,6 @@
   color-scheme: dark;
 }
 
-:root:has(> head > meta[name="color-scheme"][content="light"]) {
-  color-scheme: light;
-}
-
 @supports not (color: light-dark(white, black)) {
   :root {
     --ground: #F4F5F7;
@@ -145,57 +141,55 @@
     --shadow-modal: 0 24px 48px -12px rgb(23 27 32 / 0.24);
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --ground: #0F1216;
-      --rail: #14181E;
-      --surface: #181D24;
-      --surface-tint: #1F252E;
-      --line: #2D3542;
-      --line-soft: #232A34;
-      --line-dashed: #465063;
-      --input-border: #5F6A7D;
-      --scrollbar-thumb: #6A7588;
-      --ink: #EEF1F6;
-      --ink-hover: #D5DCE6;
-      --on-ink: #0F1216;
-      --on-ink-muted: #2C3440;
-      --muted: #9BA5B5;
-      --muted-subtle: #8B95A6;
-      --brand: #C4490A;
-      --brand-hover: #A83C06;
-      --brand-ink: #F78C46;
-      --brand-ink-hover: #FFA96B;
-      --brand-soft: #2C1A11;
-      --brand-soft-hover: #3B2316;
-      --brand-line: #7D3B18;
-      --focus-ring: #F78C46;
-      --ok: #1FA882;
-      --ok-ink: #5CD6B2;
-      --ok-bg: #102822;
-      --ok-line: #1F5C4B;
-      --warn-ink: #F2B85E;
-      --on-warn-ink: #1A1408;
-      --warn-bg: #291F10;
-      --warn-line: #6E4E1B;
-      --warn-dashed: rgb(242 184 94 / 0.48);
-      --err-ink: #F78F8F;
-      --err-bg: #2C1618;
-      --err-line: #6E2C31;
-      --err-solid: #C43232;
-      --err-solid-hover: #A92525;
-      --info-ink: #CBD3DF;
-      --info-bg: #232A35;
-      --seat-used: #333C4B;
-      --seat-blocked-line: #7C8799;
-      --seat-blocked-hover: rgb(238 241 246 / 0.12);
-      --tooltip-bg: #2A3240;
-      --tooltip-border: #485366;
-      --backdrop-modal: rgb(4 6 10 / 0.74);
-      --backdrop-soft: rgb(4 6 10 / 0.58);
-      --shadow-popover: 0 12px 28px -8px rgb(0 0 0 / 0.52);
-      --shadow-modal: 0 24px 48px -12px rgb(0 0 0 / 0.68);
-    }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --ground: #0F1216;
+    --rail: #14181E;
+    --surface: #181D24;
+    --surface-tint: #1F252E;
+    --line: #2D3542;
+    --line-soft: #232A34;
+    --line-dashed: #465063;
+    --input-border: #5F6A7D;
+    --scrollbar-thumb: #6A7588;
+    --ink: #EEF1F6;
+    --ink-hover: #D5DCE6;
+    --on-ink: #0F1216;
+    --on-ink-muted: #2C3440;
+    --muted: #9BA5B5;
+    --muted-subtle: #8B95A6;
+    --brand: #C4490A;
+    --brand-hover: #A83C06;
+    --brand-ink: #F78C46;
+    --brand-ink-hover: #FFA96B;
+    --brand-soft: #2C1A11;
+    --brand-soft-hover: #3B2316;
+    --brand-line: #7D3B18;
+    --focus-ring: #F78C46;
+    --ok: #1FA882;
+    --ok-ink: #5CD6B2;
+    --ok-bg: #102822;
+    --ok-line: #1F5C4B;
+    --warn-ink: #F2B85E;
+    --on-warn-ink: #1A1408;
+    --warn-bg: #291F10;
+    --warn-line: #6E4E1B;
+    --warn-dashed: rgb(242 184 94 / 0.48);
+    --err-ink: #F78F8F;
+    --err-bg: #2C1618;
+    --err-line: #6E2C31;
+    --err-solid: #C43232;
+    --err-solid-hover: #A92525;
+    --info-ink: #CBD3DF;
+    --info-bg: #232A35;
+    --seat-used: #333C4B;
+    --seat-blocked-line: #7C8799;
+    --seat-blocked-hover: rgb(238 241 246 / 0.12);
+    --tooltip-bg: #2A3240;
+    --tooltip-border: #485366;
+    --backdrop-modal: rgb(4 6 10 / 0.74);
+    --backdrop-soft: rgb(4 6 10 / 0.58);
+    --shadow-popover: 0 12px 28px -8px rgb(0 0 0 / 0.52);
+    --shadow-modal: 0 24px 48px -12px rgb(0 0 0 / 0.68);
   }
 }
 
@@ -484,16 +478,6 @@ code {
 
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-light {
   display: inline-flex;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-dark {
-    display: none;
-  }
-
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-light {
-    display: inline-flex;
-  }
 }
 
 .session-controls {
@@ -4499,36 +4483,34 @@ body.calendar-page {
     --cal-block-ink: #343C49;
   }
 
-  @media (prefers-color-scheme: dark) {
-    body.calendar-page {
-      --room-radio-dot: #F38023;
-      --room-radio-bg: #2D1B12;
-      --room-radio-line: #7A3C1C;
-      --room-radio-ink: #F9B080;
-      --room-c1-dot: #6696F0;
-      --room-c1-bg: #15223B;
-      --room-c1-line: #2F4C82;
-      --room-c1-ink: #A9C5FA;
-      --room-c2-dot: #2BB892;
-      --room-c2-bg: #112923;
-      --room-c2-line: #216150;
-      --room-c2-ink: #7CE3C5;
-      --room-q-dot: #B084E8;
-      --room-q-bg: #251936;
-      --room-q-line: #573882;
-      --room-q-ink: #D4BAF5;
-      --cal-today-bg: #1E1A18;
-      --cal-holiday-bg: #231618;
-      --cal-weekend-bg: #14181F;
-      --cal-now-occupied-bg: #231914;
-      --cal-now-holiday-badge: #3A1D20;
-      --cal-half-hour: #222934;
-      --cal-tag-bg: rgb(15 18 22 / 0.55);
-      --cal-view-hover: rgb(255 255 255 / 0.08);
-      --cal-block-bg: #222833;
-      --cal-block-line: #3A4354;
-      --cal-block-ink: #CBD3DF;
-    }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) body.calendar-page {
+    --room-radio-dot: #F38023;
+    --room-radio-bg: #2D1B12;
+    --room-radio-line: #7A3C1C;
+    --room-radio-ink: #F9B080;
+    --room-c1-dot: #6696F0;
+    --room-c1-bg: #15223B;
+    --room-c1-line: #2F4C82;
+    --room-c1-ink: #A9C5FA;
+    --room-c2-dot: #2BB892;
+    --room-c2-bg: #112923;
+    --room-c2-line: #216150;
+    --room-c2-ink: #7CE3C5;
+    --room-q-dot: #B084E8;
+    --room-q-bg: #251936;
+    --room-q-line: #573882;
+    --room-q-ink: #D4BAF5;
+    --cal-today-bg: #1E1A18;
+    --cal-holiday-bg: #231618;
+    --cal-weekend-bg: #14181F;
+    --cal-now-occupied-bg: #231914;
+    --cal-now-holiday-badge: #3A1D20;
+    --cal-half-hour: #222934;
+    --cal-tag-bg: rgb(15 18 22 / 0.55);
+    --cal-view-hover: rgb(255 255 255 / 0.08);
+    --cal-block-bg: #222833;
+    --cal-block-line: #3A4354;
+    --cal-block-ink: #CBD3DF;
   }
 }
 

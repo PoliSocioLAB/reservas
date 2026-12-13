@@ -31,7 +31,7 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
     if (window.poliSocioTheme?.getResolved) {
       return window.poliSocioTheme.getResolved() === 'dark';
     }
-    return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    return document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') === 'dark';
   };
 
   function resizeCanvas() {
@@ -98,13 +98,6 @@ export function initDecemberEasterEgg({ now = new Date() } = {}) {
   window.addEventListener('polisociolab:themechange', () => {
     if (reducedMotion()) drawFrame(false);
   });
-
-  const colorSchemeMedia = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-  if (colorSchemeMedia && colorSchemeMedia.addEventListener) {
-    colorSchemeMedia.addEventListener('change', () => {
-      if (reducedMotion()) drawFrame(false);
-    });
-  }
 
   document.addEventListener('visibilitychange', () => {
     if (reducedMotion()) return;

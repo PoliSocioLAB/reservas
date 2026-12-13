@@ -2,94 +2,60 @@
   'use strict';
 
   const STORAGE_KEY = 'polisociolab-color-scheme';
-  const DARK_QUERY = '(prefers-color-scheme: dark)';
-  const media = typeof window !== 'undefined' && window.matchMedia
-    ? window.matchMedia(DARK_QUERY)
-    : null;
-
-  function normalize(value) {
-    return value === 'dark' || value === 'light' ? value : null;
-  }
 
   function readStored() {
     try {
-      return normalize(localStorage.getItem(STORAGE_KEY));
+      return localStorage.getItem(STORAGE_KEY) === 'dark' ? 'dark' : 'light';
     } catch {
-      return null;
+      return 'light';
     }
   }
 
-  function writeStored(value) {
+  function writeStored(scheme) {
     try {
-      if (value) localStorage.setItem(STORAGE_KEY, value);
+      if (scheme === 'dark') localStorage.setItem(STORAGE_KEY, 'dark');
       else localStorage.removeItem(STORAGE_KEY);
     } catch {
       /* Funciona en la pestaña actual incluso con almacenamiento bloqueado. */
     }
   }
 
-  let currentStored = readStored();
+  let currentScheme = readStored();
 
-  function getSystemScheme() {
-    return media && media.matches ? 'dark' : 'light';
+  function syncThemeColorMeta(scheme) {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    if (!meta.dataset.lightColor) {
+      meta.dataset.lightColor = meta.getAttribute('content') || '#FFFFFF';
+    }
+    const darkColor = meta.getAttribute('data-dark-color') || '#181D24';
+    meta.setAttribute('content', scheme === 'dark' ? darkColor : meta.dataset.lightColor);
   }
 
-  function getResolvedScheme() {
-    return currentStored || getSystemScheme();
-  }
-
-  function syncThemeColorMeta(stored) {
-    const metas = document.querySelectorAll('meta[name="theme-color"]');
-    if (!metas.length) return;
-    const resolved = stored || getSystemScheme();
-    for (const meta of metas) {
-      if (!meta.dataset.defaultContent) {
-        meta.dataset.defaultContent = meta.getAttribute('content') || '';
-      }
-    }
-    if (!stored) {
-      for (const meta of metas) {
-        meta.setAttribute('content', meta.dataset.defaultContent);
-      }
-      return;
-    }
-    const matching = document.querySelector(
-      `meta[name="theme-color"][media="(prefers-color-scheme: ${resolved})"]`
-    );
-    const targetColor = matching
-      ? matching.dataset.defaultContent || matching.getAttribute('content')
-      : (resolved === 'dark' ? '#181D24' : '#FFFFFF');
-    for (const meta of metas) {
-      if (targetColor) meta.setAttribute('content', targetColor);
-    }
-  }
-
-  function applyScheme(stored, { emit = false } = {}) {
-    currentStored = normalize(stored);
+  function applyScheme(scheme, { emit = false } = {}) {
+    currentScheme = scheme === 'dark' ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="color-scheme"]');
-    const content = currentStored || 'light dark';
-    if (meta && meta.getAttribute('content') !== content) {
-      meta.setAttribute('content', content);
+    if (meta && meta.getAttribute('content') !== currentScheme) {
+      meta.setAttribute('content', currentScheme);
     }
-    syncThemeColorMeta(currentStored);
+    syncThemeColorMeta(currentScheme);
     if (emit) {
       window.dispatchEvent(new CustomEvent('polisociolab:themechange', {
-        detail: { stored: currentStored, resolved: getResolvedScheme() },
+        detail: { stored: currentScheme === 'dark' ? 'dark' : null, resolved: currentScheme },
       }));
     }
   }
 
-  // Estrategia de dos estados con vuelta automática al sistema (Modern Web Guidance).
+  // Modo claro por defecto; el modo oscuro solo se activa si el usuario lo elige.
   function toggleScheme() {
-    const target = getResolvedScheme() === 'dark' ? 'light' : 'dark';
-    const nextStored = target === getSystemScheme() ? null : target;
-    writeStored(nextStored);
-    applyScheme(nextStored, { emit: true });
-    return getResolvedScheme();
+    const next = currentScheme === 'dark' ? 'light' : 'dark';
+    writeStored(next);
+    applyScheme(next, { emit: true });
+    return currentScheme;
   }
 
   // Aplicación síncrona antes del primer pintado para evitar destello (FOUC).
-  applyScheme(currentStored);
+  applyScheme(currentScheme);
 
   function bindToggles() {
     for (const button of document.querySelectorAll('[data-theme-toggle]')) {
@@ -105,23 +71,14 @@
     bindToggles();
   }
 
-  if (media) {
-    const onSystemChange = () => {
-      // Nunca borrar una preferencia fijada manualmente cuando el SO cambia de hora.
-      if (!currentStored) applyScheme(null, { emit: true });
-    };
-    if (media.addEventListener) media.addEventListener('change', onSystemChange);
-    else if (media.addListener) media.addListener(onSystemChange);
-  }
-
   window.addEventListener('storage', (event) => {
     if (event.key !== STORAGE_KEY && event.key !== null) return;
     applyScheme(readStored(), { emit: true });
   });
 
   window.poliSocioTheme = {
-    getStored: () => currentStored,
-    getResolved: getResolvedScheme,
+    getStored: () => (currentScheme === 'dark' ? 'dark' : null),
+    getResolved: () => currentScheme,
     toggle: toggleScheme,
   };
 })();
