@@ -1529,6 +1529,8 @@ async function checkSession() {
   const displayName = staffRow.display_name || getGoogleIdentityDisplayName(session.user) || currentUserEmail;
   $('staffName').textContent = displayName;
   $('staffAccount').textContent = currentUserEmail;
+  if ($('staffMenuName')) $('staffMenuName').textContent = displayName;
+  if ($('staffMenuAccount')) $('staffMenuAccount').textContent = currentUserEmail;
   renderUserAvatar($('staffAvatarSlot'), $('staffAvatarFallback'), {
     avatarUrl: getSafeGoogleAvatarUrl(session.user),
     name: displayName,

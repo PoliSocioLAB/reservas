@@ -446,6 +446,11 @@ function renderActiveView({ focusHeading = false } = {}) {
   if (hasRoom) {
     updateRoomHeader();
     updateRoomRailMeta();
+    const switcher = $('roomSwitcher');
+    scrollStripChildIntoView(
+      switcher,
+      switcher?.querySelector(`.room-tab[data-room="${state.selectedRoom}"]`)
+    );
     if (state.date && state.loadedDate === state.date && !state.loadingSlots) {
       renderWeek();
       renderSelectedRoomSlots();
@@ -463,8 +468,12 @@ function renderActiveView({ focusHeading = false } = {}) {
 function showAppForUser(email, fullName = '', avatarUrl = '') {
   state.userEmail = email;
   state.userName = fullName;
-  $('sessionName').textContent = fullName || email;
-  $('sessionEmail').textContent = fullName ? email : 'Cuenta UGR verificada';
+  const displayName = fullName || email;
+  const displaySub = fullName ? email : 'Cuenta UGR verificada';
+  $('sessionName').textContent = displayName;
+  $('sessionEmail').textContent = displaySub;
+  if ($('sessionMenuName')) $('sessionMenuName').textContent = displayName;
+  if ($('sessionMenuEmail')) $('sessionMenuEmail').textContent = displaySub;
   renderUserAvatar($('sessionAvatarSlot'), $('sessionAvatarFallback'), {
     avatarUrl,
     name: fullName,
@@ -590,6 +599,15 @@ function renderWeek() {
 
     btn.addEventListener('click', () => loadDay(d));
     wrap.appendChild(btn);
+  }
+
+  const activeDay = wrap.querySelector('.day-btn[aria-current="date"]');
+  if (activeDay && wrap.scrollWidth > wrap.clientWidth + 1) {
+    const outRight = activeDay.offsetLeft + activeDay.offsetWidth > wrap.scrollLeft + wrap.clientWidth;
+    const outLeft = activeDay.offsetLeft < wrap.scrollLeft;
+    if (outRight || outLeft) {
+      scrollStripChildIntoView(wrap, activeDay);
+    }
   }
 
   $('selectedDate').textContent = formatDateLongEs(state.date);
@@ -761,10 +779,20 @@ function renderSelectedRoomSlots() {
   box.appendChild(ul);
 }
 
+function scrollStripChildIntoView(container, child) {
+  if (!container || !child || container.scrollWidth <= container.clientWidth + 1) return;
+  const target = child.offsetLeft - (container.clientWidth - child.offsetWidth) / 2;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  container.scrollTo({ left: Math.max(0, target), behavior: reduceMotion ? 'auto' : 'smooth' });
+}
+
 function selectRoom(roomKey, { pushHistory = false, focusHeading = false } = {}) {
   if (!SPACE_META[roomKey]) return;
   state.selectedRoom = roomKey;
   renderActiveView({ focusHeading });
+  const switcher = $('roomSwitcher');
+  const activeTab = switcher?.querySelector(`.room-tab[data-room="${roomKey}"]`);
+  scrollStripChildIntoView(switcher, activeTab);
   syncUrlState({ push: pushHistory });
   if (!state.loadingSlots && (!state.loadedDate || (state.date && state.loadedDate !== state.date))) {
     loadDay(state.date || '');

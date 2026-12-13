@@ -1464,6 +1464,8 @@ function showCalendarWorkspace() {
   const sub = isStaff ? state.account?.email || '' : 'Solo lectura';
   $('calAccountName').textContent = name;
   $('calAccountSub').textContent = sub;
+  if ($('calAccountMenuName')) $('calAccountMenuName').textContent = name;
+  if ($('calAccountMenuSub')) $('calAccountMenuSub').textContent = sub;
 
   renderUserAvatar($('calAvatarSlot'), $('calAvatarFallback'), {
     avatarUrl: isStaff ? state.account?.avatarUrl || '' : '',
