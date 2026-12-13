@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F6F4">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'">
+  <title>Página no encontrada (404) | PoliSocioLAB</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/reservas/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/reservas/assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="/reservas/assets/favicon.png">
+  <link rel="preload" href="/reservas/assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/reservas/404.css">
+  <script src="/reservas/404.js" defer></script>
+</head>
+<body>
+  <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
+
+  <canvas id="notFoundCanvas" class="nf-canvas" aria-hidden="true"></canvas>
+
+  <div class="frame">
+    <header class="frame-top">
+      <a
+        class="faculty-lockup"
+        href="https://polisocio.ugr.es/"
+        target="_blank"
+        rel="noopener"
+      >
+        <img
+          class="faculty-mark"
+          src="/reservas/assets/favicon.png"
+          width="36"
+          height="36"
+          alt=""
+        >
+        <span class="faculty-text">
+          <span class="faculty-name">Facultad de Ciencias Políticas y Sociología</span>
+          <span class="faculty-ugr">Universidad de Granada</span>
+        </span>
+      </a>
+
+      <span class="status-code" aria-hidden="true">Error 404</span>
+    </header>
+
+    <main id="mainContent" class="nf-main" tabindex="-1">
+      <div class="nf-spacer" aria-hidden="true"></div>
+
+      <section class="nf-copy" aria-labelledby="errorHeading">
+        <h1 id="errorHeading">Página no encontrada</h1>
+        <p id="errorMessage" class="nf-lead">
+          <span id="msgPrefix">La ruta </span><code id="missingPath" class="nf-path" translate="no"></code><span id="msgSuffix"> no existe en el portal de reservas.</span>
+        </p>
+
+        <nav class="nf-actions" aria-label="Accesos directos">
+          <a class="cta-reservas" href="https://polisociolab.github.io/reservas/">
+            <span>Ir a reservas</span>
+            <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square" aria-hidden="true">
+              <path d="M3.5 9h10.5"/>
+              <path d="M9.5 4.5 14 9l-4.5 4.5"/>
+            </svg>
+          </a>
+          <a class="cta-home" href="https://polisociolab.github.io/">
+            <span>Volver a <span translate="no">PoliSocioLAB</span></span>
+          </a>
+        </nav>
+      </section>
+    </main>
+
+    <footer class="frame-bottom">
+      <span class="wordmark" translate="no">PoliSocioLAB</span>
+      <a
+        class="link-official"
+        href="https://polisocio.ugr.es/investigacion/polisociolab"
+        target="_blank"
+        rel="noopener"
+      >
+        <span translate="no">polisocio.ugr.es</span>
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">
+          <path d="M6 3h7v7"/>
+          <path d="M13 3 5 11"/>
+        </svg>
+      </a>
+    </footer>
+  </div>
+</body>
+</html>
