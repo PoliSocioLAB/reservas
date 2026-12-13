@@ -24,6 +24,7 @@ function createHarness({ initialStored = null, throwStorage = false } = {}) {
     setAttribute(k, v) { this.attrs[k] = String(v); },
   };
 
+  let darkReaderLock = null;
   const winListeners = new Map();
   const dispatched = [];
   const buttonListeners = [];
@@ -43,9 +44,25 @@ function createHarness({ initialStored = null, throwStorage = false } = {}) {
     },
     document: {
       readyState: 'complete',
+      head: {
+        appendChild(el) {
+          if (el.attrs?.name === 'darkreader-lock') darkReaderLock = el;
+          return el;
+        },
+      },
+      createElement(tag) {
+        const el = {
+          tag,
+          attrs: {},
+          setAttribute(k, v) { this.attrs[k] = String(v); },
+          remove() { if (darkReaderLock === el) darkReaderLock = null; },
+        };
+        return el;
+      },
       querySelector(sel) {
         if (sel === 'meta[name="color-scheme"]') return colorSchemeMeta;
         if (sel === 'meta[name="theme-color"]') return themeColorMeta;
+        if (sel === 'meta[name="darkreader-lock"]') return darkReaderLock;
         return null;
       },
       querySelectorAll(sel) {
@@ -73,6 +90,7 @@ function createHarness({ initialStored = null, throwStorage = false } = {}) {
     store,
     colorSchemeMeta,
     themeColorMeta,
+    hasDarkReaderLock: () => Boolean(darkReaderLock),
     dispatched,
     clickToggle: () => buttonListeners.forEach((fn) => fn()),
     triggerStorage(key) {
@@ -87,19 +105,22 @@ test('modo claro por defecto y modo oscuro estrictamente opcional con sincroniza
   assert.equal(h.themeColorMeta.getAttribute('content'), '#FFFFFF');
   assert.equal(h.api.getResolved(), 'light');
   assert.equal(h.api.getStored(), null);
+  assert.equal(h.hasDarkReaderLock(), false);
 
-  // 1) El usuario activa manualmente el modo oscuro -> guarda "dark"
+  // 1) El usuario activa manualmente el modo oscuro -> guarda "dark" y bloquea doble inversión de Dark Reader
   h.clickToggle();
   assert.equal(h.store.get('polisociolab-color-scheme'), 'dark');
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'dark');
   assert.equal(h.themeColorMeta.getAttribute('content'), '#181D24');
+  assert.equal(h.hasDarkReaderLock(), true);
   assert.equal(h.api.getResolved(), 'dark');
 
-  // 2) El usuario vuelve a modo claro -> elimina la clave de almacenamiento
+  // 2) El usuario vuelve a modo claro -> elimina la clave de almacenamiento y libera darkreader-lock
   h.clickToggle();
   assert.equal(h.store.has('polisociolab-color-scheme'), false);
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light');
   assert.equal(h.themeColorMeta.getAttribute('content'), '#FFFFFF');
+  assert.equal(h.hasDarkReaderLock(), false);
   assert.equal(h.api.getResolved(), 'light');
 
   // 3) Sincronización entre pestañas mediante evento storage

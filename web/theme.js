@@ -32,6 +32,19 @@
     meta.setAttribute('content', scheme === 'dark' ? darkColor : meta.dataset.lightColor);
   }
 
+  function syncDarkReaderLock(scheme) {
+    let lock = document.querySelector('meta[name="darkreader-lock"]');
+    if (scheme === 'dark') {
+      if (!lock && document.head) {
+        lock = document.createElement('meta');
+        lock.setAttribute('name', 'darkreader-lock');
+        document.head.appendChild(lock);
+      }
+    } else if (lock) {
+      lock.remove();
+    }
+  }
+
   function applyScheme(scheme, { emit = false } = {}) {
     currentScheme = scheme === 'dark' ? 'dark' : 'light';
     const meta = document.querySelector('meta[name="color-scheme"]');
@@ -39,6 +52,7 @@
       meta.setAttribute('content', currentScheme);
     }
     syncThemeColorMeta(currentScheme);
+    syncDarkReaderLock(currentScheme);
     if (emit) {
       window.dispatchEvent(new CustomEvent('polisociolab:themechange', {
         detail: { stored: currentScheme === 'dark' ? 'dark' : null, resolved: currentScheme },
