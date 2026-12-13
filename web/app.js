@@ -79,9 +79,9 @@ const SPACE_META = {
   },
   CUALITATIVO2: {
     name: ROOM_NAMES.CUALITATIVO2,
-    location: 'Planta 2 · Aula 27 · 10 Mac',
+    location: 'Planta 2 · Aula 27',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
-    summary: 'Segunda planta, aula 27. 10 puestos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
+    summary: 'Segunda planta, aula 27. Equipos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
     caption: 'NVivo, ATLAS.ti y DaVinci Resolve.',
     placeholder: 'Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci Resolve…',
     groupPlaceholder: 'Ej.: práctica con NVivo o ATLAS.ti de la asignatura Métodos de Investigación…',
@@ -93,9 +93,9 @@ const SPACE_META = {
   },
   CUANTITATIVO: {
     name: ROOM_NAMES.CUANTITATIVO,
-    location: 'Planta 2 · Aula 29 · 10 puestos',
+    location: 'Planta 2 · Aula 29',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
-    summary: 'Segunda planta, aula 29. 10 puestos con SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
+    summary: 'Segunda planta, aula 29. SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
     caption: 'CATI, SPSS, Stata, RStudio, Gephi y Orange.',
     placeholder: 'Ej.: análisis estadístico con SPSS o Stata, práctica de RStudio, encuestas CATI…',
     groupPlaceholder: 'Ej.: práctica con SPSS o Stata de la asignatura Estadística Aplicada…',
