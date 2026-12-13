@@ -72,7 +72,7 @@ const SECTION_COPY = {
   },
   history: {
     title: 'Agenda e historial',
-    sub: 'Filtra reservas por laboratorio o fecha, exporta a CSV, reenvía avisos fallidos o cancela turnos aprobados.',
+    sub: 'Filtra reservas por laboratorio o fecha, exporta a CSV, reenvía avisos fallidos o cancela reservas antes de que empiecen.',
   },
   blocks: {
     title: 'Bloqueos y festivos',
@@ -941,7 +941,31 @@ function clearHistoryFilters() {
   renderHistory();
 }
 
+// Retirar las acciones al empezar el primer turno visible, sin consultar de nuevo la base de datos.
+let nextHistoryBooking = null;
+let historyTimer;
+
+function checkHistoryTime() {
+  clearTimeout(historyTimer);
+  if (!nextHistoryBooking || document.hidden) return;
+  if (!isBookingUpcoming(nextHistoryBooking)) {
+    renderHistory();
+    return;
+  }
+  historyTimer = setTimeout(checkHistoryTime, 60000 - (Date.now() % 60000));
+}
+document.addEventListener('visibilitychange', checkHistoryTime);
+
+function cancellationExpired(booking) {
+  if (isBookingUpcoming(booking)) return false;
+  renderHistory();
+  setStatus('El turno ya ha comenzado y no se puede cancelar.', 'error');
+  return true;
+}
+
 function renderHistory() {
+  clearTimeout(historyTimer);
+  nextHistoryBooking = null;
   const box = $('historyList');
   box.replaceChildren();
   const filter = $('statusFilter').value;
@@ -1071,6 +1095,10 @@ function renderHistory() {
     const actions = document.createElement('div');
     actions.className = 'admin-row-actions admin-actions';
     const upcoming = isBookingUpcoming(b);
+    if (upcoming && (!nextHistoryBooking ||
+        b.booking_date + b.start_time < nextHistoryBooking.booking_date + nextHistoryBooking.start_time)) {
+      nextHistoryBooking = b;
+    }
 
     if (b.mail_status !== 'ENVIADO') {
       const resendBtn = document.createElement('button');
@@ -1114,14 +1142,15 @@ function renderHistory() {
       actions.appendChild(reopenBtn);
     }
 
-    if (b.status === 'APROBADA') {
+    if (b.status === 'APROBADA' && upcoming) {
       const cancelBtn = document.createElement('button');
       cancelBtn.type = 'button';
       cancelBtn.className = 'danger';
       cancelBtn.textContent = 'Cancelar reserva';
       cancelBtn.addEventListener('click', async () => {
+        if (cancellationExpired(b)) return;
         const reason = await openCancelDialog(b);
-        if (reason === null) return;
+        if (reason === null || cancellationExpired(b)) return;
         cancelBtn.disabled = true;
         cancelBtn.setAttribute('aria-busy', 'true');
         cancelBtn.textContent = 'Cancelando…';
@@ -1155,6 +1184,7 @@ function renderHistory() {
     if (actions.children.length) row.appendChild(actions);
     box.appendChild(row);
   }
+  checkHistoryTime();
 }
 
 function getBlockTargetText(block) {

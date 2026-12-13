@@ -944,3 +944,13 @@ test('El calendario respeta seat_ids en reservas y bloqueos parciales', async ()
     assert.deepEqual(event.assignedSeatIds, slot.seat_ids);
   }
 });
+
+test('Las acciones de una reserva expiran al comenzar el turno en Madrid', () => {
+  for (const [date, utcHour] of [['2026-12-14', '09'], ['2026-06-15', '08']]) {
+    const booking = { booking_date: date, start_time: '10:00:00', end_time: '12:00:00' };
+    const start = Date.parse(`${date}T${utcHour}:00:00Z`);
+    for (const delta of [-86400000, -1, 0, 3600000, 86400000]) {
+      assert.equal(isBookingUpcoming(booking, new Date(start + delta)), delta < 0);
+    }
+  }
+});
