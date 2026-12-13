@@ -2655,63 +2655,36 @@ main {
   grid-column: 1 / -1;
 }
 
+.admin-dialog-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.admin-dialog-compact-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.admin-dialog-compact-meta {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.admin-dialog-compact-purpose {
+  font-size: 0.875rem;
+  color: var(--ink);
+  margin-top: 0.15rem;
+}
+
 .admin-reviewer-line {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-}
-
-.admin-field-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.35rem 0.75rem;
-  margin-bottom: 0.3rem;
-}
-
-.admin-field-head label {
-  margin-bottom: 0;
-}
-
-.admin-confirm-check {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  padding: 0.85rem 1rem;
-  margin-bottom: 1rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: var(--surface-tint);
-}
-
-.admin-confirm-check[hidden] {
-  display: none;
-}
-
-.admin-confirm-check input[type="checkbox"] {
-  width: 1.25rem;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  min-height: 1.25rem;
-  margin: 0.1rem 0 0;
-  padding: 0;
-  accent-color: var(--brand);
-  cursor: pointer;
-}
-
-.admin-confirm-check label {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-#manageBookingForm .admin-inline-alert {
-  margin-bottom: 1rem;
 }
 
 /* ==========================================================================
