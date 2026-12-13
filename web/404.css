@@ -17,7 +17,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   --font-sans: "Schibsted Grotesk", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -41,6 +41,10 @@
   color-scheme: dark;
 }
 
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
 @supports not (color: light-dark(white, black)) {
   :root {
     --paper: #F6F6F4;
@@ -54,16 +58,18 @@
     --focus-ring: #B84408;
   }
 
-  :root:has(> head > meta[name="color-scheme"][content="dark"]) {
-    --paper: #0F1216;
-    --surface: #181D24;
-    --ink: #EEF1F6;
-    --muted: #9BA5B5;
-    --rule: #2D3542;
-    --rule-strong: #5F6A7D;
-    --brand: #C4490A;
-    --brand-hover: #A83C06;
-    --focus-ring: #F78C46;
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0F1216;
+      --surface: #181D24;
+      --ink: #EEF1F6;
+      --muted: #9BA5B5;
+      --rule: #2D3542;
+      --rule-strong: #5F6A7D;
+      --brand: #C4490A;
+      --brand-hover: #A83C06;
+      --focus-ring: #F78C46;
+    }
   }
 }
 

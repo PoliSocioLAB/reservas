@@ -83,10 +83,12 @@
     guide: "rgba(238, 241, 246, 0.08)",
   };
 
+  const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
   function getPalette() {
     const dark = window.poliSocioTheme?.getResolved
       ? window.poliSocioTheme.getResolved() === "dark"
-      : document.querySelector('meta[name="color-scheme"]')?.getAttribute("content") === "dark";
+      : colorSchemeQuery.matches;
     return dark ? DARK_COLORS : LIGHT_COLORS;
   }
 
@@ -350,6 +352,13 @@
     COLORS = getPalette();
     render();
   });
+
+  if (colorSchemeQuery.addEventListener) {
+    colorSchemeQuery.addEventListener("change", () => {
+      COLORS = getPalette();
+      render();
+    });
+  }
 
   window.addEventListener("resize", resize);
   resize();
