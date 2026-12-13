@@ -805,19 +805,41 @@ function updatePurposeMismatch() {
   if (!box) return;
   const slot = state.activeSlot;
   const mismatch = slot ? detectSpaceMismatch(slot.room, $('purpose').value) : null;
+  const textEl = $('purposeMismatchText');
+  const switchBtn = $('purposeMismatchSwitchBtn');
+  const switchLabel = $('purposeMismatchSwitchLabel');
   if (!mismatch) {
     box.hidden = true;
-    $('purposeMismatchText').textContent = '';
-    const switchBtn = $('purposeMismatchSwitchBtn');
-    switchBtn.textContent = '';
+    textEl.replaceChildren();
+    if (switchLabel) switchLabel.textContent = '';
     delete switchBtn.dataset.targetRoom;
     return;
   }
-  $('purposeMismatchText').textContent = mismatch.reason;
-  const switchBtn = $('purposeMismatchSwitchBtn');
-  switchBtn.textContent = `Cambiar a ${mismatch.suggestedRoomName}`;
+  textEl.replaceChildren();
+  const roomName = mismatch.suggestedRoomName || '';
+  const idx = roomName ? mismatch.reason.indexOf(roomName) : -1;
+  if (idx >= 0) {
+    const before = mismatch.reason.slice(0, idx);
+    const after = mismatch.reason.slice(idx + roomName.length);
+    const strong = document.createElement('strong');
+    strong.textContent = roomName;
+    textEl.append(document.createTextNode(before), strong, document.createTextNode(after));
+  } else {
+    textEl.textContent = mismatch.reason;
+  }
+  const actionText = `Cambiar a ${mismatch.suggestedRoomName}`;
+  if (switchLabel) {
+    switchLabel.textContent = actionText;
+  } else {
+    switchBtn.textContent = actionText;
+  }
+  const wasHidden = box.hidden;
   switchBtn.dataset.targetRoom = mismatch.suggestedRoom;
   box.hidden = false;
+  if (wasHidden && typeof box.scrollIntoView === 'function') {
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    box.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  }
 }
 
 function updateRequestScheduleSummary() {
@@ -936,7 +958,7 @@ function updateRequestMode() {
     img.alt = meta.alt;
     $('requestSpaceName').textContent = meta.name;
     $('requestSpaceSummary').textContent = meta.summary;
-    $('submitRequest').textContent = `Solicitar ${meta.name}`;
+    $('submitRequest').textContent = 'Solicitar';
   }
 
   $('purposeHint').textContent = wholeRoom || seatCount > 1
@@ -1441,7 +1463,7 @@ $('requestForm').addEventListener('submit', async (event) => {
   submitBtn.disabled = true;
   cancelBtn.disabled = true;
   submitBtn.setAttribute('aria-busy', 'true');
-  submitBtn.textContent = 'Enviando solicitud…';
+  submitBtn.textContent = 'Enviando…';
 
   try {
     const slot = state.activeSlot;
