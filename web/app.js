@@ -32,7 +32,7 @@ import {
   describeGoogleCallbackError,
 } from './google-auth.js';
 import { enhanceDateInput } from './calendar-picker.js';
-import { createPendingCounter } from './pending-counter.js';
+import { createPendingCounter, createPendingSound } from './pending-counter.js';
 import { initDecemberEasterEgg } from './december-egg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1192,15 +1192,19 @@ async function loadMyBookings({ append = false } = {}) {
   }
 }
 
+const pendingSound = createPendingSound($('pendingSound'));
 const pendingCounter = createPendingCounter({
+  onArrival: pendingSound.play,
   badge: $('staffPendingCount'),
   label: $('staffPendingLabel'),
-  getCount: async () => {
-    const { count, error } = await supabase
+  getPending: async () => {
+    const { data, count, error } = await supabase
       .from('bookings')
-      .select('id', { count: 'exact', head: true })
-      .eq('status', 'PENDIENTE');
-    return error ? null : count;
+      .select('created_at', { count: 'exact' })
+      .eq('status', 'PENDIENTE')
+      .order('created_at', { ascending: false })
+      .limit(1);
+    return error ? null : { count, latest: data[0]?.created_at };
   },
 });
 
@@ -1210,6 +1214,7 @@ window.addEventListener('pageshow', event => {
 });
 
 function hideStaffLink() {
+  pendingSound.setStaff(false);
   pendingCounter.setEnabled(false);
   state.staffCheckSeq++;
   $('staffPanelLink').hidden = true;
@@ -1221,6 +1226,7 @@ async function refreshStaffLink() {
   if (seq !== state.staffCheckSeq) return;
   const isStaff = !error && data === true;
   $('staffPanelLink').hidden = !isStaff;
+  pendingSound.setStaff(isStaff);
   pendingCounter.setEnabled(isStaff);
 }
 

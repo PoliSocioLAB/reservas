@@ -2,18 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPendingCounter } from '../web/pending-counter.js';
 
-test('Recuento privado, animación solo al subir y protección del cambio de sesión', async t => {
+test('Recuento privado, avisos de nuevas solicitudes y protección del cambio de sesión', async t => {
   globalThis.document = { hidden: false };
   let reduced = false;
   globalThis.matchMedia = () => ({ matches: reduced });
   let calls = 0;
   let animations = 0;
+  let arrivals = 0;
+  let latest = '2026-12-13T10:00:00Z';
   let next = 1;
   const badge = { hidden: true, animate: () => animations++ };
   const label = {};
-  const counter = createPendingCounter({ badge, label, getCount: async () => {
+  const counter = createPendingCounter({ badge, label, onArrival: () => arrivals++, getPending: async () => {
     calls++;
-    return next;
+    const count = await next;
+    return count === null ? null : { count, latest: count ? latest : null };
   } });
   t.after(() => {
     counter.setEnabled(false);
@@ -27,11 +30,14 @@ test('Recuento privado, animación solo al subir y protección del cambio de ses
   assert.equal(badge.hidden, false);
   await counter.refresh();
   assert.equal(animations, 1);
+  assert.equal(arrivals, 0);
+  latest = '2026-12-13T10:01:00Z';
   next = 12;
   await counter.refresh();
   assert.equal(badge.textContent, '12');
   assert.equal(label.textContent, '12 solicitudes pendientes');
   assert.equal(animations, 2);
+  assert.equal(arrivals, 1);
   next = 3;
   await counter.refresh();
   assert.equal(animations, 2);
@@ -47,9 +53,17 @@ test('Recuento privado, animación solo al subir y protección del cambio de ses
   await counter.refresh();
   assert.equal(animations, 2);
   assert.equal(badge.textContent, '2');
+  latest = '2026-12-13T10:02:00Z';
+  await counter.refresh();
+  assert.equal(arrivals, 2, 'Se detecta un alta incluso si el total sigue en dos');
+  await counter.refresh();
+  assert.equal(arrivals, 2);
   next = null;
   await counter.refresh();
   assert.equal(badge.hidden, true);
+  next = 2;
+  await counter.refresh();
+  assert.equal(arrivals, 2, 'Recuperar la conexión no duplica el aviso');
   let resolve;
   next = new Promise(done => { resolve = done; });
   const pending = counter.refresh();
