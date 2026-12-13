@@ -1,4 +1,4 @@
-import { addDays, formatDateShortEs, formatMadridToday } from './shared.js?v=plazas-stepper';
+import { addDays, formatDateShortEs, formatMadridToday } from './shared.js';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';

@@ -25,14 +25,14 @@ import {
   detectSpaceMismatch,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=cuantitativo';
+} from './shared.js';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
-} from './google-auth.js?v=oidc-directo';
-import { enhanceDateInput } from './calendar-picker.js?v=festivos';
-import { initDecemberEasterEgg } from './december-egg.js?v=diciembre-auto';
+} from './google-auth.js';
+import { enhanceDateInput } from './calendar-picker.js';
+import { initDecemberEasterEgg } from './december-egg.js';
 
 const $ = (id) => document.getElementById(id);
 const demoMode = !isConfigured();

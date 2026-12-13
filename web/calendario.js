@@ -11,7 +11,7 @@ import {
   formatDateLongEs,
   formatReviewerAttribution,
   initDialogLightDismissFallback,
-} from './shared.js?v=reabrir-espacio';
+} from './shared.js';
 import {
   CALENDAR_ROOMS,
   ROOM_BY_KEY,
@@ -29,7 +29,7 @@ import {
   normalizeCalendarEvents,
   computeOverlapColumns,
   computeRoomNowStatus,
-} from './calendar-layout.js?v=cal-v1';
+} from './calendar-layout.js';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();

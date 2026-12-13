@@ -22,14 +22,14 @@ import {
   isBookingUpcoming,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=reabrir-espacio';
+} from './shared.js';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
-} from './google-auth.js?v=oidc-directo';
-import { enhanceDateInput } from './calendar-picker.js?v=festivos';
-import { createSystemStatus } from './system-status.js?v=cuantitativo';
+} from './google-auth.js';
+import { enhanceDateInput } from './calendar-picker.js';
+import { createSystemStatus } from './system-status.js';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();

@@ -1,4 +1,4 @@
-import { RESOURCE_LABELS, isPooledRoom } from './shared.js?v=cuantitativo';
+import { RESOURCE_LABELS, isPooledRoom } from './shared.js';
 
 const numeral = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat('es-ES', {

@@ -9,7 +9,7 @@ import {
   getBookingSeatCount,
   isPooledRoom,
   isTeachingResourceId,
-} from './shared.js?v=reabrir-espacio';
+} from './shared.js';
 
 export const GRID_START_HOUR = 8;
 export const GRID_END_HOUR = 21;

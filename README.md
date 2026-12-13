@@ -73,6 +73,11 @@ Las funciones verifican la sesión OAuth y los permisos antes de tramitar los en
 Actualiza el código del proyecto de Google Apps Script con `supabase/mail-relay/Code.gs` y publica una nueva versión del despliegue web. (Recomendable migrar el puente a una cuenta funcional del laboratorio en lugar de una cuenta personal y rotar `MAIL_RELAY_SECRET` si se guardó en archivos locales).
 
 ### 4. GitHub Pages y aislamiento de origen
+
+El flujo ejecuta las pruebas y genera una copia de publicación con `node scripts/build-pages.mjs <directorio-nuevo>`. La copia incluye `version.json` y referencias versionadas a los recursos. Edita los archivos de `web/` sin añadir versiones manuales. Las fotos, tipografías y el cliente de Supabase mantienen su URL mientras no cambie su contenido.
+
+El portal, la administración y el calendario comprueban la versión al entrar y al volver a una pestaña sin actividad, como máximo una vez cada 30 segundos. Si la página ya se ha usado, la actualización espera a la siguiente visita para proteger el trabajo en curso. El retorno de autenticación se deja intacto. No se eliminan cookies ni datos de sesión.
+
 - Al usar GitHub Pages (`polisociolab.github.io`), **no publiques otros repositorios no auditados en esa misma organización**, ya que compartirían el mismo origen y `localStorage`.
 - Si deseas además cabeceras HTTP completas (`Content-Security-Policy: frame-ancestors 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`), puedes servir la carpeta `web/` desde un subdominio propio o Cloudflare Pages / Netlify (0 €).
 
