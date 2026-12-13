@@ -194,24 +194,117 @@ function createSummaryList(entries) {
   return dl;
 }
 
-function createCopyEmailButton(email) {
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function createCopyIcon(copied = false) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (copied) {
+    const poly = document.createElementNS(SVG_NS, 'polyline');
+    poly.setAttribute('points', '20 6 9 17 4 12');
+    svg.appendChild(poly);
+  } else {
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('x', '9');
+    rect.setAttribute('y', '9');
+    rect.setAttribute('width', '13');
+    rect.setAttribute('height', '13');
+    rect.setAttribute('rx', '2');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1');
+    svg.append(rect, path);
+  }
+  return svg;
+}
+
+function createEmailCopyButton(email) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'admin-copy-btn';
-  btn.textContent = 'Copiar correo';
+  btn.className = 'admin-email-copy';
+  btn.title = 'Haz clic para copiar el correo';
   btn.setAttribute('aria-label', `Copiar correo ${email}`);
+
+  const addr = document.createElement('span');
+  addr.className = 'admin-email-address';
+  addr.textContent = email;
+
+  const iconSlot = document.createElement('span');
+  iconSlot.className = 'admin-email-icon';
+  iconSlot.appendChild(createCopyIcon(false));
+
+  const feedback = document.createElement('span');
+  feedback.className = 'admin-email-copied';
+  feedback.textContent = 'Copiado';
+  feedback.hidden = true;
+
+  btn.append(addr, iconSlot, feedback);
+
+  let resetTimer;
   btn.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(email);
-      btn.textContent = 'Copiado';
-      setTimeout(() => {
-        btn.textContent = 'Copiar correo';
+      clearTimeout(resetTimer);
+      btn.dataset.copied = 'true';
+      iconSlot.replaceChildren(createCopyIcon(true));
+      feedback.hidden = false;
+      resetTimer = setTimeout(() => {
+        delete btn.dataset.copied;
+        iconSlot.replaceChildren(createCopyIcon(false));
+        feedback.hidden = true;
       }, 1600);
     } catch {
       setStatus(`Correo del solicitante: ${email}`, 'info');
     }
   });
   return btn;
+}
+
+function createAlertIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.1');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  circle.setAttribute('cx', '12');
+  circle.setAttribute('cy', '12');
+  circle.setAttribute('r', '10');
+  const l1 = document.createElementNS(SVG_NS, 'line');
+  l1.setAttribute('x1', '12');
+  l1.setAttribute('y1', '8');
+  l1.setAttribute('x2', '12');
+  l1.setAttribute('y2', '12');
+  const l2 = document.createElementNS(SVG_NS, 'line');
+  l2.setAttribute('x1', '12');
+  l2.setAttribute('y1', '16');
+  l2.setAttribute('x2', '12.01');
+  l2.setAttribute('y2', '16');
+  svg.append(circle, l1, l2);
+  return svg;
+}
+
+function createCompactFlag(text, tone = 'warn', title = '') {
+  const pill = document.createElement('span');
+  pill.className = 'admin-flag-pill';
+  pill.dataset.tone = tone;
+  if (title) pill.title = title;
+  const label = document.createElement('span');
+  label.textContent = text;
+  pill.append(createAlertIcon(), label);
+  return pill;
 }
 
 function syncKpiActiveState() {
@@ -612,37 +705,6 @@ function renderPending() {
     const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
     const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
 
-    const flags = document.createElement('div');
-    flags.className = 'admin-row-flags';
-
-    if (overlaps.hasApprovedConflict) {
-      const alert = document.createElement('p');
-      alert.className = 'admin-inline-alert';
-      alert.dataset.tone = 'error';
-      alert.textContent =
-        isPooledRoom(roomKey)
-          ? `Conflicto de aforo: ya hay ${overlaps.approvedSeatsUsed} de 10 plazas aprobadas en este tramo.`
-          : 'Conflicto de horario: ya existe una reserva aprobada en esta franja.';
-      flags.appendChild(alert);
-    } else if (overlaps.hasPendingConflict) {
-      const alert = document.createElement('p');
-      alert.className = 'admin-inline-alert';
-      alert.dataset.tone = 'warn';
-      alert.textContent =
-        overlaps.pendingCount === 1
-          ? 'Compite con otra solicitud pendiente en el mismo horario.'
-          : `Compite con otras ${overlaps.pendingCount} solicitudes pendientes en el mismo horario.`;
-      flags.appendChild(alert);
-    }
-
-    if (mismatch) {
-      const alert = document.createElement('p');
-      alert.className = 'admin-inline-alert';
-      alert.dataset.tone = 'warn';
-      alert.textContent = `Posible espacio equivocado: menciona ${mismatch.matchedLabel} en ${ROOM_NAMES[roomKey] || roomKey} (corresponde a ${mismatch.suggestedRoomName}).`;
-      flags.appendChild(alert);
-    }
-
     const details = document.createElement('div');
     details.className = 'admin-details';
 
@@ -650,10 +712,7 @@ function renderPending() {
     whoLine.className = 'admin-requester-line';
     const whoName = document.createElement('strong');
     whoName.textContent = b.requester_name;
-    const whoEmail = document.createElement('span');
-    whoEmail.className = 'muted';
-    whoEmail.textContent = b.requester_email;
-    whoLine.append(whoName, whoEmail, createCopyEmailButton(b.requester_email));
+    whoLine.append(whoName, createEmailCopyButton(b.requester_email));
     if (b.created_at) {
       const created = document.createElement('span');
       created.className = 'admin-created-at';
@@ -662,29 +721,59 @@ function renderPending() {
     }
     details.appendChild(whoLine);
 
-    if (b.purpose) {
-      const purpose = document.createElement('p');
-      purpose.className = 'admin-purpose-text';
-      purpose.textContent = b.purpose;
-      details.appendChild(purpose);
-    }
+    const hasInlineFlags =
+      overlaps.hasApprovedConflict || overlaps.hasPendingConflict || Boolean(mismatch);
+    if (b.purpose || hasInlineFlags) {
+      const purposeRow = document.createElement('div');
+      purposeRow.className = 'admin-purpose-row';
 
-    const decisionWrap = document.createElement('div');
-    decisionWrap.className = 'admin-decision-wrap';
+      if (b.purpose) {
+        const purpose = document.createElement('p');
+        purpose.className = 'admin-purpose-text';
+        purpose.textContent = b.purpose;
+        purposeRow.appendChild(purpose);
+      }
 
-    const quickRow = document.createElement('div');
-    quickRow.className = 'admin-quick-notes';
-    const quickOptions = [];
-    if (mismatch) {
-      quickOptions.push({
-        label: `Indicar ${mismatch.suggestedRoomName}`,
-        text: `${mismatch.reason} Solicita de nuevo la franja en ese laboratorio.`,
-      });
+      if (hasInlineFlags) {
+        const flags = document.createElement('div');
+        flags.className = 'admin-row-flags';
+
+        if (overlaps.hasApprovedConflict) {
+          flags.appendChild(
+            createCompactFlag(
+              isPooledRoom(roomKey)
+                ? `Aforo completo (${overlaps.approvedSeatsUsed}/10 aprobadas)`
+                : 'Solapa con reserva aprobada',
+              'error'
+            )
+          );
+        } else if (overlaps.hasPendingConflict) {
+          flags.appendChild(
+            createCompactFlag(
+              overlaps.pendingCount === 1
+                ? 'Compite con otra pendiente'
+                : `Compite con ${overlaps.pendingCount} pendientes`,
+              'warn'
+            )
+          );
+        }
+
+        if (mismatch) {
+          const shortRoom = mismatch.suggestedRoomName.replace(/^Laboratorio\s+/i, '');
+          flags.appendChild(
+            createCompactFlag(
+              `${mismatch.matchedLabel}: suele ir en ${shortRoom}`,
+              'warn',
+              mismatch.reason
+            )
+          );
+        }
+
+        purposeRow.appendChild(flags);
+      }
+
+      details.appendChild(purposeRow);
     }
-    quickOptions.push(
-      { label: 'Franja ocupada', text: 'Esta franja ya no está disponible. Elige otro horario libre en el portal.' },
-      { label: 'Falta detalle', text: 'Indica la asignatura o la actividad concreta para poder valorar la solicitud.' }
-    );
 
     const decisionBar = document.createElement('div');
     decisionBar.className = 'admin-decision-bar';
@@ -694,33 +783,19 @@ function renderPending() {
     noteInput.name = 'review_note';
     noteInput.maxLength = 500;
     noteInput.autocomplete = 'off';
-    noteInput.placeholder = 'Comentario opcional para el correo al solicitante…';
+    noteInput.placeholder = 'Comentario opcional para el correo…';
     noteInput.setAttribute('aria-label', `Comentario opcional para ${b.requester_name}`);
-
-    for (const opt of quickOptions) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'admin-note-chip';
-      chip.textContent = opt.label;
-      chip.addEventListener('click', () => {
-        noteInput.value = opt.text;
-        noteInput.focus();
-      });
-      quickRow.appendChild(chip);
-    }
 
     const actions = document.createElement('div');
     actions.className = 'admin-actions';
     const approveBtn = document.createElement('button');
     approveBtn.type = 'button';
     approveBtn.className = 'primary';
-    approveBtn.textContent = 'Aprobar y avisar';
+    approveBtn.textContent = 'Aprobar';
 
     const reassignBtn = document.createElement('button');
     reassignBtn.type = 'button';
-    reassignBtn.textContent = mismatch
-      ? `Mover a ${mismatch.suggestedRoomName}`
-      : 'Cambiar espacio';
+    reassignBtn.textContent = 'Cambiar espacio';
     reassignBtn.addEventListener('click', () => {
       openManageBookingDialog(b, { suggestedRoom: mismatch?.suggestedRoom || '' });
     });
@@ -728,10 +803,11 @@ function renderPending() {
     const rejectBtn = document.createElement('button');
     rejectBtn.type = 'button';
     rejectBtn.className = 'danger';
-    rejectBtn.textContent = 'Rechazar y avisar';
+    rejectBtn.textContent = 'Rechazar';
 
     const handleDecision = async (decision) => {
       approveBtn.disabled = true;
+      reassignBtn.disabled = true;
       rejectBtn.disabled = true;
       const activeBtn = decision === 'APROBADA' ? approveBtn : rejectBtn;
       const prevText = activeBtn.textContent;
@@ -761,6 +837,7 @@ function renderPending() {
           'error'
         );
         approveBtn.disabled = false;
+        reassignBtn.disabled = false;
         rejectBtn.disabled = false;
         activeBtn.removeAttribute('aria-busy');
         activeBtn.textContent = prevText;
@@ -771,11 +848,8 @@ function renderPending() {
     rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
     actions.append(approveBtn, reassignBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
-    decisionWrap.append(quickRow, decisionBar);
 
-    row.append(header);
-    if (flags.childElementCount) row.append(flags);
-    row.append(details, decisionWrap);
+    row.append(header, details, decisionBar);
     box.appendChild(row);
   }
 }
@@ -861,10 +935,7 @@ function renderHistory() {
     whoLine.className = 'admin-requester-line';
     const whoName = document.createElement('strong');
     whoName.textContent = b.requester_name;
-    const whoEmail = document.createElement('span');
-    whoEmail.className = 'muted';
-    whoEmail.textContent = b.requester_email;
-    whoLine.append(whoName, whoEmail, createCopyEmailButton(b.requester_email));
+    whoLine.append(whoName, createEmailCopyButton(b.requester_email));
     details.appendChild(whoLine);
 
     if (b.purpose) {
@@ -932,9 +1003,7 @@ function renderHistory() {
       const mismatch = detectSpaceMismatch(getBookingRoomKey(b), b.purpose || '');
       const reopenBtn = document.createElement('button');
       reopenBtn.type = 'button';
-      reopenBtn.textContent = mismatch
-        ? `Reabrir en ${mismatch.suggestedRoomName}`
-        : 'Reabrir y aprobar';
+      reopenBtn.textContent = 'Reabrir y aprobar';
       reopenBtn.addEventListener('click', () => {
         openManageBookingDialog(b, { suggestedRoom: mismatch?.suggestedRoom || '' });
       });

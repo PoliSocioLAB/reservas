@@ -2374,8 +2374,34 @@ main {
 
 .admin-row-flags {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
+}
+
+.admin-flag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  border: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  max-width: 100%;
+}
+
+.admin-flag-pill[data-tone="error"] {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err-ink);
+}
+
+.admin-flag-pill svg {
+  flex-shrink: 0;
 }
 
 .admin-inline-alert {
@@ -2406,7 +2432,7 @@ main {
 .admin-details {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
   font-size: 0.9375rem;
   color: var(--ink);
   min-width: 0;
@@ -2417,24 +2443,57 @@ main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.55rem;
+  gap: 0.25rem 0.5rem;
   font-size: 0.9375rem;
 }
 
-.admin-copy-btn {
+.admin-email-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   min-height: 1.85rem;
-  padding: 0.15rem 0.55rem;
-  font-size: 0.75rem;
-  font-weight: 650;
-  border-color: var(--line);
-  background: var(--surface-tint);
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 0.2em;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.admin-copy-btn:hover:not(:disabled) {
-  background: var(--surface);
-  border-color: var(--ink);
+.admin-email-copy:hover:not(:disabled) {
+  background: var(--surface-tint);
+  border-color: var(--line);
   color: var(--ink);
+  text-decoration-color: var(--muted);
+}
+
+.admin-email-copy[data-copied="true"] {
+  background: var(--ok-bg);
+  border-color: var(--ok-line);
+  color: var(--ok-ink);
+  text-decoration: none;
+}
+
+.admin-email-icon {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.72;
+}
+
+.admin-email-copy:hover .admin-email-icon,
+.admin-email-copy[data-copied="true"] .admin-email-icon {
+  opacity: 1;
+}
+
+.admin-email-copied {
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 
 .admin-created-at {
@@ -2442,6 +2501,13 @@ main {
   font-size: 0.8125rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.admin-purpose-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
 }
 
 .admin-purpose-text {
@@ -2460,20 +2526,6 @@ main {
   font-weight: 600;
   color: var(--err-ink);
   overflow-wrap: anywhere;
-}
-
-.admin-decision-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--line-soft);
-}
-
-.admin-quick-notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
 }
 
 .admin-note-chip {
@@ -2496,8 +2548,10 @@ main {
 .admin-decision-bar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.65rem;
+  gap: 0.6rem;
   align-items: center;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line-soft);
 }
 
 .admin-decision-bar:focus-within input {
