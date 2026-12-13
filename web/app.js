@@ -32,6 +32,7 @@ import {
   describeGoogleCallbackError,
 } from './google-auth.js';
 import { enhanceDateInput } from './calendar-picker.js';
+import { createPendingCounter } from './pending-counter.js';
 import { initDecemberEasterEgg } from './december-egg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1191,7 +1192,25 @@ async function loadMyBookings({ append = false } = {}) {
   }
 }
 
+const pendingCounter = createPendingCounter({
+  badge: $('staffPendingCount'),
+  label: $('staffPendingLabel'),
+  getCount: async () => {
+    const { count, error } = await supabase
+      .from('bookings')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'PENDIENTE');
+    return error ? null : count;
+  },
+});
+
+document.addEventListener('visibilitychange', () => pendingCounter.refresh());
+window.addEventListener('pageshow', event => {
+  if (event.persisted && !demoMode && state.userEmail) refreshStaffLink();
+});
+
 function hideStaffLink() {
+  pendingCounter.setEnabled(false);
   state.staffCheckSeq++;
   $('staffPanelLink').hidden = true;
 }
@@ -1199,7 +1218,10 @@ function hideStaffLink() {
 async function refreshStaffLink() {
   const seq = ++state.staffCheckSeq;
   const { data, error } = await supabase.rpc('is_staff', {}, { get: true });
-  if (seq === state.staffCheckSeq) $('staffPanelLink').hidden = Boolean(error) || data !== true;
+  if (seq !== state.staffCheckSeq) return;
+  const isStaff = !error && data === true;
+  $('staffPanelLink').hidden = !isStaff;
+  pendingCounter.setEnabled(isStaff);
 }
 
 async function syncAuthSession(session, { recheckStaff = false } = {}) {
@@ -1470,6 +1492,7 @@ $('requestForm').addEventListener('submit', async (event) => {
       const { data, error } = await supabase.rpc('submit_booking_request', payload);
       if (error) throw new Error(error.message);
       created = data;
+      pendingCounter.refresh();
     }
 
     $('requestDialog').close();

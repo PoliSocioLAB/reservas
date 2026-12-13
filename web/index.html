@@ -47,7 +47,11 @@
             <span>Inicio</span>
           </a>
           <a id="myBookingsLink" href="?vista=mis-reservas" class="topbar-btn">Mis reservas</a>
-          <a id="staffPanelLink" href="admin.html" class="topbar-btn staff-nav-link" hidden>Panel de gestión</a>
+          <a id="staffPanelLink" href="admin.html" class="topbar-btn staff-nav-link" hidden>
+            Panel de gestión
+            <span id="staffPendingCount" class="staff-pending-count" aria-hidden="true" hidden></span>
+            <span id="staffPendingLabel" class="visually-hidden" aria-live="polite" aria-atomic="true"></span>
+          </a>
         </nav>
         <details id="accountMenu" class="account-menu">
           <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
