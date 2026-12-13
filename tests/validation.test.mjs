@@ -9,6 +9,7 @@ import {
   getSafeGoogleAvatarUrl,
   computeConsecutiveHours,
   TEACHING_ROOM_ID,
+  CUANTITATIVO_TEACHING_ROOM_ID,
   addDays,
   mondayOf,
   formatDateShortEs,
@@ -16,6 +17,11 @@ import {
   formatBookingResourceLabel,
   classifySlotOccupancy,
   formatSlotOccupancyDetail,
+  detectSpaceMismatch,
+  getBookingRoomKey,
+  findBookingOverlaps,
+  classifyRelativeDate,
+  buildBookingsCsv,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -123,6 +129,7 @@ test('migración SQL y Edge Function existen y contienen restricciones críticas
   assert.match(fn, /staff_users/);
   assert.match(fn, /escapeIcsText/);
   assert.match(fn, /hasOAuthAmr/);
+  assert.match(fn, /Deno\.env\.get\('MAIL_REPLY_TO'\)\s*\|\|\s*'vcalero@ugr\.es'/);
   assert.doesNotMatch(fn, /'Access-Control-Allow-Origin': '\*'/);
 
   const fnAlert = fs.readFileSync(path.join(root, 'supabase/functions/notify-new-request/index.ts'), 'utf8');
@@ -570,4 +577,156 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
   assert.match(gs, /if \(cc && !isValidUgrEmail_\(cc\)\)/);
   assert.match(gs, /if \(cc && cc !== to\) options\.cc = cc;/);
+});
+
+test('detecta desajustes entre motivo y laboratorio sin falsos positivos en usos mixtos', () => {
+  // Software de análisis en Radio o Cualitativo 1 -> sugiere Cualitativo 2
+  const nvivoInRadio = detectSpaceMismatch('RADIO', 'Usar Nvivo para analizar entrevistas del TFG');
+  assert.equal(nvivoInRadio?.suggestedRoom, 'CUALITATIVO2');
+  assert.equal(nvivoInRadio?.matchedLabel, 'NVivo');
+  assert.match(nvivoInRadio?.reason || '', /Laboratorio cualitativo 2/);
+
+  const davinciInQual1 = detectSpaceMismatch('CUALITATIVO1', 'Edición con DaVinci Resolve');
+  assert.equal(davinciInQual1?.suggestedRoom, 'CUALITATIVO2');
+
+  const atlasInRadio = detectSpaceMismatch('RADIO', 'Codificación con ATLAS.ti');
+  assert.equal(atlasInRadio?.suggestedRoom, 'CUALITATIVO2');
+
+  // SPSS, Stata y CATI sugieren Laboratorio cuantitativo
+  const spssInRadio = detectSpaceMismatch('RADIO', 'Práctica con SPSS');
+  assert.equal(spssInRadio?.suggestedRoom, 'CUANTITATIVO');
+  assert.equal(spssInRadio?.matchedLabel, 'SPSS');
+  assert.match(spssInRadio?.reason || '', /Laboratorio cuantitativo/);
+
+  const stataInQual2 = detectSpaceMismatch('CUALITATIVO2', 'Regresión con Stata para el TFG');
+  assert.equal(stataInQual2?.suggestedRoom, 'CUANTITATIVO');
+
+  const catiInQual1 = detectSpaceMismatch('CUALITATIVO1', 'Encuestas telefónicas CATI');
+  assert.equal(catiInQual1?.suggestedRoom, 'CUANTITATIVO');
+
+  // Podcast o croma en Cualitativo 2 -> sugiere Radio
+  const podcastInQual2 = detectSpaceMismatch('CUALITATIVO2', 'Grabación de podcast para asignatura');
+  assert.equal(podcastInQual2?.suggestedRoom, 'RADIO');
+
+  const chromaInQual1 = detectSpaceMismatch('CUALITATIVO1', 'Vídeo con croma');
+  assert.equal(chromaInQual1?.suggestedRoom, 'RADIO');
+
+  // Grupo de discusión en Radio -> sugiere Cualitativo 1
+  const focusInRadio = detectSpaceMismatch('RADIO', 'Grupo de discusión para TFG');
+  assert.equal(focusInRadio?.suggestedRoom, 'CUALITATIVO1');
+
+  // Sin aviso cuando el espacio ya corresponde o cuando el motivo combina un uso propio de la sala actual
+  assert.equal(detectSpaceMismatch('CUALITATIVO2', 'Análisis con NVivo y ATLAS.ti'), null);
+  assert.equal(detectSpaceMismatch('CUANTITATIVO', 'Análisis con SPSS y Stata'), null);
+  assert.equal(detectSpaceMismatch('RADIO', 'Grabar un podcast comentando resultados de NVivo'), null);
+  assert.equal(detectSpaceMismatch('CUALITATIVO2', 'Transcribir entrevistas del grupo de discusión en NVivo'), null);
+  assert.equal(detectSpaceMismatch('RADIO', 'Edición de audio de la práctica'), null);
+  assert.equal(detectSpaceMismatch('RADIO', 'TFG'), null);
+});
+
+test('utilidades del panel de gestión: conflictos, urgencia relativa y exportación CSV segura', () => {
+  assert.equal(getBookingRoomKey({ resource_id: 'RADIO' }), 'RADIO');
+  assert.equal(getBookingRoomKey({ resource_id: 'C04' }), 'CUALITATIVO2');
+  assert.equal(getBookingRoomKey({ resource_id: TEACHING_ROOM_ID }), 'CUALITATIVO2');
+
+  // Conflicto en sala exclusiva (Radio)
+  const radioTarget = {
+    id: 'p1',
+    resource_id: 'RADIO',
+    booking_date: '2026-12-14',
+    start_time: '10:00:00',
+    end_time: '12:00:00',
+    status: 'PENDIENTE',
+  };
+  const radioOverlap = findBookingOverlaps(radioTarget, {
+    approved: [
+      { id: 'a1', resource_id: 'RADIO', booking_date: '2026-12-14', start_time: '11:00:00', end_time: '12:00:00', status: 'APROBADA' },
+    ],
+    pending: [
+      radioTarget,
+      { id: 'p2', resource_id: 'RADIO', booking_date: '2026-12-14', start_time: '09:00:00', end_time: '11:00:00', status: 'PENDIENTE' },
+    ],
+  });
+  assert.equal(radioOverlap.hasApprovedConflict, true);
+  assert.equal(radioOverlap.hasPendingConflict, true);
+
+  // Capacidad compartida en Cualitativo 2 (7 aprobadas + 4 solicitadas > 10 = conflicto)
+  const qual2Target = {
+    id: 'q1',
+    resource_id: 'C01',
+    seat_ids: ['C01', 'C02', 'C03', 'C04'],
+    booking_date: '2026-12-14',
+    start_time: '10:00:00',
+    end_time: '11:00:00',
+    status: 'PENDIENTE',
+  };
+  const qual2Overlap = findBookingOverlaps(qual2Target, {
+    approved: [
+      { id: 'qa1', resource_id: 'C05', seat_count: 7, booking_date: '2026-12-14', start_time: '10:00:00', end_time: '11:00:00', status: 'APROBADA' },
+    ],
+  });
+  assert.equal(qual2Overlap.hasApprovedConflict, true);
+  assert.equal(qual2Overlap.approvedSeatsUsed, 7);
+
+  // Urgencia relativa
+  assert.equal(classifyRelativeDate('2026-12-13', '2026-12-14').kind, 'past');
+  assert.equal(classifyRelativeDate('2026-12-14', '2026-12-14').label, 'Hoy');
+  assert.equal(classifyRelativeDate('2026-12-15', '2026-12-14').label, 'Mañana');
+  assert.equal(classifyRelativeDate('2026-12-17', '2026-12-14').label, 'En 3 días');
+
+  // CSV con BOM UTF-8, separador ; y protección contra inyección de fórmulas
+  const csv = buildBookingsCsv([
+    {
+      booking_date: '2026-12-14',
+      start_time: '08:00:00',
+      end_time: '09:00:00',
+      resource_id: 'RADIO',
+      status: 'APROBADA',
+      mail_status: 'ENVIADO',
+      requester_name: 'Ana Pérez',
+      requester_email: 'ana@go.ugr.es',
+      purpose: '=HYPERLINK("http://evil")',
+      review_note: 'Todo correcto; traer USB',
+    },
+  ]);
+  assert.ok(csv.startsWith('\uFEFFFecha;Inicio;Fin;'));
+  assert.match(csv, /"'=HYPERLINK\(""http:\/\/evil""\)"/);
+  assert.match(csv, /"Todo correcto; traer USB"/);
+});
+
+test('Laboratorio cuantitativo soporta aforo de 10 plazas, docencia y migración 016', () => {
+  assert.ok(fs.existsSync(path.join(root, 'web/assets/space-cuantitativo.webp')));
+  assert.equal(getBookingRoomKey({ resource_id: 'Q03' }), 'CUANTITATIVO');
+  assert.equal(getBookingRoomKey({ resource_id: CUANTITATIVO_TEACHING_ROOM_ID }), 'CUANTITATIVO');
+  assert.equal(
+    formatBookingResourceLabel({ resource_id: 'Q01', seat_ids: ['Q01', 'Q02', 'Q03'] }),
+    'Laboratorio cuantitativo (3 plazas)'
+  );
+  assert.equal(
+    formatBookingResourceLabel({ resource_id: CUANTITATIVO_TEACHING_ROOM_ID }),
+    'Laboratorio cuantitativo (sala completa para docencia)'
+  );
+
+  const slots = [
+    { room: 'CUANTITATIVO', start: '09:00', end: '10:00', available: ['Q01', 'Q02', 'Q03'], whole_room_available: false },
+    { room: 'CUANTITATIVO', start: '10:00', end: '11:00', available: ['Q01', 'Q02'], whole_room_available: false },
+  ];
+  assert.deepEqual(
+    computeConsecutiveHours(slots, 'CUANTITATIVO', '09:00', 'CUANTITATIVO', 6, 2).map((o) => o.hours),
+    [1, 2]
+  );
+  assert.deepEqual(
+    computeConsecutiveHours(slots, 'CUANTITATIVO', '09:00', 'CUANTITATIVO', 6, 3).map((o) => o.hours),
+    [1]
+  );
+
+  const sqlCuant = fs.readFileSync(
+    path.join(root, 'supabase/migrations/016_laboratorio_cuantitativo.sql'),
+    'utf8'
+  );
+  assert.match(sqlCuant, /'CUANTITATIVO_DOCENCIA'/);
+  assert.match(sqlCuant, /bookings_no_cuantitativo_teaching_overlap/);
+  assert.match(sqlCuant, /create_room_seat_block/);
+  assert.match(sqlCuant, /'Q01'/);
+  assert.match(sqlCuant, /'Q10'/);
 });

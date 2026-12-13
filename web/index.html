@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=inicio-claro">
+  <link rel="stylesheet" href="styles.css?v=cuantitativo">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -121,7 +121,14 @@
               <img src="assets/space-cualitativo2.webp" width="1440" height="1084" alt="Fila de puestos informáticos del Laboratorio cualitativo 2">
               <div class="gate-space-copy">
                 <strong>Laboratorio cualitativo 2</strong>
-                <span>10 puestos Mac con SPSS, NVivo, ATLAS.ti y DaVinci Resolve, entre otros</span>
+                <span>10 puestos Mac con NVivo, ATLAS.ti y DaVinci Resolve, entre otros</span>
+              </div>
+            </li>
+            <li class="gate-space-item">
+              <img src="assets/space-cuantitativo.webp" width="1440" height="1080" alt="Puestos de trabajo del Laboratorio cuantitativo">
+              <div class="gate-space-copy">
+                <strong>Laboratorio cuantitativo</strong>
+                <span>10 puestos con SPSS, Stata, RStudio, Gephi y encuestas CATI</span>
               </div>
             </li>
           </ul>
@@ -190,11 +197,33 @@
           </div>
           <div class="space-card-body">
             <h2>Laboratorio cualitativo 2</h2>
-            <p class="space-card-mode">Aforo compartido · Hasta 10 plazas</p>
-            <p class="space-card-desc">Segunda planta, aula 27. Puestos Mac para análisis de datos y edición audiovisual, con SPSS, NVivo, ATLAS.ti y DaVinci Resolve, entre otros.</p>
+            <p class="space-card-mode">Aforo compartido (hasta 10 plazas)</p>
+            <p class="space-card-desc">Segunda planta, aula 27. Puestos Mac para análisis de datos y edición audiovisual, con NVivo, ATLAS.ti y DaVinci Resolve, entre otros.</p>
             <div class="space-card-foot">
               <button type="button" class="primary space-card-btn" data-pick-room="CUALITATIVO2" aria-label="Ver horarios de Laboratorio cualitativo 2">Ver horarios</button>
               <a class="space-info-link" data-room-info="CUALITATIVO2" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocualitativo" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio cualitativo 2 (se abre en otra pestaña)">
+                <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                  <polyline points="15 3 21 3 21 9"/>
+                  <line x1="10" y1="14" x2="21" y2="3"/>
+                </svg>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <article class="space-card">
+          <div class="space-card-media">
+            <img src="assets/space-cuantitativo.webp" width="1440" height="1080" alt="Puestos de trabajo con ordenadores y teléfonos del Laboratorio cuantitativo">
+          </div>
+          <div class="space-card-body">
+            <h2>Laboratorio cuantitativo</h2>
+            <p class="space-card-mode">Aforo compartido (hasta 10 plazas)</p>
+            <p class="space-card-desc">Segunda planta, aula 29. 10 puestos de trabajo CATI y análisis estadístico con SPSS, Stata, RStudio, Gephi, Orange y Graphext.</p>
+            <div class="space-card-foot">
+              <button type="button" class="primary space-card-btn" data-pick-room="CUANTITATIVO" aria-label="Ver horarios de Laboratorio cuantitativo">Ver horarios</button>
+              <a class="space-info-link" data-room-info="CUANTITATIVO" href="https://polisocio.ugr.es/investigacion/polisociolab/laboratoriocuantitativo" target="_blank" rel="noopener" aria-label="Equipamiento y ubicación en polisocio.ugr.es: Laboratorio cuantitativo (se abre en otra pestaña)">
                 <span>Equipamiento y ubicación en <span translate="no">polisocio.ugr.es</span></span>
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
@@ -280,7 +309,7 @@
                 <span>Laboratorio de radio</span>
               </span>
             </span>
-            <span class="room-tab-meta">08:00–21:00</span>
+            <span class="room-tab-meta">Locución, audio y croma</span>
           </button>
 
           <button type="button" class="room-tab" data-room="CUALITATIVO1" aria-pressed="false">
@@ -296,7 +325,7 @@
                 <span>Laboratorio cualitativo 1</span>
               </span>
             </span>
-            <span class="room-tab-meta">08:00–21:00</span>
+            <span class="room-tab-meta">Entrevistas y grupos de discusión</span>
           </button>
 
           <button type="button" class="room-tab" data-room="CUALITATIVO2" aria-pressed="false">
@@ -311,7 +340,22 @@
                 <span>Laboratorio cualitativo 2</span>
               </span>
             </span>
-            <span class="room-tab-meta">Aforo compartido · 10 plazas</span>
+            <span class="room-tab-meta">10 puestos Mac (NVivo, ATLAS.ti)</span>
+          </button>
+
+          <button type="button" class="room-tab" data-room="CUANTITATIVO" aria-pressed="false">
+            <span class="room-tab-head">
+              <span class="room-tab-title">
+                <svg class="room-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="18" y1="20" x2="18" y2="10"/>
+                  <line x1="12" y1="20" x2="12" y2="4"/>
+                  <line x1="6" y1="20" x2="6" y2="14"/>
+                  <line x1="3" y1="20" x2="21" y2="20"/>
+                </svg>
+                <span>Laboratorio cuantitativo</span>
+              </span>
+            </span>
+            <span class="room-tab-meta">10 puestos (SPSS, Stata, RStudio)</span>
           </button>
         </div>
 
@@ -399,35 +443,71 @@
   </footer>
 
   <!-- Diálogo modal nativo de solicitud -->
-  <dialog id="requestDialog" closedby="any" aria-labelledby="requestTitle">
-    <div class="dialog-head">
+  <dialog id="requestDialog" class="request-dialog" closedby="any" aria-labelledby="requestTitle">
+    <div class="dialog-head request-dialog-head">
       <h2 id="requestTitle">Solicitar reserva</h2>
-      <p id="requestMeta" class="dialog-meta"></p>
+      <button id="closeRequestBtn" type="button" class="dialog-close" aria-label="Cerrar ventana de solicitud">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
     </div>
 
-    <form id="requestForm" novalidate>
+    <section class="dialog-space" aria-label="Resumen del espacio y horario">
+      <div class="dialog-space-top">
+        <img id="requestSpaceImg" class="dialog-space-thumb" src="assets/space-radio.webp" width="958" height="1128" alt="">
+        <div class="dialog-space-copy">
+          <div class="dialog-space-row">
+            <strong id="requestSpaceName" class="dialog-space-name"></strong>
+            <button id="switchSpaceInDialogBtn" type="button" class="dialog-switch-link">Cambiar espacio</button>
+          </div>
+          <p id="requestSpaceSummary" class="dialog-space-summary"></p>
+        </div>
+      </div>
+
+      <dl id="requestMeta" class="dialog-schedule">
+        <div class="dialog-schedule-item">
+          <dt>Fecha</dt>
+          <dd id="requestSummaryDate"></dd>
+        </div>
+        <div class="dialog-schedule-item">
+          <dt>Horario</dt>
+          <dd id="requestSummaryRange"></dd>
+        </div>
+        <div class="dialog-schedule-item">
+          <dt>Modalidad</dt>
+          <dd id="requestSummaryCapacity"></dd>
+        </div>
+      </dl>
+    </section>
+
+    <form id="requestForm" class="request-dialog-form" novalidate>
       <div id="requestModeField" class="field" hidden>
         <label id="seatStepperLabel" for="seatCountInput">Plazas a reservar</label>
         <div class="seat-stepper" role="group" aria-labelledby="seatStepperLabel">
-          <button id="seatDecBtn" type="button" class="seat-stepper-btn" aria-label="Reducir número de plazas">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-          </button>
-          <div class="seat-stepper-readout">
-            <input id="seatCountInput" name="seat_count" type="number" inputmode="numeric" min="1" max="10" value="1" autocomplete="off" aria-describedby="seatStepperHint">
-            <span id="seatCountUnit" class="seat-stepper-unit">plaza</span>
+          <div class="seat-stepper-group">
+            <button id="seatDecBtn" type="button" class="seat-stepper-btn" aria-label="Reducir número de plazas">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
+            <div class="seat-stepper-readout">
+              <input id="seatCountInput" name="seat_count" type="number" inputmode="numeric" min="1" max="10" value="1" autocomplete="off" aria-describedby="seatStepperHint">
+              <span id="seatCountUnit" class="seat-stepper-unit">plaza</span>
+            </div>
+            <button id="seatIncBtn" type="button" class="seat-stepper-btn" aria-label="Aumentar número de plazas">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+            </button>
           </div>
-          <button id="seatIncBtn" type="button" class="seat-stepper-btn" aria-label="Aumentar número de plazas">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-          </button>
           <button id="seatWholeRoomBtn" type="button" class="seat-stepper-all" aria-pressed="false" hidden>Sala completa (10)</button>
         </div>
-        <span id="seatStepperHint" class="hint"></span>
+        <span id="seatStepperHint" class="hint hint-below"></span>
       </div>
+
       <div class="field">
         <label for="duration">Duración</label>
         <span id="durationHint" class="hint">Solo se muestran horas seguidas disponibles.</span>
@@ -444,7 +524,7 @@
           required
           minlength="3"
           maxlength="400"
-          placeholder="Ej.: grabación de podcast de asignatura, entrevista de TFG…"
+          placeholder="Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci…"
           aria-describedby="purposeHint"
           data-error="purposeError"
         ></textarea>
@@ -461,6 +541,18 @@
         </div>
       </div>
 
+      <div id="purposeMismatch" class="dialog-mismatch" role="status" aria-live="polite" hidden>
+        <svg class="dialog-mismatch-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+        <div class="dialog-mismatch-body">
+          <p id="purposeMismatchText"></p>
+          <button id="purposeMismatchSwitchBtn" type="button" class="dialog-mismatch-btn"></button>
+        </div>
+      </div>
+
       <p id="requestError" class="notice" role="alert" data-kind="error" hidden></p>
 
       <div class="dialog-actions">
@@ -470,6 +562,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="app.js?v=carga-franjas"></script>
+  <script type="module" src="app.js?v=cuantitativo"></script>
 </body>
 </html>

@@ -2,6 +2,8 @@ import { createClient } from './vendor/supabase-js.mjs';
 import { CONFIG, isConfigured } from './config.js';
 import {
   RESOURCE_LABELS,
+  ROOM_NAMES,
+  isPooledRoom,
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
@@ -9,16 +11,21 @@ import {
   formatDateShortEs,
   formatBookingResourceLabel,
   formatMadridToday,
+  detectSpaceMismatch,
+  getBookingRoomKey,
+  findBookingOverlaps,
+  classifyRelativeDate,
+  buildBookingsCsv,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=plazas-stepper';
+} from './shared.js?v=cuantitativo';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
 } from './google-auth.js?v=oidc-directo';
 import { enhanceDateInput } from './calendar-picker.js?v=festivos';
-import { createSystemStatus } from './system-status.js?v=estado-sistema';
+import { createSystemStatus } from './system-status.js?v=cuantitativo';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
@@ -37,6 +44,7 @@ const supabase = configured
 const TARGET_LABELS = {
   ...RESOURCE_LABELS,
   CUALITATIVO2: 'Laboratorio cualitativo 2 (todas las plazas)',
+  CUANTITATIVO: 'Laboratorio cuantitativo (todas las plazas)',
 };
 
 const STATUS_LABELS = {
@@ -46,22 +54,29 @@ const STATUS_LABELS = {
   CANCELADA: 'Cancelada',
 };
 
+const HOLIDAY_SCOPE_LABELS = {
+  NACIONAL: 'España',
+  ANDALUCIA: 'Andalucía',
+  GRANADA: 'Granada',
+  FACULTAD: 'Facultad',
+};
+
 const SECTION_COPY = {
   pending: {
     title: 'Solicitudes pendientes',
-    sub: 'Al aprobar o rechazar se envía un correo automático al solicitante.',
+    sub: 'Revisa conflictos de horario y envía la resolución automática por correo al solicitante.',
   },
   history: {
     title: 'Agenda e historial',
-    sub: 'Consulta reservas resueltas, reenvía avisos fallidos o cancela turnos aprobados.',
+    sub: 'Filtra reservas por laboratorio o fecha, exporta a CSV, reenvía avisos fallidos o cancela turnos aprobados.',
   },
   blocks: {
-    title: 'Bloqueos de horario',
-    sub: 'Retira salas o plazas de la disponibilidad por mantenimiento o docencia.',
+    title: 'Bloqueos y festivos',
+    sub: 'Retira salas o plazas de la disponibilidad por mantenimiento, docencia o cierres de facultad.',
   },
   system: {
     title: 'Estado del sistema',
-    sub: 'Disponibilidad de espacios, avisos de correo y límites del servicio.',
+    sub: 'Ocupación actual de los laboratorios, saldo de correo y uso de la base de datos.',
   },
 };
 
@@ -72,28 +87,38 @@ const ADMIN_TABS = [
   ['system', 'tabSystem', 'panelSystem'],
 ];
 const VALID_TABS = ADMIN_TABS.map(([key]) => key);
+const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'MAIL_ERROR'];
+const VALID_ROOMS = ['ALL', 'RADIO', 'CUALITATIVO1', 'CUALITATIVO2', 'CUANTITATIVO'];
+const VALID_PERIODS = ['ALL', 'TODAY', 'UPCOMING', 'PAST'];
+
 const systemStatus = createSystemStatus(supabase);
 
-const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'MAIL_ERROR'];
-
 let activeTab = 'pending';
+let pendingRoomFilter = 'ALL';
 let pendingBookings = [];
 let historyBookings = [];
+let lastFilteredHistory = [];
 let activeBlocksCount = 0;
 let currentUserEmail = '';
+
+const madridClock = new Intl.DateTimeFormat('es-ES', {
+  timeZone: 'Europe/Madrid',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 function readInitialAdminParams() {
   const params = new URLSearchParams(window.location.search);
   const tab = params.get('tab');
   const status = params.get('status');
+  const room = params.get('room');
+  const period = params.get('period');
   const q = params.get('q');
   if (tab && VALID_TABS.includes(tab)) activeTab = tab;
-  if (status && VALID_FILTERS.includes(status)) {
-    $('statusFilter').value = status;
-  }
-  if (typeof q === 'string' && q.trim()) {
-    $('historySearch').value = q.trim();
-  }
+  if (status && VALID_FILTERS.includes(status)) $('statusFilter').value = status;
+  if (room && VALID_ROOMS.includes(room)) $('historyRoomFilter').value = room;
+  if (period && VALID_PERIODS.includes(period)) $('historyPeriodFilter').value = period;
+  if (typeof q === 'string' && q.trim()) $('historySearch').value = q.trim();
 }
 
 function syncAdminUrl() {
@@ -102,9 +127,9 @@ function syncAdminUrl() {
   const next = new URLSearchParams();
   next.set('tab', activeTab);
   if (activeTab === 'history') {
-    if ($('statusFilter').value !== 'ALL') {
-      next.set('status', $('statusFilter').value);
-    }
+    if ($('statusFilter').value !== 'ALL') next.set('status', $('statusFilter').value);
+    if ($('historyRoomFilter').value !== 'ALL') next.set('room', $('historyRoomFilter').value);
+    if ($('historyPeriodFilter').value !== 'ALL') next.set('period', $('historyPeriodFilter').value);
     const q = $('historySearch').value.trim();
     if (q) next.set('q', q);
   }
@@ -127,6 +152,69 @@ function shortTime(t) {
   return String(t || '').slice(0, 5);
 }
 
+function formatCreatedShort(isoStamp) {
+  if (!isoStamp) return '';
+  const d = new Date(isoStamp);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
+function createSummaryList(entries) {
+  const dl = document.createElement('dl');
+  dl.className = 'dialog-schedule admin-dialog-dl';
+  for (const [label, value] of entries) {
+    if (!value) continue;
+    const item = document.createElement('div');
+    item.className = 'dialog-schedule-item';
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    item.append(dt, dd);
+    dl.appendChild(item);
+  }
+  return dl;
+}
+
+function createCopyEmailButton(email) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'admin-copy-btn';
+  btn.textContent = 'Copiar correo';
+  btn.setAttribute('aria-label', `Copiar correo ${email}`);
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(email);
+      btn.textContent = 'Copiado';
+      setTimeout(() => {
+        btn.textContent = 'Copiar correo';
+      }, 1600);
+    } catch {
+      setStatus(`Correo del solicitante: ${email}`, 'info');
+    }
+  });
+  return btn;
+}
+
+function syncKpiActiveState() {
+  const isPending = activeTab === 'pending';
+  const isToday =
+    activeTab === 'history' &&
+    $('statusFilter').value === 'APROBADA' &&
+    $('historyPeriodFilter').value === 'TODAY';
+  const isMailErr = activeTab === 'history' && $('statusFilter').value === 'MAIL_ERROR';
+
+  $('kpiPendingBtn').setAttribute('aria-pressed', isPending ? 'true' : 'false');
+  $('kpiTodayBtn').setAttribute('aria-pressed', isToday ? 'true' : 'false');
+  $('kpiMailErrBtn').setAttribute('aria-pressed', isMailErr ? 'true' : 'false');
+}
+
 function selectTab(active, { focusTab = false } = {}) {
   if (!VALID_TABS.includes(active)) return;
   activeTab = active;
@@ -140,7 +228,11 @@ function selectTab(active, { focusTab = false } = {}) {
   }
   $('adminSectionTitle').textContent = SECTION_COPY[active].title;
   $('adminSectionSub').textContent = SECTION_COPY[active].sub;
-  $('bookingKpis').hidden = active === 'system';
+  $('bookingKpis').hidden = active === 'system' || active === 'blocks';
+  if ($('lastUpdatedLabel')) {
+    $('lastUpdatedLabel').hidden = active === 'system' || !$('lastUpdatedLabel').textContent;
+  }
+  syncKpiActiveState();
   syncAdminUrl();
   if (active === 'system') systemStatus.refresh();
 }
@@ -159,6 +251,11 @@ function updateKpis() {
   $('kpiPending').textContent = String(pendingBookings.length);
   $('kpiApprovedToday').textContent = String(approvedToday);
   $('kpiMailErrors').textContent = String(mailErrors);
+
+  $('kpiPendingBtn').dataset.tone = pendingBookings.length > 0 ? 'warn' : 'calm';
+  $('kpiTodayBtn').dataset.tone = approvedToday > 0 ? 'ok' : 'calm';
+  $('kpiMailErrBtn').dataset.tone = mailErrors > 0 ? 'error' : 'calm';
+  syncKpiActiveState();
 }
 
 async function sendNotification(bookingId) {
@@ -176,28 +273,35 @@ function openCancelDialog(booking) {
   const reasonInput = $('cancelReason');
   form.reset();
   dialog.returnValue = '';
-  $('cancelMeta').textContent =
-    `${RESOURCE_LABELS[booking.resource_id] || booking.resource_id} · ${formatDateShortEs(booking.booking_date)} (${shortTime(booking.start_time)}–${shortTime(booking.end_time)}) · ${booking.requester_name}`;
+
+  const meta = $('cancelMeta');
+  meta.replaceChildren(
+    createSummaryList([
+      ['Espacio', formatBookingResourceLabel(booking)],
+      ['Fecha y horario', `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`],
+      ['Solicitante', `${booking.requester_name} (${booking.requester_email})`],
+    ])
+  );
 
   return new Promise((resolve) => {
     const onClose = () => {
       const choice = dialog.returnValue;
       dialog.returnValue = '';
-      if (choice === 'confirm') {
-        resolve(reasonInput.value.trim());
-      } else {
-        resolve(null);
-      }
+      resolve(choice === 'confirm' ? reasonInput.value.trim() : null);
     };
     dialog.addEventListener('close', onClose, { once: true });
     dialog.showModal();
   });
 }
 
-function openDeleteBlockDialog(block) {
+function openConfirmDeleteDialog({ title, entries, body, keepLabel, confirmLabel }) {
   const dialog = $('deleteBlockDialog');
   dialog.returnValue = '';
-  $('deleteBlockMeta').textContent = formatBlockLabel(block);
+  $('deleteBlockTitle').textContent = title;
+  $('deleteBlockMeta').replaceChildren(createSummaryList(entries));
+  $('deleteBlockBody').textContent = body;
+  $('deleteBlockKeepBtn').textContent = keepLabel;
+  $('deleteBlockConfirmBtn').textContent = confirmLabel;
 
   return new Promise((resolve) => {
     const onClose = () => {
@@ -241,14 +345,98 @@ window.addEventListener('beforeunload', (e) => {
   if (hasUnsavedAdminInput()) e.preventDefault();
 });
 
+function buildBookingRowHead(booking, today, { showMailTag = false } = {}) {
+  const header = document.createElement('div');
+  header.className = 'admin-row-head';
+
+  const identity = document.createElement('div');
+  identity.className = 'admin-row-identity';
+
+  const title = document.createElement('strong');
+  title.className = 'admin-row-title';
+  title.textContent = formatBookingResourceLabel(booking);
+
+  const schedule = document.createElement('span');
+  schedule.className = 'admin-row-schedule';
+  schedule.textContent = `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
+
+  identity.append(title, schedule);
+
+  const badges = document.createElement('div');
+  badges.className = 'admin-badges';
+
+  const rel = classifyRelativeDate(booking.booking_date, today);
+  if (rel.label && (booking.status === 'PENDIENTE' || (booking.status === 'APROBADA' && rel.kind !== 'past'))) {
+    const relTag = document.createElement('span');
+    relTag.className = 'admin-date-tag';
+    relTag.dataset.urgency = rel.kind;
+    relTag.textContent = rel.label;
+    badges.appendChild(relTag);
+  }
+
+  const stateTag = document.createElement('span');
+  stateTag.className = 'status-tag';
+  stateTag.dataset.state = booking.status;
+  stateTag.textContent = STATUS_LABELS[booking.status] || booking.status;
+  badges.appendChild(stateTag);
+
+  if (showMailTag) {
+    const mailTag = document.createElement('span');
+    mailTag.className = 'status-tag';
+    mailTag.dataset.state = booking.mail_status;
+    mailTag.textContent =
+      booking.mail_status === 'ENVIADO'
+        ? 'Correo enviado'
+        : booking.mail_status === 'ERROR'
+          ? 'Error de correo'
+          : 'Correo pendiente';
+    badges.appendChild(mailTag);
+  }
+
+  header.append(identity, badges);
+  return header;
+}
+
+function updatePendingRoomPills() {
+  const counts = {
+    ALL: pendingBookings.length,
+    RADIO: 0,
+    CUALITATIVO1: 0,
+    CUALITATIVO2: 0,
+    CUANTITATIVO: 0,
+  };
+  for (const b of pendingBookings) {
+    const key = getBookingRoomKey(b);
+    if (key && key in counts) counts[key]++;
+  }
+  const labels = {
+    ALL: 'Todos',
+    RADIO: 'Radio',
+    CUALITATIVO1: 'Cualitativo 1',
+    CUALITATIVO2: 'Cualitativo 2',
+    CUANTITATIVO: 'Cuantitativo',
+  };
+  for (const btn of document.querySelectorAll('[data-pending-room]')) {
+    const key = btn.dataset.pendingRoom;
+    btn.textContent = `${labels[key]} (${counts[key] ?? 0})`;
+    btn.setAttribute('aria-pressed', key === pendingRoomFilter ? 'true' : 'false');
+  }
+}
+
 function renderPending() {
   const box = $('pendingList');
   box.replaceChildren();
-  const pending = [...pendingBookings].sort(
+  const toolbar = $('pendingToolbar');
+  const today = formatMadridToday();
+
+  const sorted = [...pendingBookings].sort(
     (a, b) => a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time)
   );
 
-  if (!pending.length) {
+  toolbar.hidden = !sorted.length;
+  updatePendingRoomPills();
+
+  if (!sorted.length) {
     renderEmpty(
       box,
       'No hay solicitudes pendientes',
@@ -257,34 +445,113 @@ function renderPending() {
     return;
   }
 
-  for (const b of pending) {
+  const visible =
+    pendingRoomFilter === 'ALL'
+      ? sorted
+      : sorted.filter((b) => getBookingRoomKey(b) === pendingRoomFilter);
+
+  $('pendingSummary').textContent =
+    pendingRoomFilter === 'ALL'
+      ? `${visible.length} ${visible.length === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}`
+      : `${visible.length} de ${sorted.length} en ${ROOM_NAMES[pendingRoomFilter] || pendingRoomFilter}`;
+
+  if (!visible.length) {
+    renderEmpty(
+      box,
+      'Sin solicitudes en este laboratorio',
+      'No hay peticiones pendientes para el laboratorio seleccionado.',
+      'Ver todos los laboratorios',
+      () => {
+        pendingRoomFilter = 'ALL';
+        renderPending();
+      }
+    );
+    return;
+  }
+
+  for (const b of visible) {
     const row = document.createElement('article');
     row.className = 'admin-row';
 
-    const header = document.createElement('div');
-    header.className = 'admin-row-head';
-    const title = document.createElement('strong');
-    title.className = 'admin-row-title';
-    title.textContent = `${formatBookingResourceLabel(b)} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
+    const header = buildBookingRowHead(b, today);
 
-    const tag = document.createElement('span');
-    tag.className = 'status-tag';
-    tag.dataset.state = b.status;
-    tag.textContent = STATUS_LABELS[b.status] || b.status;
-    header.append(title, tag);
+    const roomKey = getBookingRoomKey(b);
+    const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
+    const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
+
+    const flags = document.createElement('div');
+    flags.className = 'admin-row-flags';
+
+    if (overlaps.hasApprovedConflict) {
+      const alert = document.createElement('p');
+      alert.className = 'admin-inline-alert';
+      alert.dataset.tone = 'error';
+      alert.textContent =
+        isPooledRoom(roomKey)
+          ? `Conflicto de aforo: ya hay ${overlaps.approvedSeatsUsed} de 10 plazas aprobadas en este tramo.`
+          : 'Conflicto de horario: ya existe una reserva aprobada en esta franja.';
+      flags.appendChild(alert);
+    } else if (overlaps.hasPendingConflict) {
+      const alert = document.createElement('p');
+      alert.className = 'admin-inline-alert';
+      alert.dataset.tone = 'warn';
+      alert.textContent =
+        overlaps.pendingCount === 1
+          ? 'Compite con otra solicitud pendiente en el mismo horario.'
+          : `Compite con otras ${overlaps.pendingCount} solicitudes pendientes en el mismo horario.`;
+      flags.appendChild(alert);
+    }
+
+    if (mismatch) {
+      const alert = document.createElement('p');
+      alert.className = 'admin-inline-alert';
+      alert.dataset.tone = 'warn';
+      alert.textContent = `Posible espacio equivocado: menciona ${mismatch.matchedLabel} en ${ROOM_NAMES[roomKey] || roomKey} (corresponde a ${mismatch.suggestedRoomName}).`;
+      flags.appendChild(alert);
+    }
 
     const details = document.createElement('div');
     details.className = 'admin-details';
-    const who = document.createElement('div');
-    who.textContent = `Solicitante: ${b.requester_name} (${b.requester_email})`;
-    details.appendChild(who);
+
+    const whoLine = document.createElement('div');
+    whoLine.className = 'admin-requester-line';
+    const whoName = document.createElement('strong');
+    whoName.textContent = b.requester_name;
+    const whoEmail = document.createElement('span');
+    whoEmail.className = 'muted';
+    whoEmail.textContent = b.requester_email;
+    whoLine.append(whoName, whoEmail, createCopyEmailButton(b.requester_email));
+    if (b.created_at) {
+      const created = document.createElement('span');
+      created.className = 'admin-created-at';
+      created.textContent = `Enviada el ${formatCreatedShort(b.created_at)}`;
+      whoLine.appendChild(created);
+    }
+    details.appendChild(whoLine);
 
     if (b.purpose) {
-      const purpose = document.createElement('div');
-      purpose.className = 'muted';
-      purpose.textContent = `Actividad: ${b.purpose}`;
+      const purpose = document.createElement('p');
+      purpose.className = 'admin-purpose-text';
+      purpose.textContent = b.purpose;
       details.appendChild(purpose);
     }
+
+    const decisionWrap = document.createElement('div');
+    decisionWrap.className = 'admin-decision-wrap';
+
+    const quickRow = document.createElement('div');
+    quickRow.className = 'admin-quick-notes';
+    const quickOptions = [];
+    if (mismatch) {
+      quickOptions.push({
+        label: `Indicar ${mismatch.suggestedRoomName}`,
+        text: `${mismatch.reason} Solicita de nuevo la franja en ese laboratorio.`,
+      });
+    }
+    quickOptions.push(
+      { label: 'Franja ocupada', text: 'Esta franja ya no está disponible. Elige otro horario libre en el portal.' },
+      { label: 'Falta detalle', text: 'Indica la asignatura o la actividad concreta para poder valorar la solicitud.' }
+    );
 
     const decisionBar = document.createElement('div');
     decisionBar.className = 'admin-decision-bar';
@@ -294,8 +561,20 @@ function renderPending() {
     noteInput.name = 'review_note';
     noteInput.maxLength = 500;
     noteInput.autocomplete = 'off';
-    noteInput.placeholder = 'Comentario opcional para el correo al estudiante…';
+    noteInput.placeholder = 'Comentario opcional para el correo al solicitante…';
     noteInput.setAttribute('aria-label', `Comentario opcional para ${b.requester_name}`);
+
+    for (const opt of quickOptions) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'admin-note-chip';
+      chip.textContent = opt.label;
+      chip.addEventListener('click', () => {
+        noteInput.value = opt.text;
+        noteInput.focus();
+      });
+      quickRow.appendChild(chip);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'admin-actions';
@@ -325,7 +604,7 @@ function renderPending() {
         });
         if (error) throw new Error(error.message);
 
-        let mailMsg = 'Correo automático enviado al estudiante.';
+        let mailMsg = 'Correo automático enviado al solicitante.';
         let mailKind = 'ok';
         try {
           await sendNotification(b.id);
@@ -350,44 +629,77 @@ function renderPending() {
     rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
     actions.append(approveBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
+    decisionWrap.append(quickRow, decisionBar);
 
-    row.append(header, details, decisionBar);
+    row.append(header);
+    if (flags.childElementCount) row.append(flags);
+    row.append(details, decisionWrap);
     box.appendChild(row);
   }
+}
+
+function clearHistoryFilters() {
+  $('statusFilter').value = 'ALL';
+  $('historyRoomFilter').value = 'ALL';
+  $('historyPeriodFilter').value = 'ALL';
+  $('historySearch').value = '';
+  syncKpiActiveState();
+  syncAdminUrl();
+  renderHistory();
 }
 
 function renderHistory() {
   const box = $('historyList');
   box.replaceChildren();
   const filter = $('statusFilter').value;
+  const roomFilter = $('historyRoomFilter').value;
+  const periodFilter = $('historyPeriodFilter').value;
   const query = $('historySearch').value.trim().toLowerCase();
+  const today = formatMadridToday();
 
-  const list = historyBookings
-    .filter((b) => {
-      if (filter === 'MAIL_ERROR') {
-        if (b.mail_status !== 'ERROR') return false;
-      } else if (filter !== 'ALL' && b.status !== filter) {
-        return false;
-      }
-      if (!query) return true;
-      const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${formatBookingResourceLabel(b)}`.toLowerCase();
-      return haystack.includes(query);
-    })
-    .sort((a, b) => b.booking_date.localeCompare(a.booking_date) || b.start_time.localeCompare(a.start_time))
-    .slice(0, 150);
+  const hasFilters =
+    filter !== 'ALL' || roomFilter !== 'ALL' || periodFilter !== 'ALL' || query.length > 0;
+  $('clearHistoryFiltersBtn').hidden = !hasFilters;
+
+  const filtered = historyBookings.filter((b) => {
+    if (filter === 'MAIL_ERROR') {
+      if (b.mail_status !== 'ERROR') return false;
+    } else if (filter !== 'ALL' && b.status !== filter) {
+      return false;
+    }
+    if (roomFilter !== 'ALL' && getBookingRoomKey(b) !== roomFilter) {
+      return false;
+    }
+    if (periodFilter === 'TODAY' && b.booking_date !== today) return false;
+    if (periodFilter === 'UPCOMING' && b.booking_date < today) return false;
+    if (periodFilter === 'PAST' && b.booking_date >= today) return false;
+
+    if (!query) return true;
+    const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${b.review_note || ''} ${formatBookingResourceLabel(b)}`.toLowerCase();
+    return haystack.includes(query);
+  });
+
+  const ascending = periodFilter === 'TODAY' || periodFilter === 'UPCOMING';
+  filtered.sort((a, b) => {
+    const dir = ascending ? 1 : -1;
+    return dir * (a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time));
+  });
+
+  lastFilteredHistory = filtered;
+  const list = filtered.slice(0, 150);
+  $('exportHistoryBtn').disabled = filtered.length === 0;
+  $('historySummary').textContent =
+    filtered.length === historyBookings.length
+      ? `${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}`
+      : `${filtered.length} de ${historyBookings.length} registros`;
 
   if (!list.length) {
     renderEmpty(
       box,
       'No hay registros que coincidan',
-      'Prueba a cambiar el filtro de estado o limpiar el término de búsqueda.',
-      filter !== 'ALL' || query ? 'Limpiar filtros' : '',
-      () => {
-        $('statusFilter').value = 'ALL';
-        $('historySearch').value = '';
-        syncAdminUrl();
-        renderHistory();
-      }
+      'Prueba a cambiar los filtros de laboratorio, periodo o estado.',
+      hasFilters ? 'Limpiar filtros' : '',
+      hasFilters ? clearHistoryFilters : null
     );
     return;
   }
@@ -396,46 +708,31 @@ function renderHistory() {
     const row = document.createElement('article');
     row.className = 'admin-row';
 
-    const header = document.createElement('div');
-    header.className = 'admin-row-head';
-    const title = document.createElement('strong');
-    title.className = 'admin-row-title';
-    title.textContent = `${formatBookingResourceLabel(b)} · ${formatDateShortEs(b.booking_date)} (${shortTime(b.start_time)}–${shortTime(b.end_time)})`;
-
-    const badges = document.createElement('div');
-    badges.className = 'admin-badges';
-    const stateTag = document.createElement('span');
-    stateTag.className = 'status-tag';
-    stateTag.dataset.state = b.status;
-    stateTag.textContent = STATUS_LABELS[b.status] || b.status;
-
-    const mailTag = document.createElement('span');
-    mailTag.className = 'status-tag';
-    mailTag.dataset.state = b.mail_status;
-    mailTag.textContent =
-      b.mail_status === 'ENVIADO'
-        ? 'Correo enviado'
-        : b.mail_status === 'ERROR'
-          ? 'Error de correo'
-          : 'Correo pendiente';
-    badges.append(stateTag, mailTag);
-    header.append(title, badges);
+    const header = buildBookingRowHead(b, today, { showMailTag: true });
 
     const details = document.createElement('div');
     details.className = 'admin-details';
-    const who = document.createElement('div');
-    who.textContent = `${b.requester_name} (${b.requester_email})`;
-    details.appendChild(who);
+
+    const whoLine = document.createElement('div');
+    whoLine.className = 'admin-requester-line';
+    const whoName = document.createElement('strong');
+    whoName.textContent = b.requester_name;
+    const whoEmail = document.createElement('span');
+    whoEmail.className = 'muted';
+    whoEmail.textContent = b.requester_email;
+    whoLine.append(whoName, whoEmail, createCopyEmailButton(b.requester_email));
+    details.appendChild(whoLine);
+
     if (b.purpose) {
-      const purpose = document.createElement('div');
-      purpose.className = 'muted';
-      purpose.textContent = `Actividad: ${b.purpose}`;
+      const purpose = document.createElement('p');
+      purpose.className = 'admin-purpose-text';
+      purpose.textContent = b.purpose;
       details.appendChild(purpose);
     }
     if (b.review_note) {
       const note = document.createElement('div');
       note.className = 'muted';
-      note.textContent = `Comentario: ${b.review_note}`;
+      note.textContent = `Nota del personal: ${b.review_note}`;
       details.appendChild(note);
     }
     if (b.mail_error) {
@@ -489,7 +786,7 @@ function renderHistory() {
           if (error) throw new Error(error.message);
           try {
             await sendNotification(b.id);
-            await refreshData('Reserva cancelada y aviso enviado al estudiante.', 'ok');
+            await refreshData('Reserva cancelada y aviso enviado al solicitante.', 'ok');
           } catch (mailErr) {
             await refreshData(
               `Reserva cancelada, pero falló el correo (${mailErr.message}). Reinténtalo con «Reenviar correo».`,
@@ -512,12 +809,16 @@ function renderHistory() {
   }
 }
 
-function formatBlockLabel(block) {
+function getBlockTargetText(block) {
   const count = block.seat_ids?.length ?? 0;
-  const target = count
-    ? `${RESOURCE_LABELS.CUALITATIVO2} (${count} ${count === 1 ? 'plaza' : 'plazas'})`
-    : TARGET_LABELS[block.target] || block.target;
-  return `${target} · ${formatDateShortEs(block.block_date)} (${shortTime(block.start_time)}–${shortTime(block.end_time)})`;
+  if (count) {
+    const baseRoom =
+      block.target === 'CUANTITATIVO' || /^Q(0[1-9]|10)$/.test(block.seat_ids?.[0] || '')
+        ? RESOURCE_LABELS.CUANTITATIVO
+        : RESOURCE_LABELS.CUALITATIVO2;
+    return `${baseRoom} (${count} ${count === 1 ? 'plaza' : 'plazas'})`;
+  }
+  return TARGET_LABELS[block.target] || block.target;
 }
 
 async function renderBlocks() {
@@ -535,13 +836,17 @@ async function renderBlocks() {
     renderEmpty(
       box,
       'Error cargando bloqueos',
-      `${error.message} Pulsa «Actualizar datos» para reintentarlo.`
+      `${error.message} Pulsa «Actualizar» para reintentarlo.`
     );
     return;
   }
 
   activeBlocksCount = (data || []).length;
   updateKpis();
+  $('blocksListSummary').textContent =
+    activeBlocksCount === 0
+      ? 'Sin bloqueos activos'
+      : `${activeBlocksCount} ${activeBlocksCount === 1 ? 'bloqueo activo' : 'bloqueos activos'}`;
 
   if (!data || !data.length) {
     renderEmpty(
@@ -557,19 +862,37 @@ async function renderBlocks() {
     row.className = 'block-row';
     const copy = document.createElement('div');
     copy.className = 'block-row-copy';
+
+    const head = document.createElement('div');
+    head.className = 'block-row-head';
     const title = document.createElement('strong');
-    title.textContent = formatBlockLabel(bl);
+    title.textContent = getBlockTargetText(bl);
+    const schedule = document.createElement('span');
+    schedule.className = 'admin-row-schedule';
+    schedule.textContent = `${formatDateShortEs(bl.block_date)}, ${shortTime(bl.start_time)}–${shortTime(bl.end_time)}`;
+    head.append(title, schedule);
+
     const sub = document.createElement('span');
     sub.className = 'muted';
     sub.textContent = bl.reason || 'Sin motivo especificado';
-    copy.append(title, sub);
+    copy.append(head, sub);
 
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'danger';
     delBtn.textContent = 'Eliminar';
     delBtn.addEventListener('click', async () => {
-      const confirmed = await openDeleteBlockDialog(bl);
+      const confirmed = await openConfirmDeleteDialog({
+        title: 'Eliminar bloqueo de horario',
+        entries: [
+          ['Espacio', getBlockTargetText(bl)],
+          ['Fecha y horario', `${formatDateShortEs(bl.block_date)}, ${shortTime(bl.start_time)}–${shortTime(bl.end_time)}`],
+          ['Motivo', bl.reason || 'Sin motivo especificado'],
+        ],
+        body: 'El horario volverá a quedar disponible para reservas.',
+        keepLabel: 'Mantener bloqueo',
+        confirmLabel: 'Eliminar bloqueo',
+      });
       if (!confirmed) return;
       delBtn.disabled = true;
       delBtn.setAttribute('aria-busy', 'true');
@@ -590,13 +913,6 @@ async function renderBlocks() {
     box.appendChild(row);
   }
 }
-
-const HOLIDAY_SCOPE_LABELS = {
-  NACIONAL: 'España',
-  ANDALUCIA: 'Andalucía',
-  GRANADA: 'Granada',
-  FACULTAD: 'Facultad',
-};
 
 async function renderHolidays() {
   const box = $('holidaysList');
@@ -619,7 +935,11 @@ async function renderHolidays() {
     return;
   }
 
-  if (!data || !data.length) {
+  const count = (data || []).length;
+  $('holidaysListSummary').textContent =
+    count === 0 ? 'Sin festivos próximos' : `${count} ${count === 1 ? 'festivo próximo' : 'festivos próximos'}`;
+
+  if (!count) {
     renderEmpty(
       box,
       'No hay festivos próximos registrados',
@@ -633,15 +953,30 @@ async function renderHolidays() {
     row.className = 'block-row';
 
     const copy = document.createElement('div');
-    copy.className = 'block-copy';
+    copy.className = 'block-row-copy';
+
+    const head = document.createElement('div');
+    head.className = 'block-row-head';
     const title = document.createElement('strong');
-    title.textContent = `${formatDateShortEs(h.holiday_date)} · ${h.name}`;
-    const meta = document.createElement('span');
-    const scopeLabel = HOLIDAY_SCOPE_LABELS[h.scope] || h.scope;
-    meta.textContent = h.active
-      ? `${scopeLabel} · Cerrado para reservas`
-      : `${scopeLabel} · Desactivado (abierto excepcionalmente)`;
-    copy.append(title, meta);
+    title.textContent = h.name;
+    const dateEl = document.createElement('span');
+    dateEl.className = 'admin-row-schedule';
+    dateEl.textContent = formatDateShortEs(h.holiday_date);
+    head.append(title, dateEl);
+
+    const meta = document.createElement('div');
+    meta.className = 'admin-badges';
+    const scopeTag = document.createElement('span');
+    scopeTag.className = 'admin-scope-tag';
+    scopeTag.textContent = HOLIDAY_SCOPE_LABELS[h.scope] || h.scope;
+
+    const stateTag = document.createElement('span');
+    stateTag.className = 'status-tag';
+    stateTag.dataset.state = h.active ? 'BLOQUEADO' : 'APROBADA';
+    stateTag.textContent = h.active ? 'Cerrado para reservas' : 'Abierto excepcionalmente';
+    meta.append(scopeTag, stateTag);
+
+    copy.append(head, meta);
 
     const actions = document.createElement('div');
     actions.className = 'admin-actions';
@@ -676,6 +1011,18 @@ async function renderHolidays() {
       delBtn.className = 'danger';
       delBtn.textContent = 'Eliminar';
       delBtn.addEventListener('click', async () => {
+        const confirmed = await openConfirmDeleteDialog({
+          title: 'Eliminar festivo manual',
+          entries: [
+            ['Festivo', h.name],
+            ['Fecha', formatDateShortEs(h.holiday_date)],
+            ['Ámbito', HOLIDAY_SCOPE_LABELS[h.scope] || h.scope],
+          ],
+          body: 'Si es día laborable, volverá a quedar abierto para solicitudes de reserva.',
+          keepLabel: 'Mantener festivo',
+          confirmLabel: 'Eliminar festivo',
+        });
+        if (!confirmed) return;
         delBtn.disabled = true;
         const { error: delErr } = await supabase
           .from('holidays')
@@ -725,6 +1072,12 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
   renderPending();
   renderHistory();
   await Promise.all([renderBlocks(), renderHolidays()]);
+
+  const stamp = $('lastUpdatedLabel');
+  if (stamp) {
+    stamp.textContent = `Actualizado a las ${madridClock.format(new Date())}`;
+    stamp.hidden = activeTab === 'system';
+  }
   if (statusMessage) setStatus(statusMessage, statusKind);
 }
 
@@ -840,6 +1193,15 @@ $('googleStaffLoginBtn').addEventListener('click', async () => {
   }
 });
 
+function syncTimePresetButtons() {
+  const start = $('blockStart').value;
+  const end = $('blockEnd').value;
+  for (const btn of document.querySelectorAll('[data-preset-start]')) {
+    const active = btn.dataset.presetStart === start && btn.dataset.presetEnd === end;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
 function validateBlockTimes() {
   const start = $('blockStart').value;
   const endInput = $('blockEnd');
@@ -848,14 +1210,26 @@ function validateBlockTimes() {
   } else {
     endInput.setCustomValidity('');
   }
+  syncTimePresetButtons();
 }
 
 $('blockStart').addEventListener('change', validateBlockTimes);
 $('blockEnd').addEventListener('change', validateBlockTimes);
-$('blockEnd').addEventListener('input', () => $('blockEnd').setCustomValidity(''));
+$('blockEnd').addEventListener('input', () => {
+  $('blockEnd').setCustomValidity('');
+  syncTimePresetButtons();
+});
+
+for (const btn of document.querySelectorAll('[data-preset-start]')) {
+  btn.addEventListener('click', () => {
+    $('blockStart').value = btn.dataset.presetStart;
+    $('blockEnd').value = btn.dataset.presetEnd;
+    validateBlockTimes();
+  });
+}
 
 function updateBlockSeatsField() {
-  const partialCapacity = $('blockTarget').value === 'CUALITATIVO2';
+  const partialCapacity = isPooledRoom($('blockTarget').value);
   $('blockSeatsField').hidden = !partialCapacity;
   $('blockSeats').disabled = !partialCapacity;
 }
@@ -891,8 +1265,9 @@ $('blockForm').addEventListener('submit', async (e) => {
     created_by: currentUserEmail,
   };
   const seatCount = Number($('blockSeats').value);
-  const { error } = payload.target === 'CUALITATIVO2' && seatCount < 10
-    ? await supabase.rpc('create_cualitativo2_seat_block', {
+  const { error } = isPooledRoom(payload.target) && seatCount < 10
+    ? await supabase.rpc('create_room_seat_block', {
+        p_room: payload.target,
         p_count: seatCount,
         p_date: payload.block_date,
         p_start: payload.start_time,
@@ -912,7 +1287,27 @@ $('blockForm').addEventListener('submit', async (e) => {
   setStatus('Bloqueo guardado correctamente.', 'ok');
 });
 
+const staffAccountMenu = $('staffAccountMenu');
+if (staffAccountMenu) {
+  document.addEventListener('click', (event) => {
+    if (staffAccountMenu.open && !staffAccountMenu.contains(event.target)) {
+      staffAccountMenu.open = false;
+    }
+  });
+  staffAccountMenu.addEventListener('focusout', (event) => {
+    if (event.relatedTarget && !staffAccountMenu.contains(event.relatedTarget)) {
+      staffAccountMenu.open = false;
+    }
+  });
+  staffAccountMenu.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !staffAccountMenu.open) return;
+    staffAccountMenu.open = false;
+    staffAccountMenu.querySelector('summary')?.focus();
+  });
+}
+
 $('logoutBtn').addEventListener('click', async () => {
+  if (staffAccountMenu) staffAccountMenu.open = false;
   await supabase.auth.signOut();
   systemStatus.reset();
   currentUserEmail = '';
@@ -922,17 +1317,49 @@ $('logoutBtn').addEventListener('click', async () => {
   setStatus('Sesión cerrada.', 'info');
 });
 
+$('closeCancelDialogBtn')?.addEventListener('click', () => $('cancelDialog').close());
+$('closeDeleteDialogBtn')?.addEventListener('click', () => $('deleteBlockDialog').close());
+
 $('refreshAll').addEventListener('click', () => {
   if (activeTab === 'system') return systemStatus.refresh();
   return refreshData('Datos actualizados.', 'info');
 });
-$('statusFilter').addEventListener('change', () => {
-  syncAdminUrl();
-  renderHistory();
-});
+
+for (const btn of document.querySelectorAll('[data-pending-room]')) {
+  btn.addEventListener('click', () => {
+    pendingRoomFilter = btn.dataset.pendingRoom;
+    renderPending();
+  });
+}
+
+for (const id of ['statusFilter', 'historyRoomFilter', 'historyPeriodFilter']) {
+  $(id)?.addEventListener('change', () => {
+    syncKpiActiveState();
+    syncAdminUrl();
+    renderHistory();
+  });
+}
+
 $('historySearch').addEventListener('input', () => {
   syncAdminUrl();
   renderHistory();
+});
+
+$('clearHistoryFiltersBtn')?.addEventListener('click', clearHistoryFilters);
+
+$('exportHistoryBtn')?.addEventListener('click', () => {
+  if (!lastFilteredHistory.length) return;
+  const csv = buildBookingsCsv(lastFilteredHistory);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `reservas-polisociolab-${formatMadridToday()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus(`Exportadas ${lastFilteredHistory.length} reservas en formato CSV.`, 'ok');
 });
 
 for (const [key, tabId] of ADMIN_TABS) {
@@ -959,11 +1386,17 @@ for (let i = 0; i < tabElements.length; i++) {
 $('kpiPendingBtn').addEventListener('click', () => selectTab('pending'));
 $('kpiTodayBtn').addEventListener('click', () => {
   $('statusFilter').value = 'APROBADA';
+  $('historyPeriodFilter').value = 'TODAY';
+  $('historyRoomFilter').value = 'ALL';
+  $('historySearch').value = '';
   selectTab('history');
   renderHistory();
 });
 $('kpiMailErrBtn').addEventListener('click', () => {
   $('statusFilter').value = 'MAIL_ERROR';
+  $('historyPeriodFilter').value = 'ALL';
+  $('historyRoomFilter').value = 'ALL';
+  $('historySearch').value = '';
   selectTab('history');
   renderHistory();
 });
@@ -1014,6 +1447,7 @@ $('holidayForm')?.addEventListener('submit', async (event) => {
   const name = ($('holidayName')?.value || '').trim();
   if (!date || name.length < 2) {
     setStatus('Indica una fecha y el nombre del festivo (mínimo 2 caracteres).', 'error');
+    $('holidayName')?.focus();
     return;
   }
   const btn = $('addHolidayBtn');
@@ -1038,7 +1472,7 @@ $('holidayForm')?.addEventListener('submit', async (event) => {
   }
   $('holidayName').value = '';
   await renderHolidays();
-  setStatus(`Festivo guardado (${formatDateShortEs(date)} · ${name}).`, 'ok');
+  setStatus(`Festivo guardado (${formatDateShortEs(date)}, ${name}).`, 'ok');
 });
 
 readInitialAdminParams();

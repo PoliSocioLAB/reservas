@@ -61,6 +61,7 @@ supabase link --project-ref <TU-PROJECT-REF>
 supabase secrets set \
   MAIL_RELAY_URL="<URL-WEBAPP-APPS-SCRIPT>" \
   MAIL_RELAY_SECRET="<SECRETO-ALEATORIO-LARGO>" \
+  MAIL_REPLY_TO="vcalero@ugr.es" \
   STAFF_NOTIFY_EMAIL="vcalero@ugr.es" \
   ALLOWED_ORIGINS="https://polisociolab.github.io"
 

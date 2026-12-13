@@ -10,18 +10,42 @@ export const ROOM_NAMES = {
   RADIO: 'Laboratorio de radio',
   CUALITATIVO1: 'Laboratorio cualitativo 1',
   CUALITATIVO2: 'Laboratorio cualitativo 2',
+  CUANTITATIVO: 'Laboratorio cuantitativo',
 };
 
 export const TEACHING_ROOM_ID = 'CUALITATIVO2_DOCENCIA';
+export const CUANTITATIVO_TEACHING_ROOM_ID = 'CUANTITATIVO_DOCENCIA';
+
+export const POOLED_ROOMS = ['CUALITATIVO2', 'CUANTITATIVO'];
+
+export function isPooledRoom(room) {
+  return room === 'CUALITATIVO2' || room === 'CUANTITATIVO';
+}
+
+export function getTeachingRoomId(room) {
+  if (room === 'CUALITATIVO2') return TEACHING_ROOM_ID;
+  if (room === 'CUANTITATIVO') return CUANTITATIVO_TEACHING_ROOM_ID;
+  return '';
+}
+
+export function isTeachingResourceId(resourceId) {
+  return resourceId === TEACHING_ROOM_ID || resourceId === CUANTITATIVO_TEACHING_ROOM_ID;
+}
 
 export const RESOURCE_LABELS = Object.fromEntries([
   ['RADIO', 'Laboratorio de radio'],
   ['CUALITATIVO1', 'Laboratorio cualitativo 1'],
   ['CUALITATIVO2', 'Laboratorio cualitativo 2'],
+  ['CUANTITATIVO', 'Laboratorio cuantitativo'],
   [TEACHING_ROOM_ID, 'Laboratorio cualitativo 2 (sala completa para docencia)'],
+  [CUANTITATIVO_TEACHING_ROOM_ID, 'Laboratorio cuantitativo (sala completa para docencia)'],
   ...Array.from({ length: 10 }, (_, i) => {
     const num = String(i + 1).padStart(2, '0');
     return ['C' + num, 'Laboratorio cualitativo 2'];
+  }),
+  ...Array.from({ length: 10 }, (_, i) => {
+    const num = String(i + 1).padStart(2, '0');
+    return ['Q' + num, 'Laboratorio cuantitativo'];
   }),
 ]);
 
@@ -125,7 +149,7 @@ export function computeConsecutiveHours(
   seatCount = 1
 ) {
   const roomSlots = (slots || []).filter((s) => s.room === room);
-  const isCapacityPool = room === 'CUALITATIVO2' && resourceId === 'CUALITATIVO2';
+  const isCapacityPool = isPooledRoom(room) && resourceId === room;
   const requiredSeats = Math.max(1, Number(seatCount) || 1);
   let cursor = start;
   let sharedCandidates = null;
@@ -140,7 +164,7 @@ export function computeConsecutiveHours(
           ? [...next.available]
           : sharedCandidates.filter((id) => next.available.includes(id));
       if (sharedCandidates.length < requiredSeats) break;
-    } else if (resourceId === TEACHING_ROOM_ID ? !next.whole_room_available : !next.available.includes(resourceId)) {
+    } else if (isTeachingResourceId(resourceId) ? !next.whole_room_available : !next.available.includes(resourceId)) {
       break;
     }
 
@@ -157,14 +181,17 @@ export function computeConsecutiveHours(
 
 export function formatBookingResourceLabel(booking) {
   const resourceId = booking?.resource_id || '';
-  if (resourceId === TEACHING_ROOM_ID) {
-    return RESOURCE_LABELS[TEACHING_ROOM_ID];
+  if (isTeachingResourceId(resourceId)) {
+    return RESOURCE_LABELS[resourceId];
   }
   const seatCount = Array.isArray(booking?.seat_ids)
     ? booking.seat_ids.length
     : Number(booking?.seat_count) || 1;
   if (seatCount > 1 && /^C(0[1-9]|10)$|^CUALITATIVO2$/.test(resourceId)) {
     return `${ROOM_NAMES.CUALITATIVO2} (${seatCount} plazas)`;
+  }
+  if (seatCount > 1 && /^Q(0[1-9]|10)$|^CUANTITATIVO$/.test(resourceId)) {
+    return `${ROOM_NAMES.CUANTITATIVO} (${seatCount} plazas)`;
   }
   return RESOURCE_LABELS[resourceId] || resourceId;
 }
@@ -439,4 +466,243 @@ export function formatSlotOccupancyDetail({ bookedCount = 0, blockedCount = 0 } 
     parts.push(`${blockedCount} ${blockedCount === 1 ? 'bloqueada' : 'bloqueadas'}`);
   }
   return parts.join(' · ');
+}
+
+function normalizeMatchText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+const ROOM_SIGNAL_RULES = {
+  CUANTITATIVO: {
+    location: '2.ª planta, aula 29',
+    patterns: [
+      { re: /\bspss\b/, label: 'SPSS', kind: 'software' },
+      { re: /\bstata\b/, label: 'Stata', kind: 'software' },
+      { re: /\brstudio\b/, label: 'RStudio', kind: 'software' },
+      { re: /\bgephi\b/, label: 'Gephi', kind: 'software' },
+      { re: /\borange\s+data\s+mining\b/, label: 'Orange Data Mining', kind: 'software' },
+      { re: /\bgraphext\b/, label: 'Graphext', kind: 'software' },
+      { re: /\bgandia\s+(?:quest|integra)\b/, label: 'Gandía Qüest / Integra', kind: 'software' },
+      { re: /\b(?:cati|encuestas?\s+telefonicas?|puestos?\s+de\s+encuestacion)\b/, label: 'encuestas telefónicas (CATI)', kind: 'activity' },
+    ],
+  },
+  CUALITATIVO2: {
+    location: '2.ª planta, aula 27',
+    patterns: [
+      { re: /\bnvivo\b/, label: 'NVivo', kind: 'software' },
+      { re: /\batlas(?:\.|\s|-)?ti\b/, label: 'ATLAS.ti', kind: 'software' },
+      { re: /\bdavinci(?:\s+resolve)?\b/, label: 'DaVinci Resolve', kind: 'software' },
+      { re: /\bmaxqda\b/, label: 'MAXQDA', kind: 'software' },
+      {
+        re: /\b(?:puestos?\s+mac|ordenadores?\s+mac|imacs?)\b/,
+        label: 'puestos Mac',
+        kind: 'equipment',
+      },
+    ],
+  },
+  RADIO: {
+    location: '1.ª planta, ala B',
+    patterns: [
+      { re: /\bpodcasts?\b/, label: 'grabación de podcast', kind: 'activity' },
+      {
+        re: /\b(?:programa\s+de\s+radio|cuna\s+de\s+radio|taller\s+de\s+radio|estudio\s+de\s+radio|cabina\s+de\s+radio|emision\s+de\s+radio|locucion)\b/,
+        label: 'locución o radio',
+        kind: 'activity',
+      },
+      { re: /\b(?:croma|chroma)\b/, label: 'grabación con croma', kind: 'activity' },
+    ],
+  },
+  CUALITATIVO1: {
+    location: '2.ª planta, aula 27',
+    patterns: [
+      {
+        re: /\b(?:grupos?\s+de\s+discusion|focus\s+groups?|dinamicas?\s+de\s+grupo)\b/,
+        label: 'un grupo de discusión',
+        kind: 'activity',
+      },
+    ],
+  },
+};
+
+export function detectSpaceMismatch(currentRoom, text) {
+  if (!currentRoom || !ROOM_SIGNAL_RULES[currentRoom]) return null;
+  const normalized = normalizeMatchText(text).trim();
+  if (normalized.length < 3) return null;
+
+  // Si el texto también menciona un uso propio de la sala actual, no mostrar falso aviso.
+  const currentRules = ROOM_SIGNAL_RULES[currentRoom];
+  if (currentRules.patterns.some(({ re }) => re.test(normalized))) {
+    return null;
+  }
+
+  for (const [roomKey, config] of Object.entries(ROOM_SIGNAL_RULES)) {
+    if (roomKey === currentRoom) continue;
+    const match = config.patterns.find(({ re }) => re.test(normalized));
+    if (!match) continue;
+
+    const targetName = ROOM_NAMES[roomKey] || roomKey;
+    let reason;
+    if (match.kind === 'software') {
+      const hardware = roomKey === 'CUALITATIVO2' ? 'los puestos Mac del ' : 'el ';
+      reason = `${match.label} está instalado en ${hardware}${targetName} (${config.location}).`;
+    } else if (match.kind === 'equipment') {
+      reason = `Los ${match.label} están en el ${targetName} (${config.location}).`;
+    } else {
+      reason = `Para ${match.label} corresponde el ${targetName} (${config.location}).`;
+    }
+
+    return {
+      suggestedRoom: roomKey,
+      suggestedRoomName: targetName,
+      matchedLabel: match.label,
+      reason,
+    };
+  }
+  return null;
+}
+
+export function getBookingRoomKey(booking) {
+  const id = String(booking?.resource_id || '');
+  if (id === 'RADIO' || id === 'CUALITATIVO1' || id === 'CUALITATIVO2' || id === 'CUANTITATIVO') {
+    return id;
+  }
+  if (id === TEACHING_ROOM_ID || /^C(0[1-9]|10)$/.test(id)) return 'CUALITATIVO2';
+  if (id === CUANTITATIVO_TEACHING_ROOM_ID || /^Q(0[1-9]|10)$/.test(id)) return 'CUANTITATIVO';
+  return '';
+}
+
+export function getBookingSeatCount(booking) {
+  const id = String(booking?.resource_id || '');
+  if (isTeachingResourceId(id)) return 10;
+  if (Array.isArray(booking?.seat_ids) && booking.seat_ids.length > 0) {
+    return booking.seat_ids.length;
+  }
+  const n = Number(booking?.seat_count);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+export function findBookingOverlaps(target, { approved = [], pending = [] } = {}) {
+  const room = getBookingRoomKey(target);
+  const date = target?.booking_date;
+  const start = String(target?.start_time || '').slice(0, 5);
+  const end = String(target?.end_time || '').slice(0, 5);
+  if (!room || !date || !start || !end) {
+    return {
+      hasApprovedConflict: false,
+      hasPendingConflict: false,
+      approvedCount: 0,
+      pendingCount: 0,
+      approvedSeatsUsed: 0,
+      pendingSeatsRequested: 0,
+    };
+  }
+
+  const overlaps = (other) => {
+    if (!other || other.id === target.id) return false;
+    if (other.booking_date !== date) return false;
+    if (getBookingRoomKey(other) !== room) return false;
+    const oStart = String(other.start_time || '').slice(0, 5);
+    const oEnd = String(other.end_time || '').slice(0, 5);
+    return start < oEnd && oStart < end;
+  };
+
+  const approvedMatches = approved.filter((b) => b.status === 'APROBADA' && overlaps(b));
+  const pendingMatches = pending.filter((b) => b.status === 'PENDIENTE' && overlaps(b));
+
+  const targetSeats = getBookingSeatCount(target);
+  const approvedSeatsUsed = approvedMatches.reduce((sum, b) => sum + getBookingSeatCount(b), 0);
+  const pendingSeatsRequested = pendingMatches.reduce((sum, b) => sum + getBookingSeatCount(b), 0);
+
+  if (isPooledRoom(room)) {
+    const teachingId = getTeachingRoomId(room);
+    const targetWhole = target.resource_id === teachingId || targetSeats >= 10;
+    const approvedWhole = approvedMatches.some(
+      (b) => b.resource_id === teachingId || getBookingSeatCount(b) >= 10
+    );
+    const hasApprovedConflict =
+      approvedMatches.length > 0 && (targetWhole || approvedWhole || approvedSeatsUsed + targetSeats > 10);
+    const hasPendingConflict =
+      pendingMatches.length > 0 &&
+      (targetWhole ||
+        pendingMatches.some((b) => b.resource_id === teachingId) ||
+        approvedSeatsUsed + pendingSeatsRequested + targetSeats > 10);
+    return {
+      hasApprovedConflict,
+      hasPendingConflict,
+      approvedCount: approvedMatches.length,
+      pendingCount: pendingMatches.length,
+      approvedSeatsUsed,
+      pendingSeatsRequested,
+    };
+  }
+
+  return {
+    hasApprovedConflict: approvedMatches.length > 0,
+    hasPendingConflict: pendingMatches.length > 0,
+    approvedCount: approvedMatches.length,
+    pendingCount: pendingMatches.length,
+    approvedSeatsUsed,
+    pendingSeatsRequested,
+  };
+}
+
+export function classifyRelativeDate(isoDate, todayIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || ''))) {
+    return { kind: 'future', label: '' };
+  }
+  const diffDays = Math.round((parseUtcDate(isoDate) - parseUtcDate(todayIso)) / 86_400_000);
+  if (diffDays < 0) return { kind: 'past', label: 'Fecha pasada' };
+  if (diffDays === 0) return { kind: 'today', label: 'Hoy' };
+  if (diffDays === 1) return { kind: 'tomorrow', label: 'Mañana' };
+  if (diffDays <= 7) return { kind: 'soon', label: `En ${diffDays} días` };
+  return { kind: 'future', label: '' };
+}
+
+function escapeCsvCell(value) {
+  let str = String(value ?? '').replace(/\r\n|\r|\n/g, ' ').trim();
+  if (/^[=+\-@\t]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",;]/.test(str)) {
+    return `"${str.replaceAll('"', '""')}"`;
+  }
+  return str;
+}
+
+export function buildBookingsCsv(bookings) {
+  const header = [
+    'Fecha',
+    'Inicio',
+    'Fin',
+    'Laboratorio',
+    'Estado',
+    'Correo',
+    'Solicitante',
+    'Email',
+    'Actividad',
+    'Comentario',
+  ];
+  const lines = [header.map(escapeCsvCell).join(';')];
+  for (const b of bookings || []) {
+    lines.push(
+      [
+        formatDateShortEs(b.booking_date),
+        String(b.start_time || '').slice(0, 5),
+        String(b.end_time || '').slice(0, 5),
+        formatBookingResourceLabel(b),
+        b.status || '',
+        b.mail_status || '',
+        b.requester_name || '',
+        b.requester_email || '',
+        b.purpose || '',
+        b.review_note || '',
+      ]
+        .map(escapeCsvCell)
+        .join(';')
+    );
+  }
+  return '\uFEFF' + lines.join('\r\n');
 }

@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#B84408">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
-  <title>Panel de gestión · PoliSocioLAB (UGR)</title>
+  <title>Panel de gestión | PoliSocioLAB (UGR)</title>
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
   <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
   <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=estado-sistema">
+  <link rel="stylesheet" href="styles.css?v=cuantitativo">
 </head>
 <body class="booking-portal">
   <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
@@ -36,23 +36,29 @@
       </a>
 
       <div id="topbarStaffActions" class="topbar-actions" hidden>
-        <div class="session-identity">
-          <span id="staffAvatarSlot" class="user-avatar-slot">
-            <span id="staffAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
-          </span>
-          <div class="session-text">
-            <strong id="staffName"></strong>
-            <small id="staffAccount" translate="no"></small>
+        <nav class="session-controls" aria-label="Navegación principal">
+          <a class="topbar-btn" href="index.html">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5"/>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+            </svg>
+            <span>Portal de reservas</span>
+          </a>
+        </nav>
+        <details id="staffAccountMenu" class="account-menu">
+          <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
+            <span id="staffAvatarSlot" class="user-avatar-slot">
+              <span id="staffAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
+            </span>
+            <span class="session-text">
+              <strong id="staffName"></strong>
+              <small id="staffAccount" translate="no"></small>
+            </span>
+          </summary>
+          <div class="account-menu-panel">
+            <button id="logoutBtn" type="button" class="danger">Cerrar sesión</button>
           </div>
-        </div>
-        <a class="topbar-btn" href="index.html">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 10.5 12 3l9 7.5"/>
-            <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
-          </svg>
-          <span>Inicio</span>
-        </a>
-        <button id="logoutBtn" type="button" class="topbar-btn">Cerrar sesión</button>
+        </details>
       </div>
     </div>
   </header>
@@ -107,7 +113,13 @@
         <div class="room-switcher" role="tablist" aria-label="Secciones del panel">
           <button id="tabPending" type="button" class="room-tab" role="tab" tabindex="0" aria-selected="true" aria-controls="panelPending">
             <span class="room-tab-head">
-              <span class="room-tab-title">Pendientes</span>
+              <span class="room-tab-title">
+                <svg class="room-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polyline points="12 7 12 12 15.5 14"/>
+                </svg>
+                <span>Pendientes</span>
+              </span>
               <span id="pendingCount" class="room-tab-count">0</span>
             </span>
             <span class="room-tab-meta">Solicitudes por aprobar o rechazar</span>
@@ -115,29 +127,51 @@
 
           <button id="tabHistory" type="button" class="room-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="panelHistory">
             <span class="room-tab-head">
-              <span class="room-tab-title">Agenda e historial</span>
+              <span class="room-tab-title">
+                <svg class="room-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/>
+                  <line x1="16" y1="2" x2="16" y2="6"/>
+                  <line x1="8" y1="2" x2="8" y2="6"/>
+                  <line x1="3" y1="10" x2="21" y2="10"/>
+                </svg>
+                <span>Agenda e historial</span>
+              </span>
               <span id="historyCount" class="room-tab-count">0</span>
             </span>
-            <span class="room-tab-meta">Aprobadas, rechazadas y canceladas</span>
+            <span class="room-tab-meta">Historial y avisos de correo</span>
           </button>
 
           <button id="tabBlocks" type="button" class="room-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="panelBlocks">
             <span class="room-tab-head">
-              <span class="room-tab-title">Bloqueos de horario</span>
+              <span class="room-tab-title">
+                <svg class="room-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"/>
+                  <line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/>
+                </svg>
+                <span>Bloqueos y festivos</span>
+              </span>
               <span id="blocksCount" class="room-tab-count">0</span>
             </span>
-            <span class="room-tab-meta">Mantenimiento y reservas docentes</span>
+            <span class="room-tab-meta">Mantenimiento, docencia y cierres</span>
           </button>
+
           <button id="tabSystem" type="button" class="room-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="panelSystem">
-            <span class="room-tab-head"><span class="room-tab-title">Estado del sistema</span></span>
+            <span class="room-tab-head">
+              <span class="room-tab-title">
+                <svg class="room-tab-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                </svg>
+                <span>Estado del sistema</span>
+              </span>
+            </span>
             <span class="room-tab-meta">Espacios, correo y cuotas</span>
           </button>
         </div>
 
         <div class="rail-rules">
           <strong>Cómo funciona</strong>
-          <span>Al aprobar se comprueba que no haya solapes y se envía el correo con invitación de calendario.</span>
-          <span>Si algún aviso falla, puedes reenviarlo desde «Agenda e historial».</span>
+          <span>Al aprobar se comprueba que no haya solapes y se envía correo con invitación de calendario (.ics).</span>
+          <span>Si un aviso falla, puedes reenviarlo desde «Agenda e historial».</span>
         </div>
       </aside>
 
@@ -149,12 +183,13 @@
               <p id="adminSectionSub" class="work-header-sub">Al aprobar o rechazar se envía un correo automático al solicitante.</p>
             </div>
             <div class="work-toolbar">
+              <span id="lastUpdatedLabel" class="admin-updated-label" hidden></span>
               <button id="refreshAll" type="button">Actualizar</button>
             </div>
           </div>
 
           <section id="bookingKpis" class="kpi-strip" aria-label="Resumen de solicitudes">
-            <button id="kpiPendingBtn" type="button" class="kpi-btn" data-tone="warn">
+            <button id="kpiPendingBtn" type="button" class="kpi-btn">
               <strong id="kpiPending">0</strong>
               <span>Pendientes de revisión</span>
             </button>
@@ -162,13 +197,24 @@
               <strong id="kpiApprovedToday">0</strong>
               <span>Aprobadas para hoy</span>
             </button>
-            <button id="kpiMailErrBtn" type="button" class="kpi-btn" data-tone="error">
+            <button id="kpiMailErrBtn" type="button" class="kpi-btn">
               <strong id="kpiMailErrors">0</strong>
               <span>Avisos con error de envío</span>
             </button>
           </section>
 
           <section id="panelPending" role="tabpanel" aria-labelledby="tabPending">
+            <div id="pendingToolbar" class="admin-subbar" hidden>
+              <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
+                <button type="button" class="filter-pill" data-pending-room="ALL" aria-pressed="true">Todos</button>
+                <button type="button" class="filter-pill" data-pending-room="RADIO" aria-pressed="false">Radio</button>
+                <button type="button" class="filter-pill" data-pending-room="CUALITATIVO1" aria-pressed="false">Cualitativo 1</button>
+                <button type="button" class="filter-pill" data-pending-room="CUALITATIVO2" aria-pressed="false">Cualitativo 2</button>
+                <button type="button" class="filter-pill" data-pending-room="CUANTITATIVO" aria-pressed="false">Cuantitativo</button>
+              </div>
+              <span id="pendingSummary" class="admin-results-count"></span>
+            </div>
+
             <div id="pendingList" class="sheet">
               <div class="skeleton-row">
                 <div class="skeleton-bar"></div>
@@ -182,15 +228,34 @@
             <search>
               <div class="admin-filters">
                 <div class="filter-field">
-                  <label for="historySearch">Buscar por solicitante, correo o actividad</label>
+                  <label for="historySearch">Buscar</label>
                   <input
                     id="historySearch"
                     name="q"
                     type="search"
                     autocomplete="off"
                     spellcheck="false"
-                    placeholder="Ej.: nombre, @go.ugr.es o TFG…"
+                    placeholder="Nombre, @go.ugr.es o actividad…"
                   >
+                </div>
+                <div class="filter-field narrow">
+                  <label for="historyRoomFilter">Laboratorio</label>
+                  <select id="historyRoomFilter" name="room" autocomplete="off">
+                    <option value="ALL">Todos</option>
+                    <option value="RADIO">Laboratorio de radio</option>
+                    <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
+                    <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
+                    <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
+                  </select>
+                </div>
+                <div class="filter-field narrow">
+                  <label for="historyPeriodFilter">Periodo</label>
+                  <select id="historyPeriodFilter" name="period" autocomplete="off">
+                    <option value="ALL">Todas las fechas</option>
+                    <option value="TODAY">Hoy</option>
+                    <option value="UPCOMING">Desde hoy</option>
+                    <option value="PAST">Anteriores</option>
+                  </select>
                 </div>
                 <div class="filter-field narrow">
                   <label for="statusFilter">Estado</label>
@@ -205,6 +270,21 @@
               </div>
             </search>
 
+            <div class="admin-subbar">
+              <span id="historySummary" class="admin-results-count"></span>
+              <div class="admin-subbar-actions">
+                <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn" hidden>Limpiar filtros</button>
+                <button id="exportHistoryBtn" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  <span>Exportar CSV</span>
+                </button>
+              </div>
+            </div>
+
             <div id="historyList" class="sheet">
               <div class="skeleton-row">
                 <div class="skeleton-bar"></div>
@@ -216,8 +296,17 @@
 
           <section id="panelBlocks" role="tabpanel" aria-labelledby="tabBlocks" hidden>
             <div class="block-form-sheet">
-              <h2 id="blockFormTitle">Nuevo bloqueo</h2>
-              <p class="hint">Impide reservar la sala o las plazas indicadas en ese horario.</p>
+              <div class="block-form-head">
+                <div>
+                  <h2 id="blockFormTitle">Nuevo bloqueo</h2>
+                  <p class="hint">Impide reservar la sala o las plazas indicadas en ese horario.</p>
+                </div>
+                <div class="time-presets" role="group" aria-label="Atajos de horario">
+                  <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="21:00" aria-pressed="true">Todo el día</button>
+                  <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="14:00" aria-pressed="false">Mañana</button>
+                  <button type="button" class="time-preset-btn" data-preset-start="14:00" data-preset-end="21:00" aria-pressed="false">Tarde</button>
+                </div>
+              </div>
 
               <form id="blockForm" novalidate aria-labelledby="blockFormTitle">
                 <div class="form-grid-2">
@@ -227,6 +316,7 @@
                       <option value="RADIO">Laboratorio de radio</option>
                       <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
                       <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
+                      <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
                     </select>
                   </div>
                   <div class="field">
@@ -265,7 +355,7 @@
                     <option value="8">8 plazas</option>
                     <option value="9">9 plazas</option>
                   </select>
-                  <p id="blockSeatsHint" class="hint">Si bloqueas menos de 10, se retirarán plazas libres durante todo el tramo.</p>
+                  <p id="blockSeatsHint" class="hint hint-below">Si bloqueas menos de 10, se retirarán plazas libres durante todo el tramo.</p>
                 </div>
 
                 <div class="field">
@@ -285,6 +375,7 @@
 
             <div class="sheet-header">
               <h2 id="activeBlocksTitle">Bloqueos activos</h2>
+              <span id="blocksListSummary" class="sheet-summary"></span>
             </div>
             <div id="blocksList" class="sheet">
               <div class="skeleton-row">
@@ -295,7 +386,10 @@
             </div>
 
             <div class="sheet-header admin-section-gap">
-              <h2 id="holidaysTitle">Festivos (España, Andalucía y Granada)</h2>
+              <div>
+                <h2 id="holidaysTitle">Festivos (España, Andalucía y Granada)</h2>
+                <span id="holidaysListSummary" class="sheet-summary"></span>
+              </div>
               <button id="syncHolidaysBtn" type="button">Sincronizar festivos</button>
             </div>
             <div class="block-form-sheet">
@@ -311,6 +405,7 @@
                       id="holidayName"
                       name="name"
                       type="text"
+                      minlength="2"
                       maxlength="120"
                       autocomplete="off"
                       required
@@ -331,17 +426,25 @@
           </section>
 
           <section id="panelSystem" role="tabpanel" aria-labelledby="tabSystem" hidden>
-            <p id="systemState" class="muted" role="status"></p>
+            <p id="systemState" class="system-state-line" role="status"></p>
 
             <div class="sheet-header"><h2>Espacios ahora</h2></div>
             <div id="systemRooms" class="sheet system-status-sheet"></div>
 
-            <div class="sheet-header admin-section-gap"><h2>Correo de reservas</h2></div>
-            <div id="systemMail" class="sheet system-status-sheet"></div>
-
-            <div class="sheet-header admin-section-gap"><h2>Supabase</h2></div>
-            <div id="systemDatabase" class="sheet system-status-sheet"></div>
-            <p class="muted system-source">Las cuotas mensuales se comparten entre los proyectos de la organización. Consulta el <a href="https://supabase.com/dashboard/org/_/usage">consumo oficial de Supabase</a>.</p>
+            <div class="system-grid-2 admin-section-gap">
+              <div class="system-panel-group">
+                <div class="sheet-header"><h2>Correo de reservas</h2></div>
+                <div id="systemMail" class="sheet system-status-sheet"></div>
+              </div>
+              <div class="system-panel-group">
+                <div class="sheet-header"><h2>Base de datos (Supabase)</h2></div>
+                <div id="systemDatabase" class="sheet system-status-sheet"></div>
+                <p class="muted system-source">
+                  Las cuotas mensuales se comparten entre los proyectos de la organización.
+                  <a href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener">Consultar consumo oficial en Supabase</a>
+                </p>
+              </div>
+            </div>
 
             <details class="system-limits admin-section-gap">
               <summary>Todos los límites operativos</summary>
@@ -355,7 +458,7 @@
 
   <footer class="site-footer">
     <div class="site-footer-inner">
-      <span><strong translate="no">PoliSocioLAB</strong> · Facultad de Ciencias Políticas y Sociología · Universidad de Granada</span>
+      <span><strong translate="no">PoliSocioLAB</strong>, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)</span>
       <nav class="footer-nav" aria-label="Enlaces institucionales">
         <a href="privacidad.html">Privacidad</a>
         <a href="index.html">Portal de reservas</a>
@@ -364,12 +467,18 @@
   </footer>
 
   <!-- Diálogo modal nativo de confirmación para cancelar reserva -->
-  <dialog id="cancelDialog" closedby="any" aria-labelledby="cancelTitle">
-    <div class="dialog-head">
+  <dialog id="cancelDialog" class="request-dialog" closedby="any" aria-labelledby="cancelTitle">
+    <div class="dialog-head request-dialog-head">
       <h2 id="cancelTitle">Cancelar reserva aprobada</h2>
-      <p id="cancelMeta" class="dialog-meta"></p>
+      <button id="closeCancelDialogBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
     </div>
-    <form id="cancelForm" method="dialog">
+    <div id="cancelMeta" class="dialog-space admin-dialog-summary"></div>
+    <form id="cancelForm" class="request-dialog-form" method="dialog">
       <div class="field">
         <label for="cancelReason">Motivo de cancelación (opcional)</label>
         <span id="cancelReasonHint" class="hint">Se incluirá en el correo de aviso al solicitante.</span>
@@ -389,21 +498,27 @@
     </form>
   </dialog>
 
-  <!-- Diálogo modal nativo de confirmación para eliminar bloqueo -->
-  <dialog id="deleteBlockDialog" closedby="any" aria-labelledby="deleteBlockTitle">
-    <div class="dialog-head">
+  <!-- Diálogo modal nativo de confirmación para eliminar bloqueo o festivo -->
+  <dialog id="deleteBlockDialog" class="request-dialog" closedby="any" aria-labelledby="deleteBlockTitle">
+    <div class="dialog-head request-dialog-head">
       <h2 id="deleteBlockTitle">Eliminar bloqueo de horario</h2>
-      <p id="deleteBlockMeta" class="dialog-meta"></p>
+      <button id="closeDeleteDialogBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
     </div>
-    <form method="dialog">
-      <p class="muted">El horario volverá a quedar disponible para reservas.</p>
+    <div id="deleteBlockMeta" class="dialog-space admin-dialog-summary"></div>
+    <form class="request-dialog-form" method="dialog">
+      <p id="deleteBlockBody" class="muted">El horario volverá a quedar disponible para reservas.</p>
       <div class="dialog-actions">
-        <button type="submit" value="keep" autofocus>Mantener bloqueo</button>
-        <button type="submit" value="confirm" class="danger-solid">Eliminar bloqueo</button>
+        <button id="deleteBlockKeepBtn" type="submit" value="keep" autofocus>Mantener bloqueo</button>
+        <button id="deleteBlockConfirmBtn" type="submit" value="confirm" class="danger-solid">Eliminar bloqueo</button>
       </div>
     </form>
   </dialog>
 
-  <script type="module" src="admin.js?v=estado-sistema"></script>
+  <script type="module" src="admin.js?v=cuantitativo"></script>
 </body>
 </html>

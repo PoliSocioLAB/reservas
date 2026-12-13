@@ -4,6 +4,9 @@ import {
   ROOM_NAMES,
   RESOURCE_LABELS,
   TEACHING_ROOM_ID,
+  isPooledRoom,
+  getTeachingRoomId,
+  isTeachingResourceId,
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
@@ -19,9 +22,10 @@ import {
   formatBookingResourceLabel,
   classifySlotOccupancy,
   formatSlotOccupancyDetail,
+  detectSpaceMismatch,
   initDialogLightDismissFallback,
   initAccessibleValidation,
-} from './shared.js?v=plazas-stepper';
+} from './shared.js?v=cuantitativo';
 import {
   takeGoogleCallback,
   startGoogleSignIn,
@@ -50,7 +54,10 @@ const BOOKINGS_PAGE_SIZE = 12;
 const SPACE_META = {
   RADIO: {
     name: ROOM_NAMES.RADIO,
-    caption: 'Cabina de locución y control técnico.',
+    location: '1.ª planta, ala B',
+    summary: 'Primera planta, ala B. Estudio de locución, edición de audio y grabación con croma.',
+    caption: 'Primera planta, ala B. Cabina de locución, control de audio y croma.',
+    placeholder: 'Ej.: grabación de podcast de asignatura, programa de radio, vídeo en croma…',
     image: 'assets/space-radio.webp',
     alt: 'Cabina y mesa de control del Laboratorio de radio',
     width: 958,
@@ -59,7 +66,10 @@ const SPACE_META = {
   },
   CUALITATIVO1: {
     name: ROOM_NAMES.CUALITATIVO1,
-    caption: 'Sala de grupos de discusión y entrevistas.',
+    location: '2.ª planta, aula 27',
+    summary: 'Segunda planta, aula 27. Sala para entrevistas y grupos de discusión, con grabación y pantalla de 65".',
+    caption: 'Segunda planta, aula 27. Sala de entrevistas y grupos de discusión.',
+    placeholder: 'Ej.: grupo de discusión de TFG, entrevista en profundidad de asignatura…',
     image: 'assets/space-cualitativo1.webp',
     alt: 'Grupo reunido alrededor de la mesa del Laboratorio cualitativo 1',
     width: 1440,
@@ -68,12 +78,30 @@ const SPACE_META = {
   },
   CUALITATIVO2: {
     name: ROOM_NAMES.CUALITATIVO2,
+    location: '2.ª planta, aula 27',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
-    caption: '10 puestos individuales.',
+    summary: 'Segunda planta, aula 27. 10 puestos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
+    caption: 'Segunda planta, aula 27. 10 puestos Mac con NVivo, ATLAS.ti y DaVinci.',
+    placeholder: 'Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci Resolve…',
+    groupPlaceholder: 'Ej.: práctica con NVivo o ATLAS.ti de la asignatura Métodos de Investigación…',
     image: 'assets/space-cualitativo2.webp',
     alt: 'Fila de puestos informáticos del Laboratorio cualitativo 2',
     width: 1440,
     height: 1084,
+    capacity: 10,
+  },
+  CUANTITATIVO: {
+    name: ROOM_NAMES.CUANTITATIVO,
+    location: '2.ª planta, aula 29',
+    subtitle: 'Aforo compartido de 10 plazas simultáneas.',
+    summary: 'Segunda planta, aula 29. 10 puestos con SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
+    caption: 'Segunda planta, aula 29. 10 puestos con SPSS, Stata, RStudio y CATI.',
+    placeholder: 'Ej.: análisis estadístico con SPSS o Stata, práctica de RStudio, encuestas CATI…',
+    groupPlaceholder: 'Ej.: práctica con SPSS o Stata de la asignatura Estadística Aplicada…',
+    image: 'assets/space-cuantitativo.webp',
+    alt: 'Puestos de trabajo con ordenadores y teléfonos del Laboratorio cuantitativo',
+    width: 1440,
+    height: 1080,
     capacity: 10,
   },
 };
@@ -125,6 +153,16 @@ function createSyntheticDemoBookings() {
       date: sampleDate,
       start: '12:00',
       end: '13:00',
+      status: 'APROBADA',
+    });
+  }
+  for (let i = 1; i <= 3; i++) {
+    bookings.push({
+      id: `demo-q-part-${i}`,
+      resource_id: 'Q' + String(i).padStart(2, '0'),
+      date: sampleDate,
+      start: '10:00',
+      end: '11:00',
       status: 'APROBADA',
     });
   }
@@ -208,6 +246,7 @@ function buildDemoAvailability(requestedDate) {
       { room: 'RADIO', ids: ['RADIO'] },
       { room: 'CUALITATIVO1', ids: ['CUALITATIVO1'] },
       { room: 'CUALITATIVO2', ids: Array.from({ length: 10 }, (_, i) => 'C' + String(i + 1).padStart(2, '0')) },
+      { room: 'CUANTITATIVO', ids: Array.from({ length: 10 }, (_, i) => 'Q' + String(i + 1).padStart(2, '0')) },
     ];
     for (let h = 8; h < 21; h++) {
       const start = String(h).padStart(2, '0') + ':00';
@@ -216,6 +255,7 @@ function buildDemoAvailability(requestedDate) {
         const available = [];
         let bookedCount = 0;
         let blockedCount = 0;
+        const teachingId = getTeachingRoomId(r.room);
         for (const id of r.ids) {
           const isBlocked = demoState.blocks.some(
             (bl) =>
@@ -232,7 +272,7 @@ function buildDemoAvailability(requestedDate) {
           const isBooked = demoState.bookings.some(
             (b) =>
               b.status === 'APROBADA' &&
-              (b.resource_id === id || (r.room === 'CUALITATIVO2' && b.resource_id === TEACHING_ROOM_ID)) &&
+              (b.resource_id === id || (teachingId && b.resource_id === teachingId)) &&
               b.date === date &&
               b.start < end &&
               start < b.end
@@ -251,7 +291,7 @@ function buildDemoAvailability(requestedDate) {
           available,
           booked_count: bookedCount,
           blocked_count: blockedCount,
-          whole_room_available: r.room === 'CUALITATIVO2' && available.length === r.ids.length,
+          whole_room_available: isPooledRoom(r.room) && available.length === r.ids.length,
         });
       }
     }
@@ -493,7 +533,7 @@ function updateRoomHeader() {
   if (!meta) return;
   $('detailSpaceTitle').textContent = meta.name;
   const subtitle = $('detailSpaceSubtitle');
-  subtitle.textContent = state.selectedRoom === 'CUALITATIVO2' && state.canRequestWholeRoom
+  subtitle.textContent = isPooledRoom(state.selectedRoom) && state.canRequestWholeRoom
     ? 'Reserva una de las 10 plazas o solicita la sala completa para docencia en un turno libre.'
     : meta.subtitle || '';
   subtitle.hidden = !subtitle.textContent;
@@ -582,7 +622,7 @@ function renderSelectedRoomSlots() {
   if (!roomKey) return;
 
   const list = state.slots.filter((s) => s.room === roomKey);
-  const isCapacityPool = roomKey === 'CUALITATIVO2';
+  const isCapacityPool = isPooledRoom(roomKey);
 
   const isoDay = state.date ? new Date(state.date + 'T00:00:00Z').getUTCDay() || 7 : 1;
   const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && state.date === state.today;
@@ -737,10 +777,76 @@ function showSpacePicker({ pushHistory = true, focusHeading = true } = {}) {
   syncUrlState({ push: pushHistory });
 }
 
+function formatDateCompactEs(iso) {
+  if (!ISO_DATE_RE.test(String(iso || ''))) return iso;
+  const formatted = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(new Date(iso + 'T00:00:00Z'))
+    .replace(/[.,]/g, '');
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
 function updatePurposeCounter() {
   const input = $('purpose');
   input.setCustomValidity('');
   $('purposeCounter').textContent = `${input.value.length} / 400`;
+  updatePurposeMismatch();
+}
+
+function updatePurposeMismatch() {
+  const box = $('purposeMismatch');
+  if (!box) return;
+  const slot = state.activeSlot;
+  const mismatch = slot ? detectSpaceMismatch(slot.room, $('purpose').value) : null;
+  if (!mismatch) {
+    box.hidden = true;
+    $('purposeMismatchText').textContent = '';
+    const switchBtn = $('purposeMismatchSwitchBtn');
+    switchBtn.textContent = '';
+    delete switchBtn.dataset.targetRoom;
+    return;
+  }
+  $('purposeMismatchText').textContent = mismatch.reason;
+  const switchBtn = $('purposeMismatchSwitchBtn');
+  switchBtn.textContent = `Cambiar a ${mismatch.suggestedRoomName}`;
+  switchBtn.dataset.targetRoom = mismatch.suggestedRoom;
+  box.hidden = false;
+}
+
+function updateRequestScheduleSummary() {
+  const slot = state.activeSlot;
+  if (!slot) return;
+  const isCapacityPool = isPooledRoom(slot.room);
+  const seatCount = isCapacityPool && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
+  const wholeRoom = isCapacityPool && state.canRequestWholeRoom && slot.whole_room_available && seatCount === 10;
+
+  const hours = Math.max(1, Number($('duration').value) || 1);
+  const startHour = Number(slot.start.slice(0, 2));
+  const endTime = Number.isFinite(startHour)
+    ? `${String(startHour + hours).padStart(2, '0')}:${slot.start.slice(3, 5)}`
+    : slot.end;
+
+  $('requestSummaryDate').textContent = formatDateCompactEs(slot.date);
+  $('requestSummaryRange').textContent = `${slot.start} – ${endTime} (${hours} h)`;
+
+  const capEl = $('requestSummaryCapacity');
+  capEl.replaceChildren();
+  if (wholeRoom) {
+    capEl.textContent = 'Sala completa (10 plazas)';
+  } else if (isCapacityPool) {
+    const main = document.createTextNode(`${seatCount} ${seatCount === 1 ? 'plaza' : 'plazas'} `);
+    const free = document.createElement('span');
+    free.className = 'dialog-schedule-free';
+    free.textContent = `(${slot.available.length}/10 libres)`;
+    capEl.append(main, free);
+  } else {
+    capEl.textContent = 'Sala completa';
+  }
 }
 
 function updateDurationSelect() {
@@ -768,12 +874,13 @@ function updateDurationSelect() {
   if (opts.some((item) => String(item.hours) === prevValue)) {
     select.value = prevValue;
   }
+  updateRequestScheduleSummary();
 }
 
 function setSelectedSeatCount(rawCount) {
   const slot = state.activeSlot;
   if (!slot) return;
-  const isCapacityPool = slot.room === 'CUALITATIVO2';
+  const isCapacityPool = isPooledRoom(slot.room);
   const maxSeats = isCapacityPool && state.canRequestWholeRoom ? Math.max(1, slot.available.length) : 1;
   const parsed = Number.parseInt(String(rawCount), 10);
   const next = Number.isFinite(parsed) ? Math.min(maxSeats, Math.max(1, parsed)) : 1;
@@ -809,39 +916,59 @@ function setSelectedSeatCount(rawCount) {
 
 function updateRequestMode() {
   const slot = state.activeSlot;
-  const isCapacityPool = slot.room === 'CUALITATIVO2';
+  const meta = SPACE_META[slot.room];
+  const isCapacityPool = isPooledRoom(slot.room);
   const seatCount = isCapacityPool && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
   const wholeRoom = isCapacityPool && state.canRequestWholeRoom && slot.whole_room_available && seatCount === 10;
-  state.selectedResource = wholeRoom ? TEACHING_ROOM_ID : isCapacityPool ? 'CUALITATIVO2' : slot.available[0];
-
-  const capacityText = wholeRoom
-    ? ' · Sala completa (10 plazas)'
+  state.selectedResource = wholeRoom
+    ? getTeachingRoomId(slot.room)
     : isCapacityPool
-      ? ` · ${seatCount} ${seatCount === 1 ? 'plaza' : 'plazas'} (${slot.available.length}/10 libres)`
-      : '';
-  $('requestMeta').textContent =
-    `${ROOM_NAMES[slot.room]} · ${formatDateShortEs(slot.date)} · inicio a las ${slot.start}${capacityText}`;
+      ? slot.room
+      : slot.available[0];
+
+  if (meta) {
+    const img = $('requestSpaceImg');
+    img.src = meta.image;
+    img.width = meta.width;
+    img.height = meta.height;
+    img.alt = meta.alt;
+    $('requestSpaceName').textContent = meta.name;
+    $('requestSpaceSummary').textContent = meta.summary;
+    $('submitRequest').textContent = `Solicitar ${meta.name}`;
+  }
+
   $('purposeHint').textContent = wholeRoom || seatCount > 1
     ? 'Asignatura o actividad del grupo.'
     : 'Actividad, práctica o asignatura.';
-  $('purpose').placeholder = wholeRoom || seatCount > 1
-    ? 'Ej.: práctica de análisis cualitativo de la asignatura Métodos de Investigación'
-    : 'Ej.: grabación de podcast de asignatura, entrevista de TFG…';
+  $('purpose').placeholder =
+    wholeRoom || seatCount > 1
+      ? meta?.groupPlaceholder || meta?.placeholder || ''
+      : meta?.placeholder || '';
   $('requestError').hidden = true;
   updateDurationSelect();
+  updatePurposeMismatch();
 }
 
-function openRequestDialog(slot) {
+function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {}) {
   state.activeSlot = slot;
   $('requestForm').reset();
+  if (initialPurpose) {
+    $('purpose').value = initialPurpose;
+  }
   const requestModeField = $('requestModeField');
   const canPickSeats =
-    state.canRequestWholeRoom && slot.room === 'CUALITATIVO2' && slot.available.length > 1;
+    state.canRequestWholeRoom && isPooledRoom(slot.room) && slot.available.length > 1;
   if (requestModeField) requestModeField.hidden = !canPickSeats;
   updatePurposeCounter();
   setSelectedSeatCount(1);
-  $('requestDialog').showModal();
-  (canPickSeats ? $('seatIncBtn') : $('duration')).focus();
+  if (!$('requestDialog').open) {
+    $('requestDialog').showModal();
+  }
+  if (focusTarget === 'purpose') {
+    $('purpose').focus();
+  } else {
+    (canPickSeats ? $('seatCountInput') : $('duration')).focus();
+  }
 }
 
 $('seatDecBtn')?.addEventListener('click', () => setSelectedSeatCount(state.selectedSeatCount - 1));
@@ -849,6 +976,32 @@ $('seatIncBtn')?.addEventListener('click', () => setSelectedSeatCount(state.sele
 $('seatCountInput')?.addEventListener('change', (e) => setSelectedSeatCount(e.target.value));
 $('seatWholeRoomBtn')?.addEventListener('click', () => {
   setSelectedSeatCount(state.selectedSeatCount === 10 ? 1 : 10);
+});
+$('duration')?.addEventListener('change', updateRequestScheduleSummary);
+$('closeRequestBtn')?.addEventListener('click', () => $('requestDialog').close());
+$('switchSpaceInDialogBtn')?.addEventListener('click', () => {
+  $('requestDialog').close();
+  showSpacePicker({ pushHistory: true, focusHeading: true });
+});
+$('purposeMismatchSwitchBtn')?.addEventListener('click', (e) => {
+  const targetRoom = e.currentTarget.dataset.targetRoom;
+  if (!targetRoom || !SPACE_META[targetRoom]) return;
+  const savedPurpose = $('purpose').value;
+  const currentStart = state.activeSlot?.start;
+  selectRoom(targetRoom, { pushHistory: false, focusHeading: false });
+  const matchingSlot = state.slots.find(
+    (s) => s.room === targetRoom && s.start === currentStart && Array.isArray(s.available) && s.available.length > 0
+  );
+  if (matchingSlot) {
+    openRequestDialog(matchingSlot, { initialPurpose: savedPurpose, focusTarget: 'purpose' });
+  } else {
+    $('requestDialog').close();
+    $('detailSpaceTitle')?.focus();
+    setStatus(
+      `Has cambiado a ${ROOM_NAMES[targetRoom]}. La franja de las ${currentStart} no está disponible; elige otro horario libre.`,
+      'info'
+    );
+  }
 });
 
 async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
@@ -987,7 +1140,7 @@ async function loadMyBookings({ append = false } = {}) {
       bookings = matching.slice(offset, offset + BOOKINGS_PAGE_SIZE)
         .map(({ resource_id, seat_ids, date, start, end, status }) => ({
           resource_id,
-          seat_count: Array.isArray(seat_ids) ? seat_ids.length : resource_id === TEACHING_ROOM_ID ? 10 : 1,
+          seat_count: Array.isArray(seat_ids) ? seat_ids.length : isTeachingResourceId(resource_id) ? 10 : 1,
           booking_date: date,
           start_time: start,
           end_time: end,
@@ -1265,7 +1418,7 @@ $('requestForm').addEventListener('submit', async (event) => {
     const slot = state.activeSlot;
     const hours = Number($('duration').value);
     const seatCount =
-      slot.room === 'CUALITATIVO2' && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
+      isPooledRoom(slot.room) && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
     const payload = {
       p_name: state.userName || state.userEmail.split('@')[0] || '',
       p_email: state.userEmail,
@@ -1275,7 +1428,7 @@ $('requestForm').addEventListener('submit', async (event) => {
       p_hours: hours,
       p_purpose: trimmedPurpose,
     };
-    if (seatCount > 1 && state.selectedResource !== TEACHING_ROOM_ID) {
+    if (seatCount > 1 && !isTeachingResourceId(state.selectedResource)) {
       payload.p_seat_count = seatCount;
     }
 
@@ -1283,19 +1436,20 @@ $('requestForm').addEventListener('submit', async (event) => {
     if (demoMode) {
       const endHour = Number(slot.start.slice(0, 2)) + hours;
       const end = String(endHour).padStart(2, '0') + ':00';
+      const isPoolTarget = isPooledRoom(state.selectedResource);
       const assignedSeats =
-        state.selectedResource === 'CUALITATIVO2' && seatCount > 1
+        isPoolTarget && seatCount > 1
           ? slot.available.slice(0, seatCount)
           : null;
       const assigned = assignedSeats
         ? assignedSeats[0]
-        : state.selectedResource === 'CUALITATIVO2'
+        : isPoolTarget
           ? slot.available[0]
           : state.selectedResource;
       created = {
         id: 'demo-' + Math.random().toString(36).slice(2, 10),
         resource_label: assignedSeats
-          ? `${ROOM_NAMES.CUALITATIVO2} (${assignedSeats.length} plazas)`
+          ? `${ROOM_NAMES[slot.room]} (${assignedSeats.length} plazas)`
           : RESOURCE_LABELS[state.selectedResource] || state.selectedResource,
         requester_email: state.userEmail,
         date: slot.date,

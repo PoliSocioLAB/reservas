@@ -386,9 +386,12 @@ Deno.serve(async (req) => {
     const seatIds = Array.isArray((booking as { seat_ids?: unknown }).seat_ids)
       ? ((booking as { seat_ids?: string[] }).seat_ids ?? [])
       : [];
+    const multiSeatRoomName = /^Q(0[1-9]|10)$/.test(booking.resource_id)
+      ? 'Laboratorio cuantitativo'
+      : 'Laboratorio cualitativo 2';
     const resourceLabel =
       seatIds.length > 1
-        ? `Laboratorio cualitativo 2 (${seatIds.length} plazas)`
+        ? `${multiSeatRoomName} (${seatIds.length} plazas)`
         : Array.isArray(resourceRel)
           ? resourceRel[0]?.label || booking.resource_id
           : resourceRel?.label || booking.resource_id;
@@ -406,7 +409,7 @@ Deno.serve(async (req) => {
     const relaySecret = Deno.env.get('MAIL_RELAY_SECRET') || '';
     const fromEmail = Deno.env.get('MAIL_FROM_EMAIL') || '';
     const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
-    const replyTo = Deno.env.get('MAIL_REPLY_TO') || 'vcalero@go.ugr.es';
+    const replyTo = Deno.env.get('MAIL_REPLY_TO') || 'vcalero@ugr.es';
     const brevoKey = Deno.env.get('BREVO_API_KEY') || '';
     const resendKey = Deno.env.get('RESEND_API_KEY') || '';
 
