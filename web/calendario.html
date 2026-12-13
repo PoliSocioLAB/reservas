@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#B84408">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https://*.googleusercontent.com; connect-src 'self' https://hccmcdqimgyylwcrcaeo.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; require-trusted-types-for 'script'">
+  <title>Calendario de ocupación | PoliSocioLAB (UGR)</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="assets/favicon.png">
+  <link rel="preload" href="assets/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=calendario-v2">
+</head>
+<body class="booking-portal calendar-page">
+  <a href="#mainContent" class="skip-link visually-hidden">Saltar al contenido principal</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-brand">
+        <span class="faculty-emblem">
+          <img
+            class="faculty-logo"
+            width="490"
+            height="130"
+            fetchpriority="high"
+            src="assets/logo-facultad-blanco.png"
+            alt="Facultad de Ciencias Políticas y Sociología, Universidad de Granada"
+          >
+        </span>
+        <span class="brand-copy">
+          <span class="brand-wordmark" translate="no">PoliSocioLAB</span>
+          <span class="brand-subtitle">Calendario de ocupación de salas</span>
+        </span>
+      </div>
+
+      <div id="topbarCalendarActions" class="topbar-actions" hidden>
+        <nav class="session-controls" aria-label="Navegación de gestión">
+          <a id="calAdminLink" class="topbar-btn" href="admin.html" hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <rect x="14" y="14" width="7" height="7" rx="1"/>
+            </svg>
+            <span>Panel de gestión</span>
+          </a>
+          <a id="calPortalLink" class="topbar-btn" href="index.html" hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5"/>
+              <path d="M5 9.5V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1V9.5"/>
+            </svg>
+            <span>Portal de reservas</span>
+          </a>
+        </nav>
+
+        <details id="calAccountMenu" class="account-menu">
+          <summary class="session-identity account-toggle" aria-label="Opciones de la cuenta">
+            <span id="calAvatarSlot" class="user-avatar-slot">
+              <span id="calAvatarFallback" class="user-avatar-fallback" aria-hidden="true"></span>
+            </span>
+            <span class="session-text">
+              <strong id="calAccountName"></strong>
+              <small id="calAccountSub" translate="no"></small>
+            </span>
+          </summary>
+          <div class="account-menu-panel">
+            <button id="calLogoutBtn" type="button" class="danger">Cerrar sesión</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner-strip">
+    <p id="status" class="notice" role="status" aria-live="polite" hidden></p>
+  </div>
+
+  <main id="mainContent" tabindex="-1">
+    <section id="unconfiguredState" class="gate-shell" aria-labelledby="unconfiguredTitle" hidden>
+      <div class="gate-compact">
+        <h1 id="unconfiguredTitle">Calendario sin conexión a Supabase</h1>
+        <p class="muted">
+          Configura <code>SUPABASE_URL</code> y <code>SUPABASE_ANON_KEY</code> en <code>web/config.js</code> para consultar la ocupación real de los laboratorios.
+        </p>
+      </div>
+    </section>
+
+    <section id="conciergeLoginSection" class="gate-shell" aria-labelledby="conciergeLoginTitle" hidden>
+      <div class="gate-compact cal-login-card">
+        <h1 id="conciergeLoginTitle">Calendario de ocupación de salas</h1>
+        <p class="muted">
+          Introduce las credenciales de consulta para comprobar las reservas confirmadas y la apertura de laboratorios.
+        </p>
+
+        <form id="conciergeLoginForm" class="cal-login-form" novalidate>
+          <div class="field">
+            <label for="conciergeUsername">Usuario</label>
+            <input
+              id="conciergeUsername"
+              name="username"
+              type="text"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              placeholder="conserjeria"
+            >
+          </div>
+
+          <div class="field">
+            <div class="admin-field-head">
+              <label for="conciergePassword">Contraseña</label>
+              <button
+                id="togglePasswordBtn"
+                type="button"
+                class="admin-suggest-link"
+                aria-pressed="false"
+                aria-controls="conciergePassword"
+              >Mostrar</button>
+            </div>
+            <input
+              id="conciergePassword"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              required
+            >
+          </div>
+
+          <p id="conciergeLoginError" class="notice" role="alert" data-kind="error" hidden></p>
+
+          <button id="conciergeLoginSubmit" type="submit" class="primary cal-login-submit">
+            Entrar al calendario
+          </button>
+        </form>
+        <a href="admin.html">Acceso del personal de gestión</a>
+      </div>
+    </section>
+
+    <div id="calendarWorkspace" class="cal-shell" hidden>
+      <p id="calPrintStamp" class="cal-print-stamp"></p>
+
+      <div class="cal-topbar-strip">
+        <div id="calToolbar" class="cal-toolbar" role="toolbar" focusgroup="toolbar wrap" aria-label="Controles del calendario">
+          <div class="cal-toolbar-group" role="group" aria-label="Navegación de fechas">
+            <button
+              id="calToggleFiltersBtn"
+              type="button"
+              class="cal-filters-toggle"
+              aria-expanded="false"
+              aria-controls="calSidebar"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="6" x2="20" y2="6"/>
+                <line x1="4" y1="12" x2="16" y2="12"/>
+                <line x1="4" y1="18" x2="12" y2="18"/>
+              </svg>
+              <span>Filtros</span>
+            </button>
+            <button id="calTodayBtn" type="button" class="cal-nav-today">Hoy</button>
+            <div class="cal-nav-arrows">
+              <button id="calPrevBtn" type="button" class="cal-icon-btn" aria-label="Periodo anterior" title="Periodo anterior">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 18 9 12 15 6"/>
+                </svg>
+              </button>
+              <button id="calNextBtn" type="button" class="cal-icon-btn" aria-label="Periodo siguiente" title="Periodo siguiente">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <h1 id="calPeriodTitle" class="cal-period-title">Calendario</h1>
+
+          <div class="cal-toolbar-end">
+            <search class="cal-search-box">
+              <label for="calSearch" class="visually-hidden">Buscar persona o sala</label>
+              <svg class="cal-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input
+                id="calSearch"
+                type="search"
+                autocomplete="off"
+                placeholder="Buscar persona o sala…"
+              >
+            </search>
+
+            <div class="cal-view-switch" role="group" aria-label="Vista del calendario">
+              <button type="button" class="cal-view-btn" data-cal-view="day" aria-pressed="true">Día</button>
+              <button type="button" class="cal-view-btn" data-cal-view="week" aria-pressed="false">Semana</button>
+              <button type="button" class="cal-view-btn" data-cal-view="month" aria-pressed="false">Mes</button>
+              <button type="button" class="cal-view-btn" data-cal-view="agenda" aria-pressed="false">Agenda</button>
+            </div>
+
+            <div class="cal-utility-actions" role="group" aria-label="Utilidades">
+              <span id="calUpdatedLabel" class="cal-updated-label" hidden></span>
+              <button id="calPrintBtn" type="button" class="cal-icon-btn" aria-label="Imprimir vista actual" title="Imprimir">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 6 2 18 2 18 9"/>
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                  <rect x="6" y="14" width="12" height="8"/>
+                </svg>
+              </button>
+              <button id="calRefreshBtn" type="button" class="cal-icon-btn" aria-label="Actualizar calendario" title="Actualizar">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10"/>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cal-body-grid">
+        <aside id="calSidebar" class="cal-sidebar" aria-label="Navegación y filtros de salas">
+          <section class="cal-mini-card" aria-label="Selector de fecha">
+            <div class="mini-cal-head">
+              <strong id="miniCalTitle" class="mini-cal-title"></strong>
+              <div class="mini-cal-arrows">
+                <button id="miniCalPrevBtn" type="button" class="mini-cal-arrow" aria-label="Mes anterior">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 18 9 12 15 6"/>
+                  </svg>
+                </button>
+                <button id="miniCalNextBtn" type="button" class="mini-cal-arrow" aria-label="Mes siguiente">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div id="miniCalGrid" class="mini-cal-grid"></div>
+          </section>
+
+          <section class="cal-filter-section" aria-labelledby="calRoomsFilterHeading">
+            <h2 id="calRoomsFilterHeading" class="cal-filter-heading">Espacios</h2>
+            <ul class="cal-filter-list" role="list">
+              <li>
+                <label class="cal-filter-check">
+                  <input type="checkbox" data-room-toggle="RADIO" checked>
+                  <span class="cal-room-dot" data-room="RADIO" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Radio</strong>
+                    <small>Planta 1, ala B</small>
+                  </span>
+                  <span class="cal-filter-count" data-room-count="RADIO" hidden>0</span>
+                </label>
+              </li>
+              <li>
+                <label class="cal-filter-check">
+                  <input type="checkbox" data-room-toggle="CUALITATIVO1" checked>
+                  <span class="cal-room-dot" data-room="CUALITATIVO1" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Cualitativo 1</strong>
+                    <small>Planta 2, aula 27</small>
+                  </span>
+                  <span class="cal-filter-count" data-room-count="CUALITATIVO1" hidden>0</span>
+                </label>
+              </li>
+              <li>
+                <label class="cal-filter-check">
+                  <input type="checkbox" data-room-toggle="CUALITATIVO2" checked>
+                  <span class="cal-room-dot" data-room="CUALITATIVO2" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Cualitativo 2</strong>
+                    <small>Planta 2, aula 27</small>
+                  </span>
+                  <span class="cal-filter-count" data-room-count="CUALITATIVO2" hidden>0</span>
+                </label>
+              </li>
+              <li>
+                <label class="cal-filter-check">
+                  <input type="checkbox" data-room-toggle="CUANTITATIVO" checked>
+                  <span class="cal-room-dot" data-room="CUANTITATIVO" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Cuantitativo</strong>
+                    <small>Planta 2, aula 29</small>
+                  </span>
+                  <span class="cal-filter-count" data-room-count="CUANTITATIVO" hidden>0</span>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section class="cal-filter-section" aria-labelledby="calLayersHeading">
+            <h2 id="calLayersHeading" class="cal-filter-heading">Mostrar</h2>
+            <ul class="cal-filter-list" role="list">
+              <li>
+                <label class="cal-filter-check">
+                  <input id="toggleApproved" type="checkbox" checked>
+                  <span class="cal-layer-swatch" data-layer="approved" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Reservas aprobadas</strong>
+                  </span>
+                </label>
+              </li>
+              <li>
+                <label class="cal-filter-check">
+                  <input id="toggleBlocks" type="checkbox" checked>
+                  <span class="cal-layer-swatch" data-layer="block" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Bloqueos y festivos</strong>
+                  </span>
+                </label>
+              </li>
+              <li>
+                <label class="cal-filter-check">
+                  <input id="togglePending" type="checkbox">
+                  <span class="cal-layer-swatch" data-layer="pending" aria-hidden="true"></span>
+                  <span class="cal-filter-copy">
+                    <strong>Solicitudes pendientes</strong>
+                  </span>
+                  <span id="calPendingCountBadge" class="cal-filter-count is-warn" hidden>0</span>
+                </label>
+              </li>
+            </ul>
+          </section>
+        </aside>
+
+        <section class="cal-main-stage" aria-label="Ocupación de laboratorios">
+          <div id="calSearchStatus" class="cal-search-status" role="status" aria-live="polite" hidden></div>
+          <div id="calNowStrip" class="cal-now-strip" aria-label="Estado actual de los espacios" hidden></div>
+          <div id="calCanvas" class="cal-canvas"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="eventDetailDialog" class="request-dialog cal-detail-dialog" closedby="any" aria-labelledby="detailTitle">
+    <div class="dialog-head request-dialog-head">
+      <div class="cal-detail-head-copy">
+        <span id="detailStatusBadge" class="cal-detail-status"></span>
+        <h2 id="detailTitle">Detalle de ocupación</h2>
+      </div>
+      <button id="closeDetailBtn" type="button" class="dialog-close" aria-label="Cerrar detalle">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <dl id="detailBody" class="cal-detail-list"></dl>
+    <div class="dialog-actions cal-detail-actions">
+      <a id="detailOpenAdminLink" class="btn" href="admin.html" hidden>Abrir en panel de gestión</a>
+      <button id="detailCloseActionBtn" type="button" class="primary">Cerrar</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="calendario.js?v=calendario-v2"></script>
+</body>
+</html>

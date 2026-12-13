@@ -8,6 +8,7 @@ import {
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
   renderUserAvatar,
+  parseUtcDate,
   formatDateShortEs,
   formatBookingResourceLabel,
   formatMadridToday,
@@ -558,25 +559,99 @@ window.addEventListener('beforeunload', (e) => {
   if (hasUnsavedAdminInput()) e.preventDefault();
 });
 
-function buildBookingRowHead(booking, today, { showMailTag = false } = {}) {
-  const header = document.createElement('div');
-  header.className = 'admin-row-head';
+function formatCompactScheduleDate(isoDate, todayIso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate || ''))) return String(isoDate || '');
+  const parts = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'UTC',
+  }).formatToParts(parseUtcDate(isoDate));
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value.replace(/\.$/, '')]));
+  const weekday = map.weekday
+    ? map.weekday.charAt(0).toUpperCase() + map.weekday.slice(1).toLowerCase()
+    : '';
+  const month = (map.month || '').toLowerCase();
+  const base = `${weekday} ${map.day || ''} ${month}`.trim();
+  const sameYear = String(todayIso || '').slice(0, 4) === isoDate.slice(0, 4);
+  return sameYear ? base : `${base} ${isoDate.slice(2, 4)}`;
+}
 
-  const identity = document.createElement('div');
-  identity.className = 'admin-row-identity';
+function formatReviewerCompact(booking, staffMap = {}) {
+  const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
+  if (!reviewerEmail) return '';
+  const name = staffMap[reviewerEmail] || reviewerEmail;
+  let when = '';
+  if (booking?.reviewed_at) {
+    const parsed = new Date(booking.reviewed_at);
+    if (!Number.isNaN(parsed.getTime())) {
+      when = new Intl.DateTimeFormat('es-ES', {
+        timeZone: 'Europe/Madrid',
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(parsed);
+    }
+  }
+  return when ? `por ${name}, ${when}` : `por ${name}`;
+}
 
-  const title = document.createElement('strong');
-  title.className = 'admin-row-title';
-  title.textContent = formatBookingResourceLabel(booking);
+function createMailSentIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.9');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const rect = document.createElementNS(SVG_NS, 'rect');
+  rect.setAttribute('x', '2');
+  rect.setAttribute('y', '4');
+  rect.setAttribute('width', '20');
+  rect.setAttribute('height', '16');
+  rect.setAttribute('rx', '2');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7');
+  svg.append(rect, path);
+  return svg;
+}
 
-  const schedule = document.createElement('span');
-  schedule.className = 'admin-row-schedule';
-  schedule.textContent = `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
+function createNoteIcon() {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '13');
+  svg.setAttribute('height', '13');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.9');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z');
+  svg.appendChild(path);
+  return svg;
+}
 
-  identity.append(title, schedule);
+function buildBookingRowWhen(booking, today) {
+  const when = document.createElement('div');
+  when.className = 'admin-row-when';
 
-  const badges = document.createElement('div');
-  badges.className = 'admin-badges';
+  const dateEl = document.createElement('time');
+  dateEl.className = 'admin-when-date';
+  dateEl.dateTime = booking.booking_date || '';
+  dateEl.title = formatDateShortEs(booking.booking_date);
+  dateEl.textContent = formatCompactScheduleDate(booking.booking_date, today);
+
+  const timeEl = document.createElement('span');
+  timeEl.className = 'admin-when-time';
+  timeEl.textContent = `${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
+
+  when.append(dateEl, timeEl);
 
   const rel = classifyRelativeDate(booking.booking_date, today);
   if (rel.label && (booking.status === 'PENDIENTE' || (booking.status === 'APROBADA' && rel.kind !== 'past'))) {
@@ -584,7 +659,23 @@ function buildBookingRowHead(booking, today, { showMailTag = false } = {}) {
     relTag.className = 'admin-date-tag';
     relTag.dataset.urgency = rel.kind;
     relTag.textContent = rel.label;
-    badges.appendChild(relTag);
+    when.appendChild(relTag);
+  }
+
+  return when;
+}
+
+function buildBookingRowStatus(booking, { showMailException = false } = {}) {
+  const badges = document.createElement('div');
+  badges.className = 'admin-row-status admin-badges';
+
+  if (showMailException && booking.mail_status && booking.mail_status !== 'ENVIADO') {
+    const mailTag = document.createElement('span');
+    mailTag.className = 'status-tag';
+    mailTag.dataset.state = booking.mail_status;
+    mailTag.textContent =
+      booking.mail_status === 'ERROR' ? 'Error de correo' : 'Correo pendiente';
+    badges.appendChild(mailTag);
   }
 
   const stateTag = document.createElement('span');
@@ -593,21 +684,31 @@ function buildBookingRowHead(booking, today, { showMailTag = false } = {}) {
   stateTag.textContent = STATUS_LABELS[booking.status] || booking.status;
   badges.appendChild(stateTag);
 
-  if (showMailTag) {
-    const mailTag = document.createElement('span');
-    mailTag.className = 'status-tag';
-    mailTag.dataset.state = booking.mail_status;
-    mailTag.textContent =
-      booking.mail_status === 'ENVIADO'
-        ? 'Correo enviado'
-        : booking.mail_status === 'ERROR'
-          ? 'Error de correo'
-          : 'Correo pendiente';
-    badges.appendChild(mailTag);
+  return badges;
+}
+
+function buildBookingRowPrimary(booking) {
+  const primary = document.createElement('div');
+  primary.className = 'admin-row-primary';
+
+  const title = document.createElement('strong');
+  title.className = 'admin-row-title';
+  title.textContent = formatBookingResourceLabel(booking);
+  primary.appendChild(title);
+
+  if (booking.purpose) {
+    const sep = document.createElement('span');
+    sep.className = 'admin-row-sep';
+    sep.setAttribute('aria-hidden', 'true');
+    sep.textContent = '\u00A0— ';
+
+    const purpose = document.createElement('span');
+    purpose.className = 'admin-purpose-text';
+    purpose.textContent = booking.purpose;
+    primary.append(sep, purpose);
   }
 
-  header.append(identity, badges);
-  return header;
+  return primary;
 }
 
 function updatePendingRoomPills() {
@@ -684,82 +785,71 @@ function renderPending() {
 
   for (const b of visible) {
     const row = document.createElement('article');
-    row.className = 'admin-row';
+    row.className = 'admin-row admin-row-pending';
 
-    const header = buildBookingRowHead(b, today);
+    const when = buildBookingRowWhen(b, today);
+    const status = buildBookingRowStatus(b);
 
     const roomKey = getBookingRoomKey(b);
     const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
     const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
 
-    const details = document.createElement('div');
-    details.className = 'admin-details';
+    const body = document.createElement('div');
+    body.className = 'admin-row-body';
+    body.appendChild(buildBookingRowPrimary(b));
 
-    const whoLine = document.createElement('div');
-    whoLine.className = 'admin-requester-line';
+    const metaLine = document.createElement('div');
+    metaLine.className = 'admin-row-meta';
     const whoName = document.createElement('strong');
+    whoName.className = 'admin-requester-name';
     whoName.textContent = b.requester_name;
-    whoLine.append(whoName, createEmailCopyButton(b.requester_email));
+    metaLine.append(whoName, createEmailCopyButton(b.requester_email));
     if (b.created_at) {
       const created = document.createElement('span');
       created.className = 'admin-created-at';
-      created.textContent = `Enviada el ${formatCreatedShort(b.created_at)}`;
-      whoLine.appendChild(created);
+      created.textContent = `Enviada ${formatCreatedShort(b.created_at)}`;
+      metaLine.appendChild(created);
     }
-    details.appendChild(whoLine);
+    body.appendChild(metaLine);
 
     const hasInlineFlags =
       overlaps.hasApprovedConflict || overlaps.hasPendingConflict || Boolean(mismatch);
-    if (b.purpose || hasInlineFlags) {
-      const purposeRow = document.createElement('div');
-      purposeRow.className = 'admin-purpose-row';
+    if (hasInlineFlags) {
+      const flags = document.createElement('div');
+      flags.className = 'admin-row-flags';
 
-      if (b.purpose) {
-        const purpose = document.createElement('p');
-        purpose.className = 'admin-purpose-text';
-        purpose.textContent = b.purpose;
-        purposeRow.appendChild(purpose);
+      if (overlaps.hasApprovedConflict) {
+        flags.appendChild(
+          createCompactFlag(
+            isPooledRoom(roomKey)
+              ? `Aforo completo (${overlaps.approvedSeatsUsed}/10 aprobadas)`
+              : 'Solapa con reserva aprobada',
+            'error'
+          )
+        );
+      } else if (overlaps.hasPendingConflict) {
+        flags.appendChild(
+          createCompactFlag(
+            overlaps.pendingCount === 1
+              ? 'Compite con otra pendiente'
+              : `Compite con ${overlaps.pendingCount} pendientes`,
+            'warn'
+          )
+        );
       }
 
-      if (hasInlineFlags) {
-        const flags = document.createElement('div');
-        flags.className = 'admin-row-flags';
-
-        if (overlaps.hasApprovedConflict) {
-          flags.appendChild(
-            createCompactFlag(
-              isPooledRoom(roomKey)
-                ? `Aforo completo (${overlaps.approvedSeatsUsed}/10 aprobadas)`
-                : 'Solapa con reserva aprobada',
-              'error'
-            )
-          );
-        } else if (overlaps.hasPendingConflict) {
-          flags.appendChild(
-            createCompactFlag(
-              overlaps.pendingCount === 1
-                ? 'Compite con otra pendiente'
-                : `Compite con ${overlaps.pendingCount} pendientes`,
-              'warn'
-            )
-          );
-        }
-
-        if (mismatch) {
-          const shortRoom = mismatch.suggestedRoomName.replace(/^Laboratorio\s+/i, '');
-          flags.appendChild(
-            createCompactFlag(
-              `${mismatch.matchedLabel}: suele ir en ${shortRoom}`,
-              'warn',
-              mismatch.reason
-            )
-          );
-        }
-
-        purposeRow.appendChild(flags);
+      if (mismatch) {
+        const shortRoom = mismatch.suggestedRoomName.replace(/^Laboratorio\s+/i, '');
+        flags.appendChild(
+          createCompactFlag(
+            `${mismatch.matchedLabel}: suele ir en ${shortRoom}`,
+            'warn',
+            mismatch.reason
+          )
+        );
       }
 
-      details.appendChild(purposeRow);
+      body.appendChild(flags);
     }
 
     const decisionBar = document.createElement('div');
@@ -836,7 +926,7 @@ function renderPending() {
     actions.append(approveBtn, reassignBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
 
-    row.append(header, details, decisionBar);
+    row.append(when, body, status, decisionBar);
     box.appendChild(row);
   }
 }
@@ -911,48 +1001,75 @@ function renderHistory() {
 
   for (const b of list) {
     const row = document.createElement('article');
-    row.className = 'admin-row';
+    row.className = 'admin-row admin-row-history';
 
-    const header = buildBookingRowHead(b, today, { showMailTag: true });
+    const when = buildBookingRowWhen(b, today);
+    const status = buildBookingRowStatus(b, { showMailException: true });
 
-    const details = document.createElement('div');
-    details.className = 'admin-details';
+    const body = document.createElement('div');
+    body.className = 'admin-row-body';
+    body.appendChild(buildBookingRowPrimary(b));
 
-    const whoLine = document.createElement('div');
-    whoLine.className = 'admin-requester-line';
+    const metaLine = document.createElement('div');
+    metaLine.className = 'admin-row-meta';
     const whoName = document.createElement('strong');
+    whoName.className = 'admin-requester-name';
     whoName.textContent = b.requester_name;
-    whoLine.append(whoName, createEmailCopyButton(b.requester_email));
-    details.appendChild(whoLine);
+    metaLine.append(whoName, createEmailCopyButton(b.requester_email));
 
-    if (b.purpose) {
-      const purpose = document.createElement('p');
-      purpose.className = 'admin-purpose-text';
-      purpose.textContent = b.purpose;
-      details.appendChild(purpose);
+    const fullAttribution = formatReviewerAttribution(b, staffDirectory);
+    const compactAttribution = formatReviewerCompact(b, staffDirectory);
+    if (compactAttribution || b.mail_status === 'ENVIADO') {
+      const auditGroup = document.createElement('span');
+      auditGroup.className = 'admin-audit-group';
+      if (compactAttribution) {
+        const reviewerLine = document.createElement('span');
+        reviewerLine.className = 'admin-reviewer-line';
+        reviewerLine.textContent = compactAttribution;
+        if (fullAttribution) {
+          reviewerLine.title = fullAttribution;
+          reviewerLine.setAttribute('aria-label', fullAttribution);
+        }
+        auditGroup.appendChild(reviewerLine);
+      }
+      if (b.mail_status === 'ENVIADO') {
+        const mailOk = document.createElement('span');
+        mailOk.className = 'admin-mail-sent';
+        mailOk.setAttribute('role', 'img');
+        mailOk.setAttribute('aria-label', 'Correo de aviso enviado');
+        mailOk.title = 'Correo de aviso enviado';
+        mailOk.appendChild(createMailSentIcon());
+        auditGroup.appendChild(mailOk);
+      }
+      metaLine.appendChild(auditGroup);
     }
+
+    body.appendChild(metaLine);
+
     if (b.review_note) {
       const note = document.createElement('div');
-      note.className = 'muted';
-      note.textContent = `Nota del personal: ${b.review_note}`;
-      details.appendChild(note);
-    }
-    const attribution = formatReviewerAttribution(b, staffDirectory);
-    if (attribution) {
-      const reviewerLine = document.createElement('div');
-      reviewerLine.className = 'admin-reviewer-line';
-      reviewerLine.textContent = attribution;
-      details.appendChild(reviewerLine);
+      note.className = 'admin-staff-note';
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'admin-staff-note-icon';
+      iconWrap.appendChild(createNoteIcon());
+      const noteText = document.createElement('p');
+      noteText.className = 'admin-staff-note-text';
+      const noteLabel = document.createElement('strong');
+      noteLabel.className = 'admin-staff-note-label';
+      noteLabel.textContent = 'Nota: ';
+      noteText.append(noteLabel, document.createTextNode(b.review_note));
+      note.append(iconWrap, noteText);
+      body.appendChild(note);
     }
     if (b.mail_error) {
       const err = document.createElement('div');
       err.className = 'mail-error';
       err.textContent = `Detalle del correo: ${b.mail_error}`;
-      details.appendChild(err);
+      body.appendChild(err);
     }
 
     const actions = document.createElement('div');
-    actions.className = 'admin-actions';
+    actions.className = 'admin-row-actions admin-actions';
     const upcoming = isBookingUpcoming(b);
 
     if (b.mail_status !== 'ENVIADO') {
@@ -1034,7 +1151,7 @@ function renderHistory() {
       actions.appendChild(cancelBtn);
     }
 
-    row.append(header, details);
+    row.append(when, body, status);
     if (actions.children.length) row.appendChild(actions);
     box.appendChild(row);
   }

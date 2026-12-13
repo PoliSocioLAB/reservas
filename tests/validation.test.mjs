@@ -764,3 +764,183 @@ test('Laboratorio cuantitativo soporta aforo de 10 plazas, docencia y migración
   assert.match(sqlReopen, /length\(v_clean_note\) < 5/);
   assert.match(sqlReopen, /revoke all on function public\.staff_reassign_or_approve_booking/i);
 });
+
+test('motor del calendario: empaquetado de solapes, agrupación de bloqueos y estado en vivo', async () => {
+  const {
+    computeOverlapColumns,
+    normalizeCalendarEvents,
+    computeRoomNowStatus,
+    buildMonthMatrix,
+    getViewDateRange,
+  } = await import('../web/calendar-layout.js');
+
+  const events = normalizeCalendarEvents(
+    [
+      {
+        id: 'b1',
+        resource_id: 'RADIO',
+        booking_date: '2026-12-14',
+        start_time: '09:00:00',
+        end_time: '11:00:00',
+        status: 'APROBADA',
+        requester_name: 'Elena Morales',
+        requester_email: 'melenamorales@go.ugr.es',
+        purpose: 'Grabación de podcast',
+      },
+      {
+        id: 'b2',
+        resource_id: 'C01',
+        seat_count: 1,
+        booking_date: '2026-12-14',
+        start_time: '10:00:00',
+        end_time: '12:00:00',
+        status: 'APROBADA',
+        requester_name: 'Ana Ruiz',
+        requester_email: 'e.anaruiz@go.ugr.es',
+        purpose: 'Codificación NVivo',
+      },
+      {
+        id: 'b3',
+        resource_id: 'C02',
+        seat_count: 2,
+        booking_date: '2026-12-14',
+        start_time: '11:00:00',
+        end_time: '13:00:00',
+        status: 'APROBADA',
+        requester_name: 'Carlos Vega',
+        requester_email: 'e.carlosvega@go.ugr.es',
+        purpose: 'Transcripción de entrevistas',
+      },
+      {
+        id: 'b4',
+        resource_id: 'Q01',
+        seat_count: 1,
+        booking_date: '2026-12-14',
+        start_time: '14:00:00',
+        end_time: '16:00:00',
+        status: 'PENDIENTE',
+        requester_name: 'Lucía Eloise',
+        requester_email: 'e.lueloise@go.ugr.es',
+        purpose: 'Análisis SPSS',
+      },
+    ],
+    [
+      {
+        id: 'bl1',
+        target: 'Q01',
+        block_date: '2026-12-14',
+        start_time: '08:00:00',
+        end_time: '10:00:00',
+        reason: 'Actualización SPSS',
+      },
+      {
+        id: 'bl2',
+        target: 'Q02',
+        block_date: '2026-12-14',
+        start_time: '08:00:00',
+        end_time: '10:00:00',
+        reason: 'Actualización SPSS',
+      },
+      {
+        id: 'bl3',
+        target: 'Q03',
+        block_date: '2026-12-14',
+        start_time: '08:00:00',
+        end_time: '10:00:00',
+        reason: 'Actualización SPSS',
+      },
+    ]
+  );
+
+  // Los 3 puestos bloqueados idénticos se consolidan en una sola tarjeta de 3 plazas bloqueadas
+  const blockEvents = events.filter((e) => e.kind === 'block');
+  assert.equal(blockEvents.length, 1);
+  assert.equal(blockEvents[0].room, 'CUANTITATIVO');
+  assert.equal(blockEvents[0].seatTag, '3 plazas bloqueadas');
+  assert.deepEqual(blockEvents[0].assignedSeatIds, ['Q01', 'Q02', 'Q03']);
+
+  // Dos reservas solapadas en Cualitativo 2 (10-12 y 11-13) se reparten en 2 columnas sin taparse
+  const c2Events = events.filter((e) => e.room === 'CUALITATIVO2');
+  const packed = computeOverlapColumns(c2Events);
+  assert.equal(packed.length, 2);
+  assert.equal(packed[0].colCount, 2);
+  assert.equal(packed[1].colCount, 2);
+  assert.notEqual(packed[0].col, packed[1].col);
+
+  // Estado «Ahora en salas» a las 10:30 del lunes 14/12/2026
+  const statuses = computeRoomNowStatus(events, null, '2026-12-14', 10 * 60 + 30);
+  const radioNow = statuses.find((s) => s.room.key === 'RADIO');
+  const c1Now = statuses.find((s) => s.room.key === 'CUALITATIVO1');
+  const c2Now = statuses.find((s) => s.room.key === 'CUALITATIVO2');
+  assert.equal(radioNow.state, 'occupied');
+  assert.match(radioNow.summary, /Elena Morales/);
+  assert.equal(c1Now.state, 'free');
+  assert.equal(c2Now.state, 'occupied');
+  assert.match(c2Now.nextText, /11:00/);
+
+  // Rejilla mensual empieza en lunes y cubre diciembre 2026
+  const decCells = buildMonthMatrix(2026, 11);
+  assert.equal(decCells[0].isoDate, '2026-11-30');
+  assert.equal(decCells.length % 7, 0);
+  assert.equal(getViewDateRange('week', '2026-12-16').visibleFrom, '2026-12-14');
+});
+
+test('calendario de conserjería cumple CSP, invisibilidad en portal público y aislamiento de solo lectura', () => {
+  const calHtml = fs.readFileSync(path.join(root, 'web/calendario.html'), 'utf8');
+  const calJs = fs.readFileSync(path.join(root, 'web/calendario.js'), 'utf8');
+  const indexHtml = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const sqlConcierge = fs.readFileSync(
+    path.join(root, 'supabase/migrations/018_concierge_calendar.sql'),
+    'utf8'
+  );
+  const fnConcierge = fs.readFileSync(
+    path.join(root, 'supabase/functions/concierge-calendar/index.ts'),
+    'utf8'
+  );
+
+  // CSP, sin inline style, sin innerHTML, sin role="dialog" redundante y noindex
+  assert.match(calHtml, /http-equiv="Content-Security-Policy"/);
+  assert.match(calHtml, /name="robots"\s+content="noindex, nofollow"/);
+  assert.doesNotMatch(calHtml, /\sstyle="/);
+  assert.doesNotMatch(calHtml, /fonts\.googleapis\.com/);
+  assert.doesNotMatch(calHtml.replace(/<!--[\s\S]*?-->/g, ''), /role="dialog"|aria-modal/);
+  assert.doesNotMatch(calJs, /\.innerHTML\s*=/);
+  assert.doesNotMatch(calJs, /window\.prompt|window\.confirm/);
+  assert.match(calJs, /from '\.\/vendor\/supabase-js\.mjs'/);
+
+  // Invisibilidad total del acceso de conserjería en el portal público (index.html)
+  assert.doesNotMatch(indexHtml, /calendario\.html/i);
+  assert.doesNotMatch(indexHtml, /conserjer/i);
+
+  // En admin.html el enlace solo vive dentro de #topbarStaffActions (oculto antes del login Google)
+  const topbarBlock = adminHtml.split('id="topbarStaffActions"')[1].split('</header>')[0];
+  assert.match(topbarBlock, /href="calendario\.html"/);
+  const loginBlock = adminHtml.split('id="loginSection"')[1].split('</section>')[0];
+  assert.doesNotMatch(loginBlock, /calendario\.html|conserjer/i);
+
+  // Endurecimiento SQL y Edge Function
+  assert.match(sqlConcierge, /gen_salt\('bf', 12\)/);
+  assert.match(sqlConcierge, /revoke all on table public\.concierge_accounts from public, anon, authenticated/i);
+  assert.match(sqlConcierge, /revoke all on function public\.get_concierge_calendar_range/i);
+  assert.match(sqlConcierge, /b\.status = 'APROBADA'/);
+  assert.doesNotMatch(sqlConcierge, /'RECHAZADA'|'CANCELADA'/);
+  assert.match(fnConcierge, /timingSafeEqual/);
+  assert.match(fnConcierge, /CONCIERGE_TOKEN_SECRET/);
+  assert.doesNotMatch(fnConcierge, /'Access-Control-Allow-Origin': '\*'/);
+});
+
+test('El calendario respeta seat_ids en reservas y bloqueos parciales', async () => {
+  const { normalizeCalendarEvents } = await import('../web/calendar-layout.js');
+  const slot = {start_time:'10:00:00', end_time:'12:00:00', seat_ids:['Q01','Q02']};
+  const events = normalizeCalendarEvents(
+    [{ ...slot, id:1, booking_date:'2026-12-14', resource_id:'Q01' }],
+    [{ ...slot, id:2, block_date:'2026-12-15', target:'CUANTITATIVO' }]
+  );
+  assert.equal(events.length, 2);
+  for (const event of events) {
+    assert.equal(event.isWholeRoom, false);
+    assert.equal(event.seatCount, 2);
+    assert.deepEqual(event.assignedSeatIds, slot.seat_ids);
+  }
+});
