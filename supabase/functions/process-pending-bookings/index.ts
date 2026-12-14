@@ -9,6 +9,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 import {
   buildBookingStatusEmail,
+  buildPostVisitFeedbackEmail,
   buildStaffDigestEmail,
   getAlternativeUgrEmail,
   type DigestBookingRow,
@@ -16,6 +17,10 @@ import {
 
 const DEFAULT_EXPIRE_MINUTES = 30;
 const DIGEST_WINDOW_MINUTES = 20;
+const FEEDBACK_MIN_QUOTA_HEADROOM = 25;
+const FEEDBACK_BATCH_LIMIT = 5;
+const FEEDBACK_START_MINUTE = 9 * 60; // 09:00 Europe/Madrid
+const FEEDBACK_END_MINUTE = 21 * 60; // 21:00 Europe/Madrid
 
 function timingSafeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
@@ -128,6 +133,27 @@ async function sendViaMailRelay(params: {
   if (!res.ok || !parsed?.ok) {
     console.error('Mail relay devolvió error:', res.status, parsed?.error || 'sin detalle');
     throw new Error(`El servicio de correo rechazó el envío (${parsed?.error || `HTTP ${res.status}`}).`);
+  }
+}
+
+async function fetchMailRelayRemainingQuota(params: {
+  relayUrl: string;
+  relaySecret: string;
+}): Promise<number | null> {
+  try {
+    const res = await fetch(params.relayUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ secret: params.relaySecret, action: 'status' }),
+    });
+    const parsed = await res.json().catch(() => null);
+    if (res.ok && parsed?.ok && typeof parsed.remaining === 'number') {
+      return parsed.remaining;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -249,11 +275,18 @@ Deno.serve(async (req) => {
     }
 
     // 2. Resumen interno programado al personal (solo en ventanas privadas y solo si hay pendientes)
+    const madrid = getMadridClock();
     const digestSlots = parseDigestSchedule(Deno.env.get('STAFF_DIGEST_SCHEDULE') || '');
     const digestSent: string[] = [];
+    let todayHolidayCache: string | null | undefined = undefined;
+    const getTodayHoliday = async (): Promise<string | null> => {
+      if (todayHolidayCache !== undefined) return todayHolidayCache;
+      const { data } = await adminClient.rpc('get_active_holiday', { p_date: madrid.isoDate });
+      todayHolidayCache = typeof data === 'string' && data ? data : null;
+      return todayHolidayCache;
+    };
 
     if (hasRelay && digestSlots.length > 0) {
-      const madrid = getMadridClock();
       const matchingSlots =
         madrid.isoDay <= 5
           ? digestSlots.filter(
@@ -264,9 +297,7 @@ Deno.serve(async (req) => {
           : [];
 
       if (matchingSlots.length > 0) {
-        const { data: todayHoliday } = await adminClient.rpc('get_active_holiday', {
-          p_date: madrid.isoDate,
-        });
+        const todayHoliday = await getTodayHoliday();
 
         if (!todayHoliday) {
           const { data: pendingData, error: pendingErr } = await adminClient.rpc(
@@ -353,6 +384,78 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 3. Encuesta orgánica post-uso (solo en horario diurno L–V, sin saturar ni agotar cuota)
+    let feedbackSent = 0;
+    let feedbackSkippedLowQuota = false;
+
+    if (
+      hasRelay &&
+      madrid.isoDay <= 5 &&
+      madrid.minutesOfDay >= FEEDBACK_START_MINUTE &&
+      madrid.minutesOfDay < FEEDBACK_END_MINUTE &&
+      !(await getTodayHoliday())
+    ) {
+      const { data: dueFeedback, error: dueErr } = await adminClient.rpc(
+        'get_bookings_due_for_feedback',
+        { p_limit: FEEDBACK_BATCH_LIMIT }
+      );
+
+      if (dueErr) {
+        console.error('Error en get_bookings_due_for_feedback:', dueErr.message);
+      } else if (Array.isArray(dueFeedback) && dueFeedback.length > 0) {
+        const remainingQuota = await fetchMailRelayRemainingQuota({ relayUrl, relaySecret });
+        if (remainingQuota !== null && remainingQuota < FEEDBACK_MIN_QUOTA_HEADROOM) {
+          feedbackSkippedLowQuota = true;
+        } else {
+          for (const row of dueFeedback) {
+            const cleanEmail = String(row.requester_email || '').trim().toLowerCase();
+            if (!cleanEmail || !row.booking_id) continue;
+
+            const { error: claimErr } = await adminClient.from('feedback_email_log').insert({
+              booking_id: row.booking_id,
+              requester_email: cleanEmail,
+            });
+            if (claimErr) {
+              if (claimErr.code === '23505') continue;
+              console.error('Error registrando feedback_email_log:', claimErr.message);
+              continue;
+            }
+
+            const { subject, html, text } = buildPostVisitFeedbackEmail({
+              id: row.booking_id,
+              requester_name: row.requester_name,
+              resource_label: row.resource_label || row.resource_id,
+              booking_date: row.booking_date,
+              start_time: row.start_time,
+              end_time: row.end_time,
+            });
+
+            try {
+              await sendViaMailRelay({
+                relayUrl,
+                relaySecret,
+                fromName,
+                replyTo,
+                toEmail: cleanEmail,
+                subject,
+                html,
+                text,
+              });
+              await recordMailOutcome(adminClient, true);
+              feedbackSent++;
+            } catch (fbErr) {
+              await recordMailOutcome(adminClient, false);
+              console.error('Error enviando correo de valoración:', fbErr);
+              await adminClient
+                .from('feedback_email_log')
+                .delete()
+                .eq('booking_id', row.booking_id);
+            }
+          }
+        }
+      }
+    }
+
     return new Response(
       JSON.stringify({
         ok: true,
@@ -360,6 +463,8 @@ Deno.serve(async (req) => {
         expiredMailed,
         expiredMailErrors,
         digestSent,
+        feedbackSent,
+        feedbackSkippedLowQuota,
       }),
       { headers: { 'Content-Type': 'application/json' } }
     );

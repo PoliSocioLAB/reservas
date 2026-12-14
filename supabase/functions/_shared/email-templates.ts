@@ -8,6 +8,9 @@
 const PORTAL_URL = 'https://polisociolab.github.io/reservas/';
 const MY_BOOKINGS_URL = 'https://polisociolab.github.io/reservas/?vista=mis-reservas';
 const FACULTY_LOGO_URL = 'https://polisociolab.github.io/reservas/assets/logo-facultad-color.png';
+const FEEDBACK_SURVEY_URL =
+  'https://ucip.ugr.es/vicerrectorado/administracion/preguntas/responder?pantalla_uuid=159c1576-0b6b-11ee-8533-005056af5026';
+const FEEDBACK_FACES_URL = 'https://polisociolab.github.io/reservas/assets/encuesta-caritas.png';
 
 const FONT_SANS =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -121,6 +124,7 @@ function renderInstitutionalEmail(params: {
   lead: string;
   rows: LedgerRow[];
   callout?: { label: string; text: string };
+  customBlockHtml?: string;
   note?: { label: string; text: string };
   action?: ActionLink;
   footnote?: string;
@@ -182,6 +186,13 @@ function renderInstitutionalEmail(params: {
     ? `<p style="margin:18px 0 6px;font-size:15px;line-height:1.55;color:#171B20;">${escapeHtml(params.greeting)}</p>`
     : '';
 
+  const rowsBlockHtml = params.rows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;border-collapse:collapse;border-top:1px solid #D4D8E0;border-bottom:1px solid #D4D8E0;">
+                ${rowsHtml}
+              </table>`
+    : '';
+  const customBlockHtml = params.customBlockHtml || '';
+
   const leadTopMargin = params.greeting ? '0' : '14px';
 
   return `<!doctype html>
@@ -226,10 +237,9 @@ function renderInstitutionalEmail(params: {
               </table>
               ${greetingHtml}
               <p style="margin:${leadTopMargin} 0 0;font-size:15px;line-height:1.55;color:#4C525C;">${escapeHtml(params.lead)}</p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;border-collapse:collapse;border-top:1px solid #D4D8E0;border-bottom:1px solid #D4D8E0;">
-                ${rowsHtml}
-              </table>
+              ${rowsBlockHtml}
               ${calloutHtml}
+              ${customBlockHtml}
               ${noteHtml}
               ${actionHtml}
               ${footnoteHtml}
@@ -561,4 +571,69 @@ export function buildStaffDigestEmail(
     html,
     text: textLines.filter((line) => line !== undefined && line !== null).join('\n').trim(),
   };
+}
+
+export function buildPostVisitFeedbackEmail(booking: {
+  id: string;
+  requester_name: string;
+  resource_label: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+}): { subject: string; html: string; text: string } {
+  const cleanLabel = stripHeaderControls(booking.resource_label);
+  const dateLong = formatDateLongEs(booking.booking_date);
+  const start = formatTimeShort(booking.start_time);
+  const end = formatTimeShort(booking.end_time);
+
+  const subject = `¿Qué tal tu experiencia en PoliSocioLAB? · ${cleanLabel}`;
+  const lead = `Gracias por utilizar el ${booking.resource_label}. Si tienes un segundo, valora tu experiencia en el laboratorio (instalaciones, equipamiento y atención) para ayudarnos a mejorar.`;
+
+  const ratingCardHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:22px;border-collapse:separate;border-spacing:0;background-color:#F9FAFB;border:1px solid #D4D8E0;border-radius:8px;">
+              <tr>
+                <td align="center" style="padding:22px 18px 20px;">
+                  <div style="font-size:14px;font-weight:700;line-height:1.4;color:#171B20;margin-bottom:14px;">Valora tu experiencia en el laboratorio</div>
+                  <a href="${FEEDBACK_SURVEY_URL}" style="display:inline-block;text-decoration:none;border:0;">
+                    <img src="${FEEDBACK_FACES_URL}" width="290" height="50" alt="Escala de satisfacción de 1 a 5: No me gusta, Decepción, Conforme, Me gusta, Me encanta" style="display:block;border:0;height:auto;max-width:100%;margin:0 auto;">
+                  </a>
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:18px auto 0;">
+                    <tr>
+                      <td align="center"><a href="${FEEDBACK_SURVEY_URL}" style="display:inline-block;padding:11px 20px;background-color:#B84408;border:1px solid #B84408;border-radius:6px;color:#FFFFFF;font-size:14px;font-weight:700;line-height:1.2;text-decoration:none;">Valorar mi experiencia</a></td>
+                    </tr>
+                  </table>
+                  <div style="font-size:12px;line-height:1.45;color:#4C525C;margin-top:12px;">Solo te llevará un segundo · Respuesta anónima</div>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:16px 0 0;font-size:13px;line-height:1.55;color:#4C525C;">Esta encuesta evalúa únicamente tu experiencia en los laboratorios. Para sugerencias o comentarios sobre el funcionamiento del portal de reservas, escríbenos a <a href="mailto:vcalero@ugr.es" style="color:#A63C06;text-decoration:underline;">vcalero@ugr.es</a> o <a href="mailto:godoy@go.ugr.es" style="color:#A63C06;text-decoration:underline;">godoy@go.ugr.es</a>.</p>`;
+
+  const html = renderInstitutionalEmail({
+    preheader: 'Solo te llevará un segundo valorar tu experiencia en el laboratorio (anónimo).',
+    heading: '¿Qué tal tu experiencia?',
+    badge: { label: 'Encuesta anónima', bg: '#F4F5F7', border: '#D4D8E0', color: '#4C525C' },
+    greeting: `Hola, ${booking.requester_name}:`,
+    lead,
+    rows: [],
+    customBlockHtml: ratingCardHtml,
+    footnote: `Visita del ${dateLong} (${start}–${end}). Encuesta oficial del Vicerrectorado de Calidad de la Universidad de Granada.`,
+    referenceId: booking.id,
+  });
+
+  const text = [
+    '¿Qué tal tu experiencia en PoliSocioLAB?',
+    '',
+    `Hola, ${booking.requester_name}:`,
+    lead,
+    '',
+    `Visita: ${booking.resource_label} (${dateLong}, ${start}–${end})`,
+    '',
+    `Valorar mi experiencia en el laboratorio (1 segundo, anónimo): ${FEEDBACK_SURVEY_URL}`,
+    '',
+    'Nota: esta encuesta evalúa únicamente tu experiencia en los laboratorios. Para sugerencias o comentarios sobre el funcionamiento del portal de reservas, escribe a vcalero@ugr.es o godoy@go.ugr.es.',
+    '',
+    'Encuesta oficial y anónima del Vicerrectorado de Calidad de la Universidad de Granada.',
+    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+  ].join('\n');
+
+  return { subject, html, text };
 }

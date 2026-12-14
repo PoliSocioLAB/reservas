@@ -580,6 +580,7 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
     'Solicitud rechazada · ',
     'Reserva cancelada · ',
     'Nueva solicitud de reserva · ',
+    '¿Qué tal tu experiencia en PoliSocioLAB? · ',
   ]) {
     assert.ok(tpl.includes(prefix), `Falta prefijo de asunto permitido: ${prefix}`);
   }
@@ -1104,4 +1105,41 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
     assert.doesNotMatch(content, /5 días hábiles/i, `${rel} no debe mencionar plazos internos`);
     assert.doesNotMatch(content, /08:00\s*[–-]\s*15:00/, `${rel} no debe exponer horarios laborales privados`);
   }
+});
+
+test('encuesta orgánica post-uso: migración 022, plantilla UCIP, prefijo en Code.gs y límites de cuota', () => {
+  const sql022 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/022_post_visit_feedback.sql'),
+    'utf8'
+  );
+  assert.match(sql022, /create table if not exists public\.feedback_config/i);
+  assert.match(sql022, /create table if not exists public\.feedback_email_log/i);
+  assert.match(sql022, /create or replace function public\.get_bookings_due_for_feedback/i);
+  assert.match(sql022, /enabled_since/);
+  assert.match(sql022, /cooldown_days integer not null default 30/);
+  assert.match(
+    sql022,
+    /revoke all on function public\.get_bookings_due_for_feedback\(integer\) from public, anon, authenticated/i
+  );
+
+  const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
+  assert.match(gs, /'¿Qué tal tu experiencia en PoliSocioLAB\? · '/);
+
+  const tpl = fs.readFileSync(
+    path.join(root, 'supabase/functions/_shared/email-templates.ts'),
+    'utf8'
+  );
+  assert.match(tpl, /export function buildPostVisitFeedbackEmail/);
+  assert.match(tpl, /pantalla_uuid=159c1576-0b6b-11ee-8533-005056af5026/);
+  assert.match(tpl, /encuesta-caritas\.png/);
+  assert.match(tpl, /vcalero@ugr\.es/);
+  assert.match(tpl, /godoy@go\.ugr\.es/);
+
+  const fnProcess = fs.readFileSync(
+    path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
+    'utf8'
+  );
+  assert.match(fnProcess, /get_bookings_due_for_feedback/);
+  assert.match(fnProcess, /fetchMailRelayRemainingQuota/);
+  assert.match(fnProcess, /FEEDBACK_MIN_QUOTA_HEADROOM/);
 });
