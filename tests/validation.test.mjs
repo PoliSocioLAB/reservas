@@ -569,6 +569,12 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
     tpl,
     /Recuerda que debes pasar por conserjería para registrar la entrada y salida del laboratorio\./
   );
+  // Aviso obligatorio de uso autónomo y videotutoriales oficiales solo para confirmaciones de Radio
+  assert.match(tpl, /El uso del laboratorio de radio es autónomo/);
+  assert.match(tpl, /es obligatorio ver los videotutoriales de uso/);
+  assert.match(tpl, /https:\/\/www\.youtube\.com\/watch\?v=10j30A0BUe8/);
+  assert.match(tpl, /https:\/\/polisocio\.ugr\.es\/investigacion\/polisociolab\/tallerradio/);
+  assert.doesNotMatch(tpl, /utm_source=/i);
   assert.doesNotMatch(tpl, /Adjuntamos el archivo de calendario/);
   assert.doesNotMatch(tpl, /Tu turno en PoliSocioLAB está confirmado/);
   // Sin barras laterales de acento ni paleta genérica Tailwind

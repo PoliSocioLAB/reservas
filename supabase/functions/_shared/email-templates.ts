@@ -12,6 +12,91 @@ const FEEDBACK_SURVEY_URL =
   'https://ucip.ugr.es/vicerrectorado/administracion/preguntas/responder?pantalla_uuid=159c1576-0b6b-11ee-8533-005056af5026';
 const FEEDBACK_FACES_URL = 'https://polisociolab.github.io/reservas/assets/encuesta-caritas.png';
 
+const RADIO_TUTORIAL_LINKS = [
+  { label: 'Introducción al laboratorio de radio', href: 'https://www.youtube.com/watch?v=10j30A0BUe8' },
+  { label: 'Cómo preparar el laboratorio para grabar', href: 'https://youtu.be/b5IVe5NcBw0' },
+  { label: 'Manejo de la mesa de sonido', href: 'https://youtu.be/vU_tUyDlEng' },
+  { label: 'Manejo de OBS desde el puesto de control', href: 'https://youtu.be/d50Gn3GsER0' },
+  { label: 'Uso del croma', href: 'https://youtu.be/k0zz5IaTqBE' },
+] as const;
+
+const RADIO_PODCAST_LINKS = [
+  { label: 'Parte 0: Preparación', href: 'https://youtu.be/c6CWc_yL_E0' },
+  { label: 'Parte 1: Audacity', href: 'https://youtu.be/fEtY5xEda1k' },
+  { label: 'Parte 2: Audacity', href: 'https://youtu.be/5ujw4uTWudw' },
+  { label: 'Parte 3: Audacity', href: 'https://youtu.be/YRf1lv5K1AA' },
+] as const;
+
+const RADIO_DOCS_LINKS = [
+  {
+    label: 'Guía y tutoriales (PDF)',
+    href: 'https://polisocio.ugr.es/sites/centros/polisocio/public/inline-files/Tutoriales%20e%20informacio%CC%81n%20para%20el%20uso%20del%20Laboratorio%20de%20Radio.pdf',
+  },
+  {
+    label: 'Página del laboratorio de radio',
+    href: 'https://polisocio.ugr.es/investigacion/polisociolab/tallerradio',
+  },
+  {
+    label: 'Todos los materiales',
+    href: 'https://polisocio.ugr.es/investigacion/polisociolab',
+  },
+] as const;
+
+function buildRadioTutorialsBlock(): { html: string; text: string } {
+  const linkStyle = 'color:#963605;font-weight:600;text-decoration:underline;';
+  const mainItemsHtml = RADIO_TUTORIAL_LINKS.map(
+    (item, idx) =>
+      `<tr>
+                  <td style="padding:${idx === 0 ? '4px 0 6px' : '6px 0'};${idx > 0 ? 'border-top:1px solid #E6E8EE;' : ''}font-size:13px;line-height:1.45;color:#171B20;">
+                    <a href="${item.href}" style="${linkStyle}">${escapeHtml(item.label)}</a>
+                  </td>
+                </tr>`
+  ).join('\n');
+
+  const podcastLinksHtml = RADIO_PODCAST_LINKS.map(
+    (item) => `<a href="${item.href}" style="${linkStyle}">${escapeHtml(item.label)}</a>`
+  ).join(' &middot; ');
+
+  const docsLinksHtml = RADIO_DOCS_LINKS.map(
+    (item) => `<a href="${item.href}" style="${linkStyle}">${escapeHtml(item.label)}</a>`
+  ).join(' &middot; ');
+
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;border-collapse:separate;border-spacing:0;background-color:#F9FAFB;border:1px solid #D4D8E0;border-radius:6px;">
+              <tr>
+                <td style="padding:16px 18px;">
+                  <div style="font-size:12px;font-weight:700;line-height:1.3;letter-spacing:0.02em;text-transform:uppercase;color:#963605;margin-bottom:6px;">Uso autónomo · Tutoriales obligatorios</div>
+                  <div style="font-size:14px;line-height:1.5;color:#171B20;"><strong>El uso del laboratorio de radio es autónomo.</strong> Antes de acudir a tu turno es obligatorio ver los videotutoriales de uso:</div>
+                  <div style="font-size:12px;font-weight:700;line-height:1.3;color:#4C525C;margin-top:14px;margin-bottom:4px;">Uso del laboratorio de radio</div>
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                    ${mainItemsHtml}
+                  </table>
+                  <div style="font-size:12px;font-weight:700;line-height:1.3;color:#4C525C;margin-top:14px;margin-bottom:4px;">Grabación y edición de podcasts</div>
+                  <div style="font-size:13px;line-height:1.6;color:#171B20;">${podcastLinksHtml}</div>
+                  <div style="margin-top:14px;padding-top:12px;border-top:1px solid #D4D8E0;font-size:12px;line-height:1.6;color:#4C525C;">
+                    <strong style="color:#171B20;">Documentación oficial:</strong> ${docsLinksHtml}
+                  </div>
+                </td>
+              </tr>
+            </table>`;
+
+  const text = [
+    '',
+    'Uso autónomo · Tutoriales obligatorios',
+    'El uso del laboratorio de radio es autónomo. Antes de acudir a tu turno es obligatorio ver los videotutoriales de uso:',
+    '',
+    'Uso del laboratorio de radio:',
+    ...RADIO_TUTORIAL_LINKS.map((item) => `- ${item.label}: ${item.href}`),
+    '',
+    'Grabación y edición de podcasts:',
+    ...RADIO_PODCAST_LINKS.map((item) => `- ${item.label}: ${item.href}`),
+    '',
+    'Documentación oficial:',
+    ...RADIO_DOCS_LINKS.map((item) => `- ${item.label}: ${item.href}`),
+  ].join('\n');
+
+  return { html, text };
+}
+
 const FONT_SANS =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const FONT_MONO = "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace";
@@ -273,6 +358,7 @@ export function buildBookingStatusEmail(booking: {
   review_note: string;
   purpose: string;
   resource_label: string;
+  resource_id?: string;
 }): { subject: string; html: string; text: string } {
   const dateShort = formatDateShortEs(booking.booking_date);
   const dateLong = formatDateLongEs(booking.booking_date);
@@ -340,6 +426,12 @@ export function buildBookingStatusEmail(booking: {
     rows.push({ label: 'Actividad', valueHtml: escapeHtml(booking.purpose) });
   }
 
+  const isApprovedRadio =
+    booking.status === 'APROBADA' &&
+    (String(booking.resource_id || '').trim().toUpperCase() === 'RADIO' ||
+      /\bradio\b/i.test(booking.resource_label));
+  const radioTutorials = isApprovedRadio ? buildRadioTutorialsBlock() : null;
+
   const rawNote = String(booking.review_note || '').trim();
   const cleanNote =
     booking.status === 'CADUCADA' && rawNote === 'Solicitud no confirmada antes del inicio del turno.'
@@ -353,6 +445,7 @@ export function buildBookingStatusEmail(booking: {
     lead: meta.lead,
     rows,
     callout: meta.callout,
+    customBlockHtml: radioTutorials?.html,
     note: cleanNote ? { label: meta.noteLabel, text: cleanNote } : undefined,
     action: meta.action,
     referenceId: booking.id,
@@ -369,6 +462,7 @@ export function buildBookingStatusEmail(booking: {
     `Horario: ${start}–${end}`,
     booking.purpose ? `Actividad: ${booking.purpose}` : '',
     meta.callout ? `\n${meta.callout.label}: ${meta.callout.text}` : '',
+    radioTutorials ? radioTutorials.text : '',
     cleanNote ? `${meta.noteLabel}: ${cleanNote}` : '',
     `Referencia: ${booking.id}`,
     '',
