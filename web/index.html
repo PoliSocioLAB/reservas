@@ -325,6 +325,7 @@
               <option value="APROBADA">Aprobada</option>
               <option value="RECHAZADA">Rechazada</option>
               <option value="CANCELADA">Cancelada</option>
+              <option value="CADUCADA">Caducada</option>
             </select>
           </div>
           <div class="bookings-tools">
@@ -619,6 +620,14 @@
             </svg>
           </button>
         </div>
+      </div>
+
+      <div id="shortNoticeHint" class="dialog-short-notice" role="note" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <p id="shortNoticeHintText"></p>
       </div>
 
       <p id="requestError" class="notice" role="alert" data-kind="error" hidden></p>

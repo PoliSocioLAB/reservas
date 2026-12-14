@@ -24,6 +24,9 @@ import {
   buildBookingsCsv,
   formatReviewerAttribution,
   meetsBookingLeadTime,
+  classifyShortNoticeBooking,
+  formatPendingExpiryTime,
+  formatBookingCopySheet,
   isBookingUpcoming,
 } from '../web/shared.js';
 
@@ -980,4 +983,113 @@ test('Exige al menos 1 hora de antelación en Madrid (incluyendo fronteras y cam
   assert.match(sql020, /al menos 1 hora de antelación/);
   assert.match(sql020, /revoke all on function public\.get_public_availability\(date\) from public, anon/i);
   assert.match(sql020, /revoke all on function public\.submit_booking_request\(/i);
+});
+
+test('caducidad automática, aviso contextual en fechas próximas, ficha copiable y migración 021', () => {
+  // Lunes -> hoy y martes muestran aviso; miércoles ya no muestra aviso
+  assert.equal(classifyShortNoticeBooking('2026-12-14', '2026-12-14')?.kind, 'today');
+  assert.equal(classifyShortNoticeBooking('2026-12-15', '2026-12-14')?.kind, 'soon');
+  assert.equal(classifyShortNoticeBooking('2026-12-16', '2026-12-14'), null);
+  assert.equal(classifyShortNoticeBooking('2026-12-13', '2026-12-14'), null);
+
+  // Viernes -> hoy y lunes muestran aviso; martes ya no
+  assert.equal(classifyShortNoticeBooking('2026-12-18', '2026-12-18')?.kind, 'today');
+  assert.equal(classifyShortNoticeBooking('2026-12-21', '2026-12-18')?.kind, 'soon');
+  assert.equal(classifyShortNoticeBooking('2026-12-22', '2026-12-18'), null);
+
+  // Sábado -> lunes muestra aviso; martes ya no
+  assert.equal(classifyShortNoticeBooking('2026-12-21', '2026-12-19')?.kind, 'soon');
+  assert.equal(classifyShortNoticeBooking('2026-12-22', '2026-12-19'), null);
+
+  // Hora de caducidad (30 min antes del inicio)
+  assert.equal(formatPendingExpiryTime('10:00:00'), '09:30');
+  assert.equal(formatPendingExpiryTime('08:00'), '07:30');
+  assert.equal(formatPendingExpiryTime('00:15'), '');
+  assert.equal(formatPendingExpiryTime('invalida'), '');
+
+  // Atribución de caducidad automática
+  const autoAttr = formatReviewerAttribution({
+    status: 'CADUCADA',
+    reviewed_by: 'sistema',
+    reviewed_at: '2026-12-14T08:30:00Z',
+  });
+  assert.match(autoAttr, /^Caducada automáticamente el 14\/12, 09:30$/);
+
+  // Ficha copiable para transcripción en plataforma externa
+  const sheet = formatBookingCopySheet(
+    {
+      resource_id: 'Q01',
+      seat_ids: ['Q01', 'Q02', 'Q03'],
+      booking_date: '2026-12-14',
+      start_time: '12:00:00',
+      end_time: '14:00:00',
+      requester_name: 'Ana Pérez',
+      requester_email: 'anaperez@go.ugr.es',
+      purpose: 'Práctica SPSS',
+    },
+    { CUANTITATIVO: 'segunda planta, aula 29' }
+  );
+  assert.match(sheet, /Laboratorio cuantitativo \(segunda planta, aula 29\)/);
+  assert.match(sheet, /Horario: 12:00–14:00 \(2 h\)/);
+  assert.match(sheet, /Modalidad: 3 plazas/);
+  assert.match(sheet, /Solicitante: Ana Pérez \(anaperez@go\.ugr\.es\)/);
+  assert.match(sheet, /Motivo: Práctica SPSS/);
+
+  // Migración 021 y Edge Functions
+  const sql021 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/021_pending_expiration_and_digest.sql'),
+    'utf8'
+  );
+  assert.match(sql021, /'CADUCADA'/);
+  assert.match(sql021, /create or replace function public\.expire_unconfirmed_bookings/i);
+  assert.match(sql021, /create table if not exists public\.staff_digest_log/i);
+  assert.match(sql021, /create or replace function public\.get_pending_bookings_for_digest/i);
+  assert.match(
+    sql021,
+    /revoke all on function public\.expire_unconfirmed_bookings\(integer\) from public, anon, authenticated/i
+  );
+  assert.match(
+    sql021,
+    /grant execute on function public\.expire_unconfirmed_bookings\(integer\) to service_role/i
+  );
+
+  const fnProcess = fs.readFileSync(
+    path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
+    'utf8'
+  );
+  assert.match(fnProcess, /timingSafeEqual/);
+  assert.match(fnProcess, /CRON_SECRET/);
+  assert.match(fnProcess, /STAFF_DIGEST_SCHEDULE/);
+  assert.match(fnProcess, /expire_unconfirmed_bookings/);
+
+  const notifyBooking = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-booking/index.ts'),
+    'utf8'
+  );
+  assert.match(notifyBooking, /'CADUCADA'/);
+
+  // Plantillas de correo para CADUCADA y resumen usan prefijos permitidos por Code.gs
+  const tpl = fs.readFileSync(
+    path.join(root, 'supabase/functions/_shared/email-templates.ts'),
+    'utf8'
+  );
+  assert.match(tpl, /CADUCADA:\s*\{[\s\S]*?subject:\s*`Reserva cancelada · /);
+  assert.match(tpl, /export function buildStaffDigestEmail/);
+  assert.match(tpl, /Nueva solicitud de reserva · /);
+
+  // Privacidad: nunca exponer plazos internos ni horarios laborales confidenciales en archivos públicos
+  for (const rel of [
+    'web/index.html',
+    'web/app.js',
+    'web/shared.js',
+    'web/admin.html',
+    'web/admin.js',
+    'supabase/migrations/021_pending_expiration_and_digest.sql',
+    'supabase/functions/process-pending-bookings/index.ts',
+    'supabase/functions/_shared/email-templates.ts',
+  ]) {
+    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.doesNotMatch(content, /5 días hábiles/i, `${rel} no debe mencionar plazos internos`);
+    assert.doesNotMatch(content, /08:00\s*[–-]\s*15:00/, `${rel} no debe exponer horarios laborales privados`);
+  }
 });

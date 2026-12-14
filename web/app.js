@@ -15,6 +15,7 @@ import {
   mondayOf,
   computeConsecutiveHours,
   meetsBookingLeadTime,
+  classifyShortNoticeBooking,
   formatMadridToday,
   formatDateLongEs,
   formatWeekdayShortEs,
@@ -1027,6 +1028,18 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
   const canPickSeats =
     state.canRequestWholeRoom && isPooledRoom(slot.room) && slot.available.length > 1;
   if (requestModeField) requestModeField.hidden = !canPickSeats;
+  const shortNoticeBox = $('shortNoticeHint');
+  const shortNoticeText = $('shortNoticeHintText');
+  if (shortNoticeBox && shortNoticeText) {
+    const shortNotice = classifyShortNoticeBooking(slot.date, state.today || formatMadridToday());
+    if (shortNotice) {
+      shortNoticeText.textContent = shortNotice.text;
+      shortNoticeBox.hidden = false;
+    } else {
+      shortNoticeText.textContent = '';
+      shortNoticeBox.hidden = true;
+    }
+  }
   updatePurposeCounter();
   setSelectedSeatCount(1);
   if (!$('requestDialog').open) {
@@ -1137,6 +1150,19 @@ async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
   }
 }
 
+const MY_BOOKING_STATUS_LABELS = {
+  PENDIENTE: 'Pendiente',
+  APROBADA: 'Aprobada',
+  RECHAZADA: 'Rechazada',
+  CANCELADA: 'Cancelada',
+  CADUCADA: 'Caducada',
+};
+
+const MY_BOOKING_STATUS_HINTS = {
+  PENDIENTE: 'Espera el correo de confirmación',
+  CADUCADA: 'Sin confirmar antes del turno',
+};
+
 function renderMyBooking(booking) {
   const row = document.createElement('li');
   row.className = 'bookings-grid';
@@ -1152,11 +1178,25 @@ function renderMyBooking(booking) {
   hours.textContent = `${booking.start_time.slice(0, 5)}–${booking.end_time.slice(0, 5)}`;
   schedule.append(date, hours);
 
+  const statusCell = document.createElement('div');
+  statusCell.className = 'booking-status-cell';
   const status = document.createElement('span');
   status.className = 'status-tag';
   status.dataset.state = booking.status;
-  status.textContent = booking.status[0] + booking.status.slice(1).toLowerCase();
-  row.append(room, schedule, status);
+  status.textContent =
+    MY_BOOKING_STATUS_LABELS[booking.status] ||
+    booking.status[0] + booking.status.slice(1).toLowerCase();
+  statusCell.appendChild(status);
+
+  const hintText = MY_BOOKING_STATUS_HINTS[booking.status];
+  if (hintText) {
+    const hint = document.createElement('span');
+    hint.className = 'booking-status-hint';
+    hint.textContent = hintText;
+    statusCell.appendChild(hint);
+  }
+
+  row.append(room, schedule, statusCell);
   return row;
 }
 
@@ -1587,7 +1627,7 @@ $('requestForm').addEventListener('submit', async (event) => {
     await Promise.all([
       loadDay(
         slot.date,
-        `Solicitud enviada para ${created.resource_label} (${formatDateShortEs(created.date)}, ${created.start}–${created.end}). Te avisaremos en ${targetEmail} cuando se confirme; puedes seguirla en «Mis reservas».`,
+        `Solicitud enviada para ${created.resource_label} (${formatDateShortEs(created.date)}, ${created.start}–${created.end}). Pendiente de confirmación: espera el correo en ${targetEmail} antes de acudir al laboratorio.`,
         'ok'
       ),
       notifyPromise,

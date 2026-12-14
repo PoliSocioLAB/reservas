@@ -19,6 +19,8 @@ import {
   classifyRelativeDate,
   buildBookingsCsv,
   formatReviewerAttribution,
+  formatPendingExpiryTime,
+  formatBookingCopySheet,
   isBookingUpcoming,
   initDialogLightDismissFallback,
   initAccessibleValidation,
@@ -56,7 +58,12 @@ const STATUS_LABELS = {
   APROBADA: 'Aprobada',
   RECHAZADA: 'Rechazada',
   CANCELADA: 'Cancelada',
+  CADUCADA: 'Caducada',
 };
+
+function isReopenableStatus(status) {
+  return status === 'RECHAZADA' || status === 'CANCELADA' || status === 'CADUCADA';
+}
 
 const HOLIDAY_SCOPE_LABELS = {
   NACIONAL: 'España',
@@ -91,7 +98,7 @@ const ADMIN_TABS = [
   ['system', 'tabSystem', 'panelSystem'],
 ];
 const VALID_TABS = ADMIN_TABS.map(([key]) => key);
-const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'MAIL_ERROR'];
+const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA', 'MAIL_ERROR'];
 const VALID_ROOMS = ['ALL', 'RADIO', 'CUALITATIVO1', 'CUALITATIVO2', 'CUANTITATIVO'];
 const VALID_PERIODS = ['ALL', 'TODAY', 'UPCOMING', 'PAST'];
 
@@ -263,6 +270,42 @@ function createEmailCopyButton(email) {
       }, 1600);
     } catch {
       setStatus(`Correo del solicitante: ${email}`, 'info');
+    }
+  });
+  return btn;
+}
+
+function createCopySheetButton(booking) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'admin-copy-sheet-btn';
+  btn.title = 'Copiar ficha completa para transcribir en otra plataforma';
+
+  const iconSlot = document.createElement('span');
+  iconSlot.className = 'admin-email-icon';
+  iconSlot.appendChild(createCopyIcon(false));
+
+  const label = document.createElement('span');
+  label.textContent = 'Copiar ficha';
+
+  btn.append(iconSlot, label);
+
+  let resetTimer;
+  btn.addEventListener('click', async () => {
+    const text = formatBookingCopySheet(booking, ROOM_LOCATIONS_SHORT);
+    try {
+      await navigator.clipboard.writeText(text);
+      clearTimeout(resetTimer);
+      btn.dataset.copied = 'true';
+      iconSlot.replaceChildren(createCopyIcon(true));
+      label.textContent = 'Ficha copiada';
+      resetTimer = setTimeout(() => {
+        delete btn.dataset.copied;
+        iconSlot.replaceChildren(createCopyIcon(false));
+        label.textContent = 'Copiar ficha';
+      }, 1800);
+    } catch {
+      setStatus('No se pudo acceder al portapapeles en este navegador.', 'info');
     }
   });
   return btn;
@@ -453,7 +496,7 @@ function buildSuggestedManageNote(booking, targetRoom, seatCount) {
   const roomName = ROOM_NAMES[targetRoom] || targetRoom;
   const location = ROOM_LOCATIONS_SHORT[targetRoom] || '';
   const where = location ? `${roomName} (${location})` : roomName;
-  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const isReopen = isReopenableStatus(booking.status);
   const changedRoom = Boolean(currentRoom && targetRoom && currentRoom !== targetRoom);
   const seatsSuffix =
     isPooledRoom(targetRoom) && seatCount === 10
@@ -482,7 +525,7 @@ function syncManageDialogControls() {
   $('manageSeatCountField').hidden = !pooled;
   $('manageSeatCount').disabled = !pooled;
 
-  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const isReopen = isReopenableStatus(booking.status);
   $('manageBookingSubmitBtn').textContent = isReopen
     ? 'Reabrir y aprobar'
     : booking.status === 'PENDIENTE'
@@ -501,7 +544,7 @@ function openManageBookingDialog(booking, { suggestedRoom = '' } = {}) {
   const initialRoom =
     suggestedRoom && ROOM_NAMES[suggestedRoom] ? suggestedRoom : currentRoom;
   const currentSeats = getBookingSeatCount(booking);
-  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const isReopen = isReopenableStatus(booking.status);
   const reviewerText = formatReviewerAttribution(booking, staffDirectory);
 
   $('manageBookingTitle').textContent = isReopen
@@ -580,7 +623,6 @@ function formatCompactScheduleDate(isoDate, todayIso) {
 function formatReviewerCompact(booking, staffMap = {}) {
   const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
   if (!reviewerEmail) return '';
-  const name = staffMap[reviewerEmail] || reviewerEmail;
   let when = '';
   if (booking?.reviewed_at) {
     const parsed = new Date(booking.reviewed_at);
@@ -594,6 +636,10 @@ function formatReviewerCompact(booking, staffMap = {}) {
       }).format(parsed);
     }
   }
+  if (reviewerEmail === 'sistema') {
+    return when ? `automática, ${when}` : 'automática';
+  }
+  const name = staffMap[reviewerEmail] || reviewerEmail;
   return when ? `por ${name}, ${when}` : `por ${name}`;
 }
 
@@ -812,11 +858,26 @@ function renderPending() {
     }
     body.appendChild(metaLine);
 
+    const relInfo = classifyRelativeDate(b.booking_date, today);
+    const expiryTime = relInfo.kind === 'today' ? formatPendingExpiryTime(b.start_time) : '';
     const hasInlineFlags =
-      overlaps.hasApprovedConflict || overlaps.hasPendingConflict || Boolean(mismatch);
+      overlaps.hasApprovedConflict ||
+      overlaps.hasPendingConflict ||
+      Boolean(mismatch) ||
+      Boolean(expiryTime);
     if (hasInlineFlags) {
       const flags = document.createElement('div');
       flags.className = 'admin-row-flags';
+
+      if (expiryTime) {
+        flags.appendChild(
+          createCompactFlag(
+            `Caduca a las ${expiryTime}`,
+            'warn',
+            'Si no se confirma 30 minutos antes del inicio, caduca automáticamente con aviso al solicitante.'
+          )
+        );
+      }
 
       if (overlaps.hasApprovedConflict) {
         flags.appendChild(
@@ -923,7 +984,7 @@ function renderPending() {
 
     approveBtn.addEventListener('click', () => handleDecision('APROBADA'));
     rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
-    actions.append(approveBtn, reassignBtn, rejectBtn);
+    actions.append(approveBtn, reassignBtn, rejectBtn, createCopySheetButton(b));
     decisionBar.append(noteInput, actions);
 
     row.append(when, body, status, decisionBar);
@@ -1131,7 +1192,7 @@ function renderHistory() {
       actions.appendChild(moveBtn);
     }
 
-    if ((b.status === 'RECHAZADA' || b.status === 'CANCELADA') && upcoming) {
+    if (isReopenableStatus(b.status) && upcoming) {
       const mismatch = detectSpaceMismatch(getBookingRoomKey(b), b.purpose || '');
       const reopenBtn = document.createElement('button');
       reopenBtn.type = 'button';
@@ -1735,7 +1796,7 @@ $('manageBookingForm')?.addEventListener('submit', async (event) => {
   const errBox = $('manageBookingError');
   errBox.hidden = true;
 
-  const isReopen = booking.status === 'RECHAZADA' || booking.status === 'CANCELADA';
+  const isReopen = isReopenableStatus(booking.status);
   const noteInput = $('manageNote');
   const trimmedNote = noteInput.value.trim();
   if (isReopen && trimmedNote.length < 5) {

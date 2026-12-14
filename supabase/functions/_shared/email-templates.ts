@@ -287,6 +287,14 @@ export function buildBookingStatusEmail(booking: {
       noteLabel: 'Motivo indicado',
       action: { label: 'Consultar otros horarios', href: PORTAL_URL, variant: 'secondary' },
     },
+    CADUCADA: {
+      subject: `Reserva cancelada · Solicitud no confirmada (${cleanLabel}, ${dateShort} ${start}–${end})`,
+      heading: 'Solicitud no confirmada a tiempo',
+      lead: 'Tu solicitud no ha podido confirmarse antes del inicio del turno y ha quedado sin efecto. Si sigues necesitando el laboratorio, puedes solicitar otra franja desde el portal.',
+      badge: { label: 'Caducada', bg: '#EAECEF', border: '#D4D8E0', color: '#4C525C' },
+      noteLabel: 'Detalle',
+      action: { label: 'Solicitar otro horario', href: PORTAL_URL, variant: 'primary' },
+    },
   };
 
   const meta = metaByStatus[booking.status] ?? metaByStatus.RECHAZADA;
@@ -299,7 +307,11 @@ export function buildBookingStatusEmail(booking: {
     rows.push({ label: 'Actividad', valueHtml: escapeHtml(booking.purpose) });
   }
 
-  const cleanNote = String(booking.review_note || '').trim();
+  const rawNote = String(booking.review_note || '').trim();
+  const cleanNote =
+    booking.status === 'CADUCADA' && rawNote === 'Solicitud no confirmada antes del inicio del turno.'
+      ? ''
+      : rawNote;
   const html = renderInstitutionalEmail({
     preheader: `${booking.resource_label} · ${dateLong}, ${start}–${end}`,
     heading: meta.heading,
@@ -402,4 +414,130 @@ export function buildStaffAlertEmail(
     .join('\n');
 
   return { subject, html, text };
+}
+
+const ROOM_LOCATIONS_DIGEST: Record<string, string> = {
+  RADIO: '1.ª planta, ala B',
+  CUALITATIVO1: '2.ª planta, aula 27',
+  CUALITATIVO2: '2.ª planta, aula 27',
+  CUANTITATIVO: '2.ª planta, aula 29',
+};
+
+export interface DigestBookingRow {
+  id: string;
+  requester_name: string;
+  requester_email: string;
+  purpose: string;
+  room: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  resource_label: string;
+}
+
+export function buildStaffDigestEmail(
+  bookings: DigestBookingRow[],
+  adminUrl: string,
+  options: { mode: 'all' | 'urgent'; todayIso: string; urgentCutoffIso: string }
+): { subject: string; html: string; text: string } {
+  const total = bookings.length;
+  const urgentCount = bookings.filter((b) => b.booking_date <= options.urgentCutoffIso).length;
+  const dateShort = formatDateShortEs(options.todayIso);
+  const isUrgent = options.mode === 'urgent';
+
+  const subject = isUrgent
+    ? `Nueva solicitud de reserva · ${total} ${total === 1 ? 'pendiente próxima' : 'pendientes próximas'} (${dateShort})`
+    : `Nueva solicitud de reserva · Resumen: ${total} ${total === 1 ? 'pendiente' : 'pendientes'}${urgentCount ? ` (${urgentCount} ${urgentCount === 1 ? 'próxima' : 'próximas'})` : ''} (${dateShort})`;
+
+  const heading = isUrgent
+    ? 'Solicitudes pendientes próximas'
+    : 'Resumen de solicitudes pendientes';
+
+  const badgeLabel = isUrgent
+    ? `${total} ${total === 1 ? 'próxima' : 'próximas'}`
+    : `${total} ${total === 1 ? 'pendiente' : 'pendientes'}`;
+
+  const lead = isUrgent
+    ? 'Quedan solicitudes pendientes para fechas próximas que requieren confirmación antes del inicio del turno.'
+    : 'Solicitudes actualmente pendientes de revisión en el panel de gestión, ordenadas por proximidad.';
+
+  const MAX_ITEMS = 15;
+  const shown = bookings.slice(0, MAX_ITEMS);
+  const overflow = total - shown.length;
+
+  const rows: LedgerRow[] = shown.map((b) => {
+    const start = formatTimeShort(b.start_time);
+    const end = formatTimeShort(b.end_time);
+    const shortDate = formatDateShortEs(b.booking_date);
+    const isToday = b.booking_date === options.todayIso;
+    const isNear = !isToday && b.booking_date <= options.urgentCutoffIso;
+    const dayTag = isToday ? ' · HOY' : isNear ? ' · Próxima' : '';
+    const loc = ROOM_LOCATIONS_DIGEST[b.room] || '';
+    const cleanPurpose = String(b.purpose || '').trim();
+    const shortPurpose =
+      cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
+
+    const valueParts = [
+      `<strong>${escapeHtml(b.resource_label)}</strong>${loc ? ` <span style="color:#4C525C;">(${escapeHtml(loc)})</span>` : ''}`,
+      `${escapeHtml(b.requester_name)} · <a href="mailto:${escapeHtml(b.requester_email)}" style="color:#A63C06;text-decoration:underline;">${escapeHtml(b.requester_email)}</a>`,
+    ];
+    if (shortPurpose) {
+      valueParts.push(`<span style="color:#4C525C;">${escapeHtml(shortPurpose)}</span>`);
+    }
+
+    return {
+      label: `${shortDate} ${start}–${end}${dayTag}`,
+      valueHtml: valueParts.join('<br>'),
+      tabular: true,
+    };
+  });
+
+  const footnoteParts = [
+    overflow > 0
+      ? `Se muestran las ${MAX_ITEMS} más próximas; hay ${overflow} más en el panel de gestión.`
+      : '',
+    'Las solicitudes sin confirmar caducan automáticamente 30 minutos antes del inicio del turno con aviso al solicitante.',
+  ].filter(Boolean);
+
+  const html = renderInstitutionalEmail({
+    preheader: `${total} ${total === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'} de revisión en PoliSocioLAB`,
+    heading,
+    badge: { label: badgeLabel, bg: '#FEF4E2', border: '#E7C58B', color: '#7A4106' },
+    lead,
+    rows,
+    action: { label: 'Abrir panel de gestión', href: adminUrl, variant: 'primary' },
+    footnote: footnoteParts.join(' '),
+    referenceId: `resumen-${options.todayIso}-${options.mode}`,
+  });
+
+  const textLines = [
+    `${heading} (${badgeLabel})`,
+    '',
+    lead,
+    '',
+    ...shown.map((b) => {
+      const start = formatTimeShort(b.start_time);
+      const end = formatTimeShort(b.end_time);
+      const shortDate = formatDateShortEs(b.booking_date);
+      const isToday = b.booking_date === options.todayIso;
+      const dayTag = isToday ? ' [HOY]' : b.booking_date <= options.urgentCutoffIso ? ' [PRÓXIMA]' : '';
+      const loc = ROOM_LOCATIONS_DIGEST[b.room] ? ` (${ROOM_LOCATIONS_DIGEST[b.room]})` : '';
+      const cleanPurpose = String(b.purpose || '').trim();
+      const shortPurpose =
+        cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
+      return `- ${shortDate} ${start}–${end}${dayTag} · ${b.resource_label}${loc} · ${b.requester_name} (${b.requester_email})${shortPurpose ? ` — ${shortPurpose}` : ''}`;
+    }),
+    overflow > 0 ? `… y ${overflow} solicitudes más en el panel de gestión.` : '',
+    '',
+    `Panel de gestión: ${adminUrl}`,
+    '',
+    'Las solicitudes sin confirmar caducan automáticamente 30 minutos antes del inicio del turno con aviso al solicitante.',
+    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+  ];
+
+  return {
+    subject,
+    html,
+    text: textLines.filter((line) => line !== undefined && line !== null).join('\n').trim(),
+  };
 }

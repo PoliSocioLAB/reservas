@@ -364,7 +364,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!['APROBADA', 'RECHAZADA', 'CANCELADA'].includes(booking.status)) {
+    if (!['APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(booking.status)) {
       return new Response(JSON.stringify({ error: 'La reserva todavía está pendiente.' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

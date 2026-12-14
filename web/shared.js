@@ -715,13 +715,12 @@ const REVIEW_STATUS_PREFIX = {
   APROBADA: 'Aprobada',
   RECHAZADA: 'Rechazada',
   CANCELADA: 'Cancelada',
+  CADUCADA: 'Caducada',
 };
 
 export function formatReviewerAttribution(booking, staffMap = {}) {
   const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
   if (!reviewerEmail) return '';
-  const verb = REVIEW_STATUS_PREFIX[booking?.status] || 'Gestionada';
-  const name = staffMap[reviewerEmail] || reviewerEmail;
   let when = '';
   if (booking?.reviewed_at) {
     const parsed = new Date(booking.reviewed_at);
@@ -735,10 +734,103 @@ export function formatReviewerAttribution(booking, staffMap = {}) {
       }).format(parsed);
     }
   }
+  if (reviewerEmail === 'sistema') {
+    const base = booking?.status === 'CADUCADA' ? 'Caducada automáticamente' : 'Gestionada automáticamente';
+    return when ? `${base} el ${when}` : base;
+  }
+  const verb = REVIEW_STATUS_PREFIX[booking?.status] || 'Gestionada';
+  const name = staffMap[reviewerEmail] || reviewerEmail;
   return when ? `${verb} por ${name} el ${when}` : `${verb} por ${name}`;
 }
 
 export const MIN_BOOKING_LEAD_MINUTES = 60;
+export const PENDING_EXPIRE_BEFORE_MINUTES = 30;
+
+export function classifyShortNoticeBooking(dateIso, todayIso) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(dateIso || '')) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || ''))
+  ) {
+    return null;
+  }
+  const targetUtc = parseUtcDate(dateIso);
+  const todayUtc = parseUtcDate(todayIso);
+  const diffDays = Math.round((targetUtc - todayUtc) / 86_400_000);
+  if (diffDays < 0) return null;
+  if (diffDays === 0) {
+    return {
+      kind: 'today',
+      text: 'Reserva para hoy: requiere confirmación manual por correo. Espera el aviso de aprobación antes de acudir al laboratorio.',
+    };
+  }
+  const todayDow = todayUtc.getUTCDay(); // 0=dom, 5=vie, 6=sáb
+  const isNextWeekday =
+    diffDays === 1 || (todayDow === 5 && diffDays <= 3) || (todayDow === 6 && diffDays <= 2);
+  if (isNextWeekday) {
+    return {
+      kind: 'soon',
+      text: 'Fecha muy próxima: la reserva requiere confirmación manual y solo quedará activa cuando recibas el correo de aprobación.',
+    };
+  }
+  return null;
+}
+
+export function formatPendingExpiryTime(startTime, cutoffMinutes = PENDING_EXPIRE_BEFORE_MINUTES) {
+  const match = String(startTime || '').match(/^(\d{2}):(\d{2})/);
+  if (!match) return '';
+  const totalMins = Number(match[1]) * 60 + Number(match[2]) - Math.max(0, Number(cutoffMinutes) || 0);
+  if (!Number.isFinite(totalMins) || totalMins < 0) return '';
+  const hh = String(Math.floor(totalMins / 60)).padStart(2, '0');
+  const mm = String(totalMins % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function formatBookingCopySheet(booking, roomLocations = {}) {
+  const roomKey = getBookingRoomKey(booking);
+  const baseName = ROOM_NAMES[roomKey] || formatBookingResourceLabel(booking);
+  const loc = roomKey && roomLocations[roomKey] ? ` (${roomLocations[roomKey]})` : '';
+  const start = String(booking?.start_time || '').slice(0, 5);
+  const end = String(booking?.end_time || '').slice(0, 5);
+  const startMatch = start.match(/^(\d{2}):(\d{2})$/);
+  const endMatch = end.match(/^(\d{2}):(\d{2})$/);
+  let durationTag = '';
+  if (startMatch && endMatch) {
+    const diffMins =
+      Number(endMatch[1]) * 60 + Number(endMatch[2]) - (Number(startMatch[1]) * 60 + Number(startMatch[2]));
+    if (diffMins > 0 && diffMins % 60 === 0) {
+      durationTag = ` (${diffMins / 60} h)`;
+    } else if (diffMins > 0) {
+      durationTag = ` (${diffMins} min)`;
+    }
+  }
+
+  let modality = 'Sala completa';
+  if (isPooledRoom(roomKey)) {
+    const seats = getBookingSeatCount(booking);
+    modality =
+      isTeachingResourceId(booking?.resource_id) || seats >= 10
+        ? 'Sala completa (10 plazas)'
+        : `${seats} ${seats === 1 ? 'plaza' : 'plazas'}`;
+  }
+
+  const dateText = /^\d{4}-\d{2}-\d{2}$/.test(String(booking?.booking_date || ''))
+    ? formatDateLongEs(booking.booking_date)
+    : String(booking?.booking_date || '');
+
+  const requester = [booking?.requester_name, booking?.requester_email ? `(${booking.requester_email})` : '']
+    .filter(Boolean)
+    .join(' ');
+
+  const lines = [
+    `${baseName}${loc}`,
+    `Fecha: ${dateText}`,
+    `Horario: ${start}–${end}${durationTag}`,
+    `Modalidad: ${modality}`,
+    requester ? `Solicitante: ${requester}` : '',
+    booking?.purpose ? `Motivo: ${String(booking.purpose).trim()}` : '',
+  ];
+  return lines.filter(Boolean).join('\n');
+}
 
 export function meetsBookingLeadTime(
   dateIso,
