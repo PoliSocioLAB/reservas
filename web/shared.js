@@ -765,7 +765,7 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
     return {
       kind: 'today',
       title: 'Sin confirmación inmediata',
-      text: 'Al ser para hoy, es posible que no dé tiempo a revisarla antes del turno. No acudas al laboratorio hasta recibir el correo de aprobación.',
+      text: 'Al ser para hoy la reserva, es posible que no podamos revisarla y aprobarla a tiempo. No acudas al laboratorio hasta recibir el correo de aprobación.',
     };
   }
   const todayDow = todayUtc.getUTCDay(); // 0=dom, 5=vie, 6=sáb
@@ -775,7 +775,7 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
     return {
       kind: 'soon',
       title: 'Sin confirmación inmediata',
-      text: 'Al ser una fecha muy próxima, es posible que no dé tiempo a revisarla antes del turno. No acudas al laboratorio hasta recibir el correo de aprobación.',
+      text: 'Al ser para una fecha muy próxima, es posible que no podamos revisarla y aprobarla a tiempo. No acudas al laboratorio hasta recibir el correo de aprobación.',
     };
   }
   return null;
