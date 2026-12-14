@@ -559,11 +559,18 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
 
   assert.match(notifyBooking, /from '\.\.\/_shared\/email-templates\.ts'/);
   assert.match(notifyNewRequest, /from '\.\.\/_shared\/email-templates\.ts'/);
-  // Cabecera institucional y paleta de DESIGN.md
+  // Cabecera clara alineada con la web y paleta de DESIGN.md
   assert.match(tpl, /#B84408/);
   assert.match(tpl, /#F4F5F7/);
   assert.match(tpl, /#EAECEF/);
-  assert.match(tpl, /logo-facultad-blanco\.png/);
+  assert.match(tpl, /background-color:#FFFFFF;border-bottom:1px solid #D4D8E0/);
+  assert.match(tpl, /logo-facultad-color\.png/);
+  assert.match(
+    tpl,
+    /Recuerda que debes pasar por Conserjería para registrar la entrada y salida del Laboratorio\./
+  );
+  assert.doesNotMatch(tpl, /Adjuntamos el archivo de calendario/);
+  assert.doesNotMatch(tpl, /Tu turno en PoliSocioLAB está confirmado/);
   // Sin barras laterales de acento ni paleta genérica Tailwind
   assert.doesNotMatch(tpl, /border-left\s*:/i);
   assert.doesNotMatch(tpl, /#f37020|#f8fafc|#0f172a/i);
@@ -1076,6 +1083,11 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
   assert.match(tpl, /CADUCADA:\s*\{[\s\S]*?subject:\s*`Reserva cancelada · /);
   assert.match(tpl, /export function buildStaffDigestEmail/);
   assert.match(tpl, /Nueva solicitud de reserva · /);
+
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminJs, /function createNameCopyButton/);
+  assert.match(adminJs, /createNameCopyButton\(b\.requester_name\)/);
+  assert.match(adminJs, /function createCopySheetButton/);
 
   // Privacidad: nunca exponer plazos internos ni horarios laborales confidenciales en archivos públicos
   for (const rel of [

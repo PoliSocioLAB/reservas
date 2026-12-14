@@ -2917,8 +2917,24 @@ main {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-.admin-row-meta .admin-email-copy {
-  margin-inline: -0.25rem;
+.admin-row-meta .admin-email-copy:first-child {
+  margin-inline-start: -0.45rem;
+}
+
+.admin-name-copy {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.admin-name-copy .admin-requester-name {
+  color: inherit;
+}
+
+.admin-name-copy:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
 }
 
 .admin-email-copy:hover:not(:disabled) {

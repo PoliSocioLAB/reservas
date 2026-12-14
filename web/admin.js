@@ -233,16 +233,23 @@ function createCopyIcon(copied = false) {
   return svg;
 }
 
-function createEmailCopyButton(email) {
+function createInlineCopyButton({
+  value,
+  textClass,
+  buttonClass,
+  title,
+  ariaLabel,
+  fallbackPrefix,
+}) {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'admin-email-copy';
-  btn.title = 'Haz clic para copiar el correo';
-  btn.setAttribute('aria-label', `Copiar correo ${email}`);
+  btn.className = buttonClass;
+  btn.title = title;
+  btn.setAttribute('aria-label', ariaLabel);
 
-  const addr = document.createElement('span');
-  addr.className = 'admin-email-address';
-  addr.textContent = email;
+  const label = document.createElement('span');
+  label.className = textClass;
+  label.textContent = value;
 
   const iconSlot = document.createElement('span');
   iconSlot.className = 'admin-email-icon';
@@ -253,12 +260,12 @@ function createEmailCopyButton(email) {
   feedback.textContent = 'Copiado';
   feedback.hidden = true;
 
-  btn.append(addr, iconSlot, feedback);
+  btn.append(label, iconSlot, feedback);
 
   let resetTimer;
   btn.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText(email);
+      await navigator.clipboard.writeText(value);
       clearTimeout(resetTimer);
       btn.dataset.copied = 'true';
       iconSlot.replaceChildren(createCopyIcon(true));
@@ -269,10 +276,32 @@ function createEmailCopyButton(email) {
         feedback.hidden = true;
       }, 1600);
     } catch {
-      setStatus(`Correo del solicitante: ${email}`, 'info');
+      setStatus(`${fallbackPrefix}: ${value}`, 'info');
     }
   });
   return btn;
+}
+
+function createNameCopyButton(name) {
+  return createInlineCopyButton({
+    value: name,
+    textClass: 'admin-requester-name',
+    buttonClass: 'admin-email-copy admin-name-copy',
+    title: 'Haz clic para copiar el nombre',
+    ariaLabel: `Copiar nombre ${name}`,
+    fallbackPrefix: 'Nombre del solicitante',
+  });
+}
+
+function createEmailCopyButton(email) {
+  return createInlineCopyButton({
+    value: email,
+    textClass: 'admin-email-address',
+    buttonClass: 'admin-email-copy',
+    title: 'Haz clic para copiar el correo',
+    ariaLabel: `Copiar correo ${email}`,
+    fallbackPrefix: 'Correo del solicitante',
+  });
 }
 
 function createCopySheetButton(booking) {
@@ -846,10 +875,7 @@ function renderPending() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    const whoName = document.createElement('strong');
-    whoName.className = 'admin-requester-name';
-    whoName.textContent = b.requester_name;
-    metaLine.append(whoName, createEmailCopyButton(b.requester_email));
+    metaLine.append(createNameCopyButton(b.requester_name), createEmailCopyButton(b.requester_email));
     if (b.created_at) {
       const created = document.createElement('span');
       created.className = 'admin-created-at';
@@ -1097,10 +1123,7 @@ function renderHistory() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    const whoName = document.createElement('strong');
-    whoName.className = 'admin-requester-name';
-    whoName.textContent = b.requester_name;
-    metaLine.append(whoName, createEmailCopyButton(b.requester_email));
+    metaLine.append(createNameCopyButton(b.requester_name), createEmailCopyButton(b.requester_email));
 
     const fullAttribution = formatReviewerAttribution(b, staffDirectory);
     const compactAttribution = formatReviewerCompact(b, staffDirectory);

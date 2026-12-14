@@ -1,12 +1,13 @@
 // Plantillas de correo institucional para PoliSocioLAB (UGR).
 // Siguen el sistema visual «Plano de Aulario» del portal web (DESIGN.md):
-// cabecera naranja institucional (#B84408) con logotipo oficial en blanco,
-// superficie mineral (#F4F5F7 / #EAECEF / #FFFFFF), filetes de 1px (#D4D8E0 / #E5E8EE),
+// cabecera blanca (#FFFFFF) con logotipo oficial de la Facultad en su color naranja original,
+// acento naranja institucional (#B84408) en acciones primarias, superficie mineral
+// (#F4F5F7 / #EAECEF / #FFFFFF), filetes de 1px (#D4D8E0 / #E5E8EE),
 // cero sombras en reposo y cero barras laterales de acento.
 
 const PORTAL_URL = 'https://polisociolab.github.io/reservas/';
 const MY_BOOKINGS_URL = 'https://polisociolab.github.io/reservas/?vista=mis-reservas';
-const FACULTY_LOGO_URL = 'https://polisociolab.github.io/reservas/assets/logo-facultad-blanco.png';
+const FACULTY_LOGO_URL = 'https://polisociolab.github.io/reservas/assets/logo-facultad-color.png';
 
 const FONT_SANS =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
@@ -119,6 +120,7 @@ function renderInstitutionalEmail(params: {
   greeting?: string;
   lead: string;
   rows: LedgerRow[];
+  callout?: { label: string; text: string };
   note?: { label: string; text: string };
   action?: ActionLink;
   footnote?: string;
@@ -135,6 +137,17 @@ function renderInstitutionalEmail(params: {
                 </tr>`;
     })
     .join('\n');
+
+  const calloutHtml = params.callout
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-collapse:separate;border-spacing:0;background-color:#FEF4E2;border:1px solid #E7C58B;border-radius:6px;">
+              <tr>
+                <td style="padding:14px 16px;">
+                  <div style="font-size:12px;font-weight:700;line-height:1.3;letter-spacing:0.02em;text-transform:uppercase;color:#7A4106;margin-bottom:5px;">${escapeHtml(params.callout.label)}</div>
+                  <div style="font-size:14px;font-weight:600;line-height:1.5;color:#171B20;">${escapeHtml(params.callout.text)}</div>
+                </td>
+              </tr>
+            </table>`
+    : '';
 
   const noteHtml = params.note
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-collapse:separate;border-spacing:0;background-color:#F9FAFB;border:1px solid #D4D8E0;border-radius:6px;">
@@ -185,15 +198,15 @@ function renderInstitutionalEmail(params: {
       <td align="center" style="padding:28px 16px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;background-color:#FFFFFF;border:1px solid #D4D8E0;border-radius:8px;overflow:hidden;border-collapse:separate;border-spacing:0;">
           <tr>
-            <td style="background-color:#B84408;border-bottom:1px solid #963605;padding:16px 24px;">
+            <td style="background-color:#FFFFFF;border-bottom:1px solid #D4D8E0;padding:16px 24px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td valign="middle" style="padding-right:14px;border-right:1px solid rgba(255,255,255,0.28);">
-                    <img src="${FACULTY_LOGO_URL}" width="128" height="34" alt="Facultad de Ciencias Políticas y Sociología, UGR" style="display:block;border:0;height:auto;color:#FFFFFF;font-size:11px;font-weight:700;">
+                  <td valign="middle" style="padding-right:14px;border-right:1px solid #D4D8E0;">
+                    <img src="${FACULTY_LOGO_URL}" width="136" height="36" alt="Facultad de Ciencias Políticas y Sociología, UGR" style="display:block;border:0;height:auto;color:#B84408;font-size:11px;font-weight:700;">
                   </td>
                   <td valign="middle" style="padding-left:14px;">
-                    <div style="font-size:17px;font-weight:800;line-height:1.15;letter-spacing:-0.02em;color:#FFFFFF;">PoliSocioLAB</div>
-                    <div style="font-size:12px;line-height:1.3;color:#FDE4D4;margin-top:1px;">Reservas de laboratorios</div>
+                    <div style="font-size:17px;font-weight:800;line-height:1.15;letter-spacing:-0.025em;color:#171B20;">PoliSocioLAB</div>
+                    <div style="font-size:12px;line-height:1.3;color:#4C525C;margin-top:1px;">Reservas de laboratorios</div>
                   </td>
                 </tr>
               </table>
@@ -216,6 +229,7 @@ function renderInstitutionalEmail(params: {
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;border-collapse:collapse;border-top:1px solid #D4D8E0;border-bottom:1px solid #D4D8E0;">
                 ${rowsHtml}
               </table>
+              ${calloutHtml}
               ${noteHtml}
               ${actionHtml}
               ${footnoteHtml}
@@ -259,6 +273,7 @@ export function buildBookingStatusEmail(booking: {
       heading: string;
       lead: string;
       badge: StatusBadge;
+      callout?: { label: string; text: string };
       noteLabel: string;
       action: ActionLink;
     }
@@ -266,8 +281,12 @@ export function buildBookingStatusEmail(booking: {
     APROBADA: {
       subject: `Reserva aprobada · ${cleanLabel} (${dateShort} ${start}–${end})`,
       heading: 'Reserva aprobada',
-      lead: 'Tu turno en PoliSocioLAB está confirmado. Adjuntamos el archivo de calendario (.ics) por si quieres añadirlo a tu agenda.',
+      lead: 'Hemos aprobado tu solicitud de reserva.',
       badge: { label: 'Aprobada', bg: '#E7F4EF', border: '#9FD4C3', color: '#0B5542' },
+      callout: {
+        label: 'Acceso al laboratorio',
+        text: 'Recuerda que debes pasar por Conserjería para registrar la entrada y salida del Laboratorio.',
+      },
       noteLabel: 'Observación del personal',
       action: { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' },
     },
@@ -319,6 +338,7 @@ export function buildBookingStatusEmail(booking: {
     greeting: `Hola, ${booking.requester_name}:`,
     lead: meta.lead,
     rows,
+    callout: meta.callout,
     note: cleanNote ? { label: meta.noteLabel, text: cleanNote } : undefined,
     action: meta.action,
     referenceId: booking.id,
@@ -334,6 +354,7 @@ export function buildBookingStatusEmail(booking: {
     `Fecha: ${dateLong}`,
     `Horario: ${start}–${end}`,
     booking.purpose ? `Actividad: ${booking.purpose}` : '',
+    meta.callout ? `\n${meta.callout.label}: ${meta.callout.text}` : '',
     cleanNote ? `${meta.noteLabel}: ${cleanNote}` : '',
     `Referencia: ${booking.id}`,
     '',
