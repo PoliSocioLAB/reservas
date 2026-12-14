@@ -519,7 +519,7 @@
     <div id="cancelMeta" class="dialog-space admin-dialog-summary"></div>
     <form id="cancelForm" class="request-dialog-form" method="dialog">
       <div class="field">
-        <label for="cancelReason">Motivo de cancelación (opcional)</label>
+        <label id="cancelReasonLabel" for="cancelReason">Motivo de cancelación (opcional)</label>
         <textarea
           id="cancelReason"
           name="reason"
@@ -529,8 +529,8 @@
         ></textarea>
       </div>
       <div class="dialog-actions">
-        <button type="submit" value="keep" autofocus>Mantener reserva</button>
-        <button type="submit" value="confirm" class="danger-solid">Confirmar cancelación</button>
+        <button id="cancelKeepBtn" type="submit" value="keep" autofocus>Mantener reserva</button>
+        <button id="cancelConfirmBtn" type="submit" value="confirm" class="danger-solid">Confirmar cancelación</button>
       </div>
     </form>
   </dialog>

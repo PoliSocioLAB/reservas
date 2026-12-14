@@ -1069,6 +1069,7 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
   assert.match(adminJs, /function createNameCopyButton/);
   assert.match(adminJs, /createNameCopyButton\(booking\.requester_name\)/);
   assert.match(adminJs, /createRequesterChip\(b\)/);
+  assert.match(adminJs, /openCancelDialog\(b,\s*\{\s*mode:\s*'reject'/);
 
   // Privacidad: nunca exponer plazos internos ni horarios laborales confidenciales en archivos públicos
   for (const rel of [

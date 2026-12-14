@@ -456,12 +456,30 @@ async function sendNotification(bookingId) {
   return data;
 }
 
-function openCancelDialog(booking) {
+function openCancelDialog(booking, { mode = 'cancel', initialNote = '' } = {}) {
   const dialog = $('cancelDialog');
   const form = $('cancelForm');
   const reasonInput = $('cancelReason');
+  const isReject = mode === 'reject';
   form.reset();
   dialog.returnValue = '';
+
+  $('cancelTitle').textContent = isReject ? 'Rechazar solicitud' : 'Cancelar reserva aprobada';
+  if ($('cancelReasonLabel')) {
+    $('cancelReasonLabel').textContent = isReject
+      ? 'Motivo del rechazo (opcional)'
+      : 'Motivo de cancelación (opcional)';
+  }
+  reasonInput.placeholder = isReject
+    ? 'Ej.: espacio ocupado en otra plataforma, elige otra franja…'
+    : 'Ej.: incidencia técnica en la cabina, cambio de horario…';
+  if (initialNote) reasonInput.value = initialNote;
+  if ($('cancelKeepBtn')) {
+    $('cancelKeepBtn').textContent = isReject ? 'Volver' : 'Mantener reserva';
+  }
+  if ($('cancelConfirmBtn')) {
+    $('cancelConfirmBtn').textContent = isReject ? 'Confirmar rechazo' : 'Confirmar cancelación';
+  }
 
   const meta = $('cancelMeta');
   meta.replaceChildren(
@@ -983,7 +1001,8 @@ function renderPending() {
     rejectBtn.className = 'danger';
     rejectBtn.textContent = 'Rechazar';
 
-    const handleDecision = async (decision) => {
+    const handleDecision = async (decision, noteOverride = null) => {
+      const finalNote = noteOverride !== null ? noteOverride : noteInput.value.trim();
       approveBtn.disabled = true;
       reassignBtn.disabled = true;
       rejectBtn.disabled = true;
@@ -996,7 +1015,7 @@ function renderPending() {
         const { error } = await supabase.rpc('resolve_booking', {
           p_booking_id: b.id,
           p_decision: decision,
-          p_note: noteInput.value.trim(),
+          p_note: finalNote,
         });
         if (error) throw new Error(error.message);
 
@@ -1023,7 +1042,15 @@ function renderPending() {
     };
 
     approveBtn.addEventListener('click', () => handleDecision('APROBADA'));
-    rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
+    rejectBtn.addEventListener('click', async () => {
+      const confirmedNote = await openCancelDialog(b, {
+        mode: 'reject',
+        initialNote: noteInput.value.trim(),
+      });
+      if (confirmedNote === null) return;
+      noteInput.value = confirmedNote;
+      await handleDecision('RECHAZADA', confirmedNote);
+    });
     actions.append(approveBtn, reassignBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
 
