@@ -27,7 +27,6 @@ import {
   meetsBookingLeadTime,
   classifyShortNoticeBooking,
   formatPendingExpiryTime,
-  formatBookingCopySheet,
   isBookingUpcoming,
 } from '../web/shared.js';
 
@@ -1024,26 +1023,6 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
   });
   assert.match(autoAttr, /^Caducada automáticamente el 14\/12, 09:30$/);
 
-  // Ficha copiable para transcripción en plataforma externa
-  const sheet = formatBookingCopySheet(
-    {
-      resource_id: 'Q01',
-      seat_ids: ['Q01', 'Q02', 'Q03'],
-      booking_date: '2026-12-14',
-      start_time: '12:00:00',
-      end_time: '14:00:00',
-      requester_name: 'Ana Pérez',
-      requester_email: 'anaperez@go.ugr.es',
-      purpose: 'Práctica SPSS',
-    },
-    { CUANTITATIVO: 'segunda planta, aula 29' }
-  );
-  assert.match(sheet, /Laboratorio cuantitativo \(segunda planta, aula 29\)/);
-  assert.match(sheet, /Horario: 12:00–14:00 \(2 h\)/);
-  assert.match(sheet, /Modalidad: 3 plazas/);
-  assert.match(sheet, /Solicitante: Ana Pérez \(anaperez@go\.ugr\.es\)/);
-  assert.match(sheet, /Motivo: Práctica SPSS/);
-
   // Migración 021 y Edge Functions
   const sql021 = fs.readFileSync(
     path.join(root, 'supabase/migrations/021_pending_expiration_and_digest.sql'),
@@ -1090,7 +1069,6 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
   assert.match(adminJs, /function createNameCopyButton/);
   assert.match(adminJs, /createNameCopyButton\(booking\.requester_name\)/);
   assert.match(adminJs, /createRequesterChip\(b\)/);
-  assert.match(adminJs, /function createCopySheetButton/);
 
   // Privacidad: nunca exponer plazos internos ni horarios laborales confidenciales en archivos públicos
   for (const rel of [

@@ -21,7 +21,6 @@ import {
   buildBookingsCsv,
   formatReviewerAttribution,
   formatPendingExpiryTime,
-  formatBookingCopySheet,
   isBookingUpcoming,
   initDialogLightDismissFallback,
   initAccessibleValidation,
@@ -350,42 +349,6 @@ function createEmailCopyButton(email) {
     ariaLabel: `Copiar correo ${email}`,
     fallbackPrefix: 'Correo del solicitante',
   });
-}
-
-function createCopySheetButton(booking) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'admin-copy-sheet-btn';
-  btn.title = 'Copiar ficha completa para transcribir en otra plataforma';
-
-  const iconSlot = document.createElement('span');
-  iconSlot.className = 'admin-email-icon';
-  iconSlot.appendChild(createCopyIcon(false));
-
-  const label = document.createElement('span');
-  label.textContent = 'Copiar ficha';
-
-  btn.append(iconSlot, label);
-
-  let resetTimer;
-  btn.addEventListener('click', async () => {
-    const text = formatBookingCopySheet(booking, ROOM_LOCATIONS_SHORT);
-    try {
-      await navigator.clipboard.writeText(text);
-      clearTimeout(resetTimer);
-      btn.dataset.copied = 'true';
-      iconSlot.replaceChildren(createCopyIcon(true));
-      label.textContent = 'Ficha copiada';
-      resetTimer = setTimeout(() => {
-        delete btn.dataset.copied;
-        iconSlot.replaceChildren(createCopyIcon(false));
-        label.textContent = 'Copiar ficha';
-      }, 1800);
-    } catch {
-      setStatus('No se pudo acceder al portapapeles en este navegador.', 'info');
-    }
-  });
-  return btn;
 }
 
 function createAlertIcon() {
@@ -1061,7 +1024,7 @@ function renderPending() {
 
     approveBtn.addEventListener('click', () => handleDecision('APROBADA'));
     rejectBtn.addEventListener('click', () => handleDecision('RECHAZADA'));
-    actions.append(approveBtn, reassignBtn, rejectBtn, createCopySheetButton(b));
+    actions.append(approveBtn, reassignBtn, rejectBtn);
     decisionBar.append(noteInput, actions);
 
     row.append(when, body, status, decisionBar);

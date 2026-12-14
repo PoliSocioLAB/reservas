@@ -791,53 +791,6 @@ export function formatPendingExpiryTime(startTime, cutoffMinutes = PENDING_EXPIR
   return `${hh}:${mm}`;
 }
 
-export function formatBookingCopySheet(booking, roomLocations = {}) {
-  const roomKey = getBookingRoomKey(booking);
-  const baseName = ROOM_NAMES[roomKey] || formatBookingResourceLabel(booking);
-  const loc = roomKey && roomLocations[roomKey] ? ` (${roomLocations[roomKey]})` : '';
-  const start = String(booking?.start_time || '').slice(0, 5);
-  const end = String(booking?.end_time || '').slice(0, 5);
-  const startMatch = start.match(/^(\d{2}):(\d{2})$/);
-  const endMatch = end.match(/^(\d{2}):(\d{2})$/);
-  let durationTag = '';
-  if (startMatch && endMatch) {
-    const diffMins =
-      Number(endMatch[1]) * 60 + Number(endMatch[2]) - (Number(startMatch[1]) * 60 + Number(startMatch[2]));
-    if (diffMins > 0 && diffMins % 60 === 0) {
-      durationTag = ` (${diffMins / 60} h)`;
-    } else if (diffMins > 0) {
-      durationTag = ` (${diffMins} min)`;
-    }
-  }
-
-  let modality = 'Sala completa';
-  if (isPooledRoom(roomKey)) {
-    const seats = getBookingSeatCount(booking);
-    modality =
-      isTeachingResourceId(booking?.resource_id) || seats >= 10
-        ? 'Sala completa (10 plazas)'
-        : `${seats} ${seats === 1 ? 'plaza' : 'plazas'}`;
-  }
-
-  const dateText = /^\d{4}-\d{2}-\d{2}$/.test(String(booking?.booking_date || ''))
-    ? formatDateLongEs(booking.booking_date)
-    : String(booking?.booking_date || '');
-
-  const requester = [booking?.requester_name, booking?.requester_email ? `(${booking.requester_email})` : '']
-    .filter(Boolean)
-    .join(' ');
-
-  const lines = [
-    `${baseName}${loc}`,
-    `Fecha: ${dateText}`,
-    `Horario: ${start}–${end}${durationTag}`,
-    `Modalidad: ${modality}`,
-    requester ? `Solicitante: ${requester}` : '',
-    booking?.purpose ? `Motivo: ${String(booking.purpose).trim()}` : '',
-  ];
-  return lines.filter(Boolean).join('\n');
-}
-
 export function meetsBookingLeadTime(
   dateIso,
   startTime,

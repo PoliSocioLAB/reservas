@@ -3012,18 +3012,6 @@ main {
   font-weight: 700;
 }
 
-.admin-copy-sheet-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.admin-copy-sheet-btn[data-copied="true"] {
-  background: var(--ok-bg);
-  border-color: var(--ok-line);
-  color: var(--ok-ink);
-}
-
 .admin-created-at {
   font-size: 0.8125rem;
   color: var(--muted);
