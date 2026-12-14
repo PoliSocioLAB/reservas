@@ -119,7 +119,7 @@ interface ActionLink {
 function renderInstitutionalEmail(params: {
   preheader: string;
   heading: string;
-  badge: StatusBadge;
+  badge?: StatusBadge;
   greeting?: string;
   lead: string;
   rows: LedgerRow[];
@@ -193,6 +193,12 @@ function renderInstitutionalEmail(params: {
     : '';
   const customBlockHtml = params.customBlockHtml || '';
 
+  const badgeCellHtml = params.badge
+    ? `<td align="right" valign="middle" style="white-space:nowrap;">
+                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.2;background-color:${params.badge.bg};border:1px solid ${params.badge.border};color:${params.badge.color};">${escapeHtml(params.badge.label)}</span>
+                  </td>`
+    : '';
+
   const leadTopMargin = params.greeting ? '0' : '14px';
 
   return `<!doctype html>
@@ -227,12 +233,10 @@ function renderInstitutionalEmail(params: {
             <td style="padding:26px 24px 24px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td valign="middle" style="padding-right:12px;">
+                  <td valign="middle" style="${params.badge ? 'padding-right:12px;' : ''}">
                     <h1 style="margin:0;font-size:21px;font-weight:800;line-height:1.2;letter-spacing:-0.025em;color:#171B20;">${escapeHtml(params.heading)}</h1>
                   </td>
-                  <td align="right" valign="middle" style="white-space:nowrap;">
-                    <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.2;background-color:${params.badge.bg};border:1px solid ${params.badge.border};color:${params.badge.color};">${escapeHtml(params.badge.label)}</span>
-                  </td>
+                  ${badgeCellHtml}
                 </tr>
               </table>
               ${greetingHtml}
@@ -614,9 +618,8 @@ export function buildPostVisitFeedbackEmail(booking: {
             </table>`;
 
   const html = renderInstitutionalEmail({
-    preheader: 'Valora en 1 segundo tu experiencia en el laboratorio (anónimo).',
+    preheader: `Valora tu experiencia en el ${booking.resource_label}.`,
     heading: '¿Qué tal el laboratorio?',
-    badge: { label: '1 segundo · Anónimo', bg: '#F4F5F7', border: '#D4D8E0', color: '#4C525C' },
     greeting: `Hola, ${booking.requester_name}:`,
     lead,
     rows: [],
@@ -630,7 +633,7 @@ export function buildPostVisitFeedbackEmail(booking: {
     `Hola, ${booking.requester_name}:`,
     lead,
     '',
-    `Valorar el laboratorio (1 segundo, anónimo): ${FEEDBACK_SURVEY_URL}`,
+    `Valorar el laboratorio (encuesta anónima de Calidad UGR): ${FEEDBACK_SURVEY_URL}`,
     '',
     'Solo sobre el laboratorio: esta encuesta valora solo tu experiencia en el laboratorio. Para comentarios sobre el portal de reservas, escribe a vcalero@ugr.es o godoy@go.ugr.es.',
     '',
