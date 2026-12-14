@@ -70,15 +70,8 @@ export function getGoogleIdentityDisplayName(user) {
   return String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim();
 }
 
-export function getSafeGoogleAvatarUrl(user) {
-  const idData = getGoogleIdentityData(user);
-  const raw = String(
-    idData?.avatar_url ||
-      idData?.picture ||
-      user?.user_metadata?.avatar_url ||
-      user?.user_metadata?.picture ||
-      ''
-  ).trim();
+export function sanitizeGoogleAvatarUrl(rawUrl) {
+  const raw = String(rawUrl || '').trim();
   if (!raw) return '';
   try {
     const parsed = new URL(raw);
@@ -90,6 +83,17 @@ export function getSafeGoogleAvatarUrl(user) {
   } catch {
     return '';
   }
+}
+
+export function getSafeGoogleAvatarUrl(user) {
+  const idData = getGoogleIdentityData(user);
+  return sanitizeGoogleAvatarUrl(
+    idData?.avatar_url ||
+      idData?.picture ||
+      user?.user_metadata?.avatar_url ||
+      user?.user_metadata?.picture ||
+      ''
+  );
 }
 
 export function renderUserAvatar(slotEl, fallbackEl, { avatarUrl = '', name = '', email = '' } = {}) {

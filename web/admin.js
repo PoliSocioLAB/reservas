@@ -7,6 +7,7 @@ import {
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
+  sanitizeGoogleAvatarUrl,
   renderUserAvatar,
   parseUtcDate,
   formatDateShortEs,
@@ -112,6 +113,7 @@ let lastFilteredHistory = [];
 let activeBlocksCount = 0;
 let currentUserEmail = '';
 let staffDirectory = {};
+let requesterAvatars = {};
 let activeManageBooking = null;
 
 const ROOM_LOCATIONS_SHORT = {
@@ -280,6 +282,52 @@ function createInlineCopyButton({
     }
   });
   return btn;
+}
+
+function createRequesterAvatar(name, email) {
+  const wrap = document.createElement('span');
+  wrap.className = 'admin-requester-avatar';
+
+  const fallback = document.createElement('span');
+  fallback.className = 'admin-requester-avatar-fallback';
+  fallback.setAttribute('aria-hidden', 'true');
+  fallback.textContent = (String(name || email || '?').trim().charAt(0) || '?').toUpperCase();
+  wrap.appendChild(fallback);
+
+  const key = String(email || '').trim().toLowerCase();
+  const safeUrl = sanitizeGoogleAvatarUrl(requesterAvatars[key] || '');
+  if (!safeUrl) return wrap;
+
+  const img = document.createElement('img');
+  img.className = 'admin-requester-avatar-img';
+  img.width = 28;
+  img.height = 28;
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.alt = '';
+  img.addEventListener(
+    'error',
+    () => {
+      img.remove();
+      fallback.hidden = false;
+    },
+    { once: true }
+  );
+  img.src = safeUrl;
+  fallback.hidden = true;
+  wrap.prepend(img);
+  return wrap;
+}
+
+function createRequesterChip(booking) {
+  const chip = document.createElement('span');
+  chip.className = 'admin-requester-chip';
+  chip.append(
+    createRequesterAvatar(booking.requester_name, booking.requester_email),
+    createNameCopyButton(booking.requester_name)
+  );
+  return chip;
 }
 
 function createNameCopyButton(name) {
@@ -587,12 +635,15 @@ function openManageBookingDialog(booking, { suggestedRoom = '' } = {}) {
 
   const line1 = document.createElement('div');
   line1.className = 'admin-dialog-compact-head';
+  const whoWrap = document.createElement('span');
+  whoWrap.className = 'admin-requester-chip';
   const who = document.createElement('strong');
   who.textContent = booking.requester_name;
+  whoWrap.append(createRequesterAvatar(booking.requester_name, booking.requester_email), who);
   const when = document.createElement('span');
   when.className = 'admin-row-schedule';
   when.textContent = `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
-  line1.append(who, when);
+  line1.append(whoWrap, when);
   summaryWrap.appendChild(line1);
 
   const line2 = document.createElement('p');
@@ -875,7 +926,7 @@ function renderPending() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    metaLine.append(createNameCopyButton(b.requester_name), createEmailCopyButton(b.requester_email));
+    metaLine.append(createRequesterChip(b), createEmailCopyButton(b.requester_email));
     if (b.created_at) {
       const created = document.createElement('span');
       created.className = 'admin-created-at';
@@ -1123,7 +1174,7 @@ function renderHistory() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    metaLine.append(createNameCopyButton(b.requester_name), createEmailCopyButton(b.requester_email));
+    metaLine.append(createRequesterChip(b), createEmailCopyButton(b.requester_email));
 
     const fullAttribution = formatReviewerAttribution(b, staffDirectory);
     const compactAttribution = formatReviewerCompact(b, staffDirectory);
@@ -1507,7 +1558,7 @@ async function renderHolidays() {
 }
 
 async function refreshData(statusMessage = '', statusKind = 'ok') {
-  const [pendingRes, historyRes, staffRes] = await Promise.all([
+  const [pendingRes, historyRes, staffRes, avatarsRes] = await Promise.all([
     supabase
       .from('bookings')
       .select('*')
@@ -1521,6 +1572,7 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
       .order('created_at', { ascending: false })
       .limit(300),
     supabase.from('staff_users').select('email, display_name'),
+    supabase.rpc('get_requester_avatars'),
   ]);
 
   if (pendingRes.error || historyRes.error) {
@@ -1534,6 +1586,15 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
       staffRes.data
         .filter((s) => s?.email)
         .map((s) => [s.email.toLowerCase(), s.display_name || s.email])
+    );
+  }
+
+  if (!avatarsRes.error && Array.isArray(avatarsRes.data)) {
+    requesterAvatars = Object.fromEntries(
+      avatarsRes.data
+        .filter((row) => row?.email && row?.avatar_url)
+        .map((row) => [row.email.toLowerCase(), sanitizeGoogleAvatarUrl(row.avatar_url)])
+        .filter(([, url]) => Boolean(url))
     );
   }
 
@@ -1566,6 +1627,7 @@ async function checkSession() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user?.email) {
     systemStatus.reset();
+    requesterAvatars = {};
     currentUserEmail = '';
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
@@ -1783,6 +1845,7 @@ $('logoutBtn').addEventListener('click', async () => {
   if (staffAccountMenu) staffAccountMenu.open = false;
   await supabase.auth.signOut();
   systemStatus.reset();
+  requesterAvatars = {};
   currentUserEmail = '';
   $('topbarStaffActions').hidden = true;
   $('adminPanel').hidden = true;

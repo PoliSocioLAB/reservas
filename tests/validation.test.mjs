@@ -7,6 +7,7 @@ import {
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
+  sanitizeGoogleAvatarUrl,
   computeConsecutiveHours,
   TEACHING_ROOM_ID,
   CUANTITATIVO_TEACHING_ROOM_ID,
@@ -1087,7 +1088,8 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
 
   const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
   assert.match(adminJs, /function createNameCopyButton/);
-  assert.match(adminJs, /createNameCopyButton\(b\.requester_name\)/);
+  assert.match(adminJs, /createNameCopyButton\(booking\.requester_name\)/);
+  assert.match(adminJs, /createRequesterChip\(b\)/);
   assert.match(adminJs, /function createCopySheetButton/);
 
   // Privacidad: nunca exponer plazos internos ni horarios laborales confidenciales en archivos públicos
@@ -1142,4 +1144,29 @@ test('encuesta orgánica post-uso: migración 022, plantilla UCIP, prefijo en Co
   assert.match(fnProcess, /get_bookings_due_for_feedback/);
   assert.match(fnProcess, /fetchMailRelayRemainingQuota/);
   assert.match(fnProcess, /FEEDBACK_MIN_QUOTA_HEADROOM/);
+});
+
+test('avatares de solicitantes en gestión: saneamiento estricto y migración 023 exclusiva de personal', () => {
+  assert.equal(
+    sanitizeGoogleAvatarUrl('https://lh3.googleusercontent.com/a/ACg8ocK=s96-c'),
+    'https://lh3.googleusercontent.com/a/ACg8ocK=s96-c'
+  );
+  assert.equal(sanitizeGoogleAvatarUrl('http://lh3.googleusercontent.com/a/insecure'), '');
+  assert.equal(sanitizeGoogleAvatarUrl('https://googleusercontent.com.evil.example/a.png'), '');
+  assert.equal(sanitizeGoogleAvatarUrl('javascript:alert(1)'), '');
+  assert.equal(sanitizeGoogleAvatarUrl(''), '');
+
+  const sql023 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/023_staff_requester_avatars.sql'),
+    'utf8'
+  );
+  assert.match(sql023, /create or replace function public\.get_requester_avatars\(\)/i);
+  assert.match(sql023, /if not public\.is_staff\(\)/i);
+  assert.match(sql023, /googleusercontent/i);
+  assert.match(sql023, /revoke all on function public\.get_requester_avatars\(\) from public, anon/i);
+
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminJs, /supabase\.rpc\('get_requester_avatars'\)/);
+  assert.match(adminJs, /sanitizeGoogleAvatarUrl/);
+  assert.match(adminJs, /img\.referrerPolicy = 'no-referrer'/);
 });

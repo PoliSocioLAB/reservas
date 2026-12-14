@@ -2917,8 +2917,53 @@ main {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+.admin-requester-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-requester-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 999px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: var(--rail);
+}
+
+.admin-requester-avatar-img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.admin-requester-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--surface-tint);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 750;
+  line-height: 1;
+}
+
 .admin-row-meta .admin-email-copy:first-child {
   margin-inline-start: -0.45rem;
+}
+
+.admin-requester-chip .admin-name-copy {
+  padding-inline: 0.35rem;
 }
 
 .admin-name-copy {
