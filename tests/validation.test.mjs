@@ -1149,3 +1149,85 @@ test('avatares de solicitantes en gestión: saneamiento estricto y migración 02
   assert.match(adminJs, /sanitizeGoogleAvatarUrl/);
   assert.match(adminJs, /img\.referrerPolicy = 'no-referrer'/);
 });
+
+test('Code.gs sincroniza reservas con la hoja de espacios respetando formato de Virginia y privacidad', async () => {
+  const vm = await import('node:vm');
+  const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
+  const ctx = {};
+  vm.runInNewContext(gs, ctx);
+
+  // Curso académico (septiembre inicia nuevo curso)
+  assert.equal(ctx.getAcademicYearCode_('2026-12-14'), '2627');
+  assert.equal(ctx.getAcademicYearCode_('2027-02-10'), '2627');
+  assert.equal(ctx.getAcademicYearCode_('2027-09-01'), '2728');
+
+  // Nomenclatura y colores exactos por laboratorio
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('RADIO', [])), { label: 'Lab.Radio', fontColor: '#38761D' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('CUALITATIVO1', [])), { label: 'Lab. Cualitativo, 1', fontColor: '#0000FF' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('C03', [])), { label: 'Lab. Cualitativo 2, puesto 3', fontColor: '#0000FF' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('C01', ['C01', 'C02'])), { label: 'Lab. Cualitativo 2, puesto 1 y 2', fontColor: '#0000FF' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('C02', ['C02', 'C03', 'C04', 'C05'])), { label: 'Lab. Cualitativo 2, puesto 2-5', fontColor: '#0000FF' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('CUALITATIVO2_DOCENCIA', [])), { label: 'Lab. Cualitativo 2 (sala completa)', fontColor: '#0000FF' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('Q04', [])), { label: 'Lab. Cuantitativo, puesto 4', fontColor: '#CC0000' });
+  assert.deepEqual(plain(ctx.formatSpaceForSheet_('CUANTITATIVO_DOCENCIA', [])), { label: 'Lab. Cuantitativo (sala completa)', fontColor: '#CC0000' });
+
+  // Categoría corta (col H) y detalle (col I)
+  assert.deepEqual(plain(ctx.extractUsageSummary_('Análisis con SPSS para comportamiento')), {
+    category: 'SPSS',
+    detail: 'Análisis con SPSS para comportamiento',
+  });
+  assert.deepEqual(plain(ctx.extractUsageSummary_('NVivo')), { category: 'NVivo', detail: '' });
+  assert.deepEqual(plain(ctx.extractUsageSummary_('Trabajo con Atlas.ti y NVivo del TFG')), {
+    category: 'Atlas.ti - NVivo',
+    detail: 'Trabajo con Atlas.ti y NVivo del TFG',
+  });
+  assert.deepEqual(plain(ctx.extractUsageSummary_('Grabación de podcast para asignatura de radio')), {
+    category: 'Grabación de podcast',
+    detail: 'Grabación de podcast para asignatura de radio',
+  });
+
+  // Protección contra inyección de fórmulas
+  assert.equal(ctx.sanitizeSheetText_('=IMPORTXML("http://evil")'), '\'=IMPORTXML("http://evil")');
+  assert.equal(ctx.sanitizeSheetText_('+SUM(A1:A2)'), '\'+SUM(A1:A2)');
+
+  // DeveloperMetadata ROW devuelve loc.getSheet() === null; debe resolverse vía loc.getRow().getSheet()
+  ctx.SpreadsheetApp = { DeveloperMetadataLocationType: { ROW: 'ROW' } };
+  const fakeSheet = { getName: () => 'Res.espacios 2627' };
+  const fakeSs = {
+    createDeveloperMetadataFinder: () => ({
+      withKey() { return this; },
+      withValue() { return this; },
+      withLocationType() { return this; },
+      find: () => [
+        {
+          getLocation: () => ({
+            getSheet: () => null,
+            getRow: () => ({ getSheet: () => fakeSheet, getRow: () => 218 }),
+          }),
+        },
+      ],
+    }),
+  };
+  const found = ctx.findBookingMetadataLocation_(fakeSs, '00000000-0000-4000-8000-000000000099');
+  assert.equal(found.sheet, fakeSheet);
+  assert.equal(found.row, 218);
+
+  // Coincidencia flexible de pestañas de curso académico ("Res.espacios 26/27", "Res. espacios  24/25", "Res.espacios 2627")
+  const s2627 = { getName: () => 'Res.espacios 26/27' };
+  const s2425 = { getName: () => 'Res. espacios  24/25' };
+  const ssTabs = { getSheets: () => [s2627, s2425] };
+  assert.equal(ctx.findAcademicYearSheet_(ssTabs, '2627', false), s2627);
+  assert.equal(ctx.findAcademicYearSheet_(ssTabs, '2425', false), s2425);
+  assert.equal(ctx.findAcademicYearSheet_(ssTabs, '2728', false), null);
+
+  // Privacidad: el ID de la hoja vive solo en Script Properties, nunca en el repositorio público
+  assert.match(gs, /getProperty\('BOOKINGS_SHEET_ID'\)/);
+  assert.doesNotMatch(gs, /spreadsheets\/d\//i);
+  const notifyBooking = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-booking/index.ts'),
+    'utf8'
+  );
+  assert.match(notifyBooking, /action:\s*'sync_sheet'/);
+  assert.doesNotMatch(notifyBooking, /spreadsheets\/d\//i);
+});

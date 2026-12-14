@@ -1022,7 +1022,13 @@ function renderPending() {
         let mailMsg = 'Correo automático enviado al solicitante.';
         let mailKind = 'ok';
         try {
-          await sendNotification(b.id);
+          const notifyRes = await sendNotification(b.id);
+          if (notifyRes?.sheetSync?.ok && ['inserted', 'updated', 'moved'].includes(notifyRes.sheetSync.action)) {
+            mailMsg = 'Correo automático enviado y reserva registrada en la hoja de espacios.';
+          } else if (notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped) {
+            mailMsg = `Correo enviado, pero no se pudo actualizar la hoja de espacios (${notifyRes.sheetSync.error}).`;
+            mailKind = 'error';
+          }
         } catch (mailErr) {
           mailMsg = `Reserva marcada como ${STATUS_LABELS[decision] || decision}, pero falló el envío automático del correo (${mailErr.message}). Reinténtalo desde «Agenda e historial».`;
           mailKind = 'error';
@@ -1287,8 +1293,19 @@ function renderHistory() {
           });
           if (error) throw new Error(error.message);
           try {
-            await sendNotification(b.id);
-            await refreshData('Reserva cancelada y aviso enviado al solicitante.', 'ok');
+            const notifyRes = await sendNotification(b.id);
+            const sheetNote =
+              notifyRes?.sheetSync?.ok && notifyRes.sheetSync.action === 'deleted'
+                ? ' y fila eliminada de la hoja de espacios.'
+                : '.';
+            const sheetWarn =
+              notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped;
+            await refreshData(
+              sheetWarn
+                ? `Reserva cancelada y aviso enviado, pero no se pudo borrar de la hoja (${notifyRes.sheetSync.error}).`
+                : `Reserva cancelada, aviso enviado al solicitante${sheetNote}`,
+              sheetWarn ? 'error' : 'ok'
+            );
           } catch (mailErr) {
             await refreshData(
               `Reserva cancelada, pero falló el correo (${mailErr.message}). Reinténtalo con «Reenviar correo».`,
@@ -1915,7 +1932,13 @@ $('manageBookingForm')?.addEventListener('submit', async (event) => {
     let msg = `Reserva aprobada en ${data?.resource_label || ROOM_NAMES[targetRoom]} y correo enviado al solicitante.`;
     let kind = 'ok';
     try {
-      await sendNotification(booking.id);
+      const notifyRes = await sendNotification(booking.id);
+      if (notifyRes?.sheetSync?.ok && ['inserted', 'updated', 'moved'].includes(notifyRes.sheetSync.action)) {
+        msg = `Reserva aprobada en ${data?.resource_label || ROOM_NAMES[targetRoom]}, correo enviado y hoja de espacios actualizada.`;
+      } else if (notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped) {
+        msg = `Reserva aprobada y correo enviado, pero no se pudo actualizar la hoja de espacios (${notifyRes.sheetSync.error}).`;
+        kind = 'error';
+      }
     } catch (mailErr) {
       msg = `Reserva actualizada en ${data?.resource_label || ROOM_NAMES[targetRoom]}, pero falló el correo (${mailErr.message}). Reinténtalo con «Reenviar correo».`;
       kind = 'error';

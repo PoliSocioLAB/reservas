@@ -162,6 +162,52 @@ async function sendViaMailRelay(params: {
   }
 }
 
+async function syncBookingSheetViaRelay(params: {
+  relayUrl: string;
+  relaySecret: string;
+  booking: {
+    id: string;
+    status: string;
+    date: string;
+    start: string;
+    end: string;
+    resource_id: string;
+    seat_ids: string[];
+    requester_name: string;
+    requester_email: string;
+    contact_email: string;
+    purpose: string;
+  };
+}): Promise<{ ok: boolean; action?: string; sheet?: string; row?: number; skipped?: boolean; error?: string }> {
+  try {
+    const res = await fetch(params.relayUrl, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        secret: params.relaySecret,
+        action: 'sync_sheet',
+        booking: params.booking,
+      }),
+    });
+    const raw = await res.text();
+    const parsed = JSON.parse(raw);
+    if (!res.ok || !parsed?.ok) {
+      return {
+        ok: false,
+        skipped: Boolean(parsed?.skipped),
+        error: parsed?.error || `HTTP ${res.status}`,
+      };
+    }
+    return parsed;
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Error sincronizando la hoja de cálculo.',
+    };
+  }
+}
+
 async function sendViaBrevo(params: {
   apiKey: string;
   fromEmail: string;
@@ -430,6 +476,35 @@ Deno.serve(async (req) => {
       });
     }
 
+    let sheetSync:
+      | { ok: boolean; action?: string; sheet?: string; row?: number; skipped?: boolean; error?: string }
+      | null = null;
+    const shouldSyncSheet = hasRelay && (booking.status === 'APROBADA' || booking.status === 'CANCELADA');
+    const runSheetSync = async () => {
+      if (!shouldSyncSheet) return null;
+      const result = await syncBookingSheetViaRelay({
+        relayUrl,
+        relaySecret,
+        booking: {
+          id: booking.id,
+          status: booking.status,
+          date: booking.booking_date,
+          start: formatTimeShort(booking.start_time),
+          end: formatTimeShort(booking.end_time),
+          resource_id: booking.resource_id,
+          seat_ids: seatIds,
+          requester_name: booking.requester_name,
+          requester_email: booking.requester_email,
+          contact_email: ccEmail || booking.requester_email,
+          purpose: booking.purpose || '',
+        },
+      });
+      if (!result.ok && !result.skipped) {
+        console.error('Error sincronizando hoja de reservas:', result.error);
+      }
+      return result;
+    };
+
     try {
       if (hasRelay) {
         await sendViaMailRelay({
@@ -483,7 +558,9 @@ Deno.serve(async (req) => {
         .eq('id', booking.id);
       await recordMailOutcome(adminClient, true);
 
-      return new Response(JSON.stringify({ ok: true }), {
+      sheetSync = await runSheetSync();
+
+      return new Response(JSON.stringify({ ok: true, sheetSync }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     } catch (sendErr) {
@@ -493,7 +570,8 @@ Deno.serve(async (req) => {
         .from('bookings')
         .update({ mail_status: 'ERROR', mail_error: errMsg.slice(0, 200) })
         .eq('id', booking.id);
-      return new Response(JSON.stringify({ ok: false, error: errMsg }), {
+      sheetSync = await runSheetSync();
+      return new Response(JSON.stringify({ ok: false, error: errMsg, sheetSync }), {
         status: 502,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
