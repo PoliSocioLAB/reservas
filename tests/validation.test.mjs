@@ -567,7 +567,7 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   assert.match(tpl, /logo-facultad-color\.png/);
   assert.match(
     tpl,
-    /Recuerda que debes pasar por Conserjería para registrar la entrada y salida del Laboratorio\./
+    /Recuerda que debes pasar por conserjería para registrar la entrada y salida del laboratorio\./
   );
   assert.doesNotMatch(tpl, /Adjuntamos el archivo de calendario/);
   assert.doesNotMatch(tpl, /Tu turno en PoliSocioLAB está confirmado/);

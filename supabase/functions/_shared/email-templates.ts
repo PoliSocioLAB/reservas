@@ -299,7 +299,7 @@ export function buildBookingStatusEmail(booking: {
       badge: { label: 'Aprobada', bg: '#E7F4EF', border: '#9FD4C3', color: '#0B5542' },
       callout: {
         label: 'Acceso al laboratorio',
-        text: 'Recuerda que debes pasar por Conserjería para registrar la entrada y salida del Laboratorio.',
+        text: 'Recuerda que debes pasar por conserjería para registrar la entrada y salida del laboratorio.',
       },
       noteLabel: 'Observación del personal',
       action: { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' },
