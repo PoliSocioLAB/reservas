@@ -760,7 +760,8 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
   if (diffDays === 0) {
     return {
       kind: 'today',
-      text: 'Reserva para hoy: requiere confirmación manual por correo. Espera el aviso de aprobación antes de acudir al laboratorio.',
+      title: 'Sin confirmación inmediata',
+      text: 'Al ser para hoy, es posible que no dé tiempo a revisarla antes del turno. No acudas al laboratorio hasta recibir el correo de aprobación.',
     };
   }
   const todayDow = todayUtc.getUTCDay(); // 0=dom, 5=vie, 6=sáb
@@ -769,7 +770,8 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
   if (isNextWeekday) {
     return {
       kind: 'soon',
-      text: 'Fecha muy próxima: la reserva requiere confirmación manual y solo quedará activa cuando recibas el correo de aprobación.',
+      title: 'Sin confirmación inmediata',
+      text: 'Al ser una fecha muy próxima, es posible que no dé tiempo a revisarla antes del turno. No acudas al laboratorio hasta recibir el correo de aprobación.',
     };
   }
   return null;

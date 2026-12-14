@@ -1029,13 +1029,16 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
     state.canRequestWholeRoom && isPooledRoom(slot.room) && slot.available.length > 1;
   if (requestModeField) requestModeField.hidden = !canPickSeats;
   const shortNoticeBox = $('shortNoticeHint');
+  const shortNoticeTitle = $('shortNoticeHintTitle');
   const shortNoticeText = $('shortNoticeHintText');
-  if (shortNoticeBox && shortNoticeText) {
+  if (shortNoticeBox && shortNoticeTitle && shortNoticeText) {
     const shortNotice = classifyShortNoticeBooking(slot.date, state.today || formatMadridToday());
     if (shortNotice) {
+      shortNoticeTitle.textContent = shortNotice.title;
       shortNoticeText.textContent = shortNotice.text;
       shortNoticeBox.hidden = false;
     } else {
+      shortNoticeTitle.textContent = '';
       shortNoticeText.textContent = '';
       shortNoticeBox.hidden = true;
     }

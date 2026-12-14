@@ -3622,29 +3622,50 @@ dialog.request-dialog {
 .dialog-short-notice {
   display: flex;
   align-items: flex-start;
-  gap: 0.6rem;
-  margin-top: 0.75rem;
-  padding: 0.7rem 0.85rem;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+  padding: 0.78rem 0.9rem;
   border-radius: var(--radius-md);
-  background: var(--surface-tint);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.45;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-line);
+  color: var(--warn-ink);
 }
 
 .dialog-short-notice[hidden] {
   display: none;
 }
 
-.dialog-short-notice svg {
+.dialog-short-notice-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.55rem;
+  block-size: 1.55rem;
+  border-radius: 999px;
+  background: light-dark(rgb(122 65 6 / 0.12), rgb(242 184 94 / 0.18));
+  color: var(--warn-ink);
   flex-shrink: 0;
-  margin-top: 0.12rem;
-  color: var(--brand);
+  margin-top: 0.05rem;
 }
 
-.dialog-short-notice p {
-  margin: 0;
+.dialog-short-notice-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.dialog-short-notice-title {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.3;
+  color: var(--warn-ink);
+}
+
+.dialog-short-notice-text {
+  margin: 0.2rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink);
 }
 
 .hint-below {
