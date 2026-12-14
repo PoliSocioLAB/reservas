@@ -14,6 +14,7 @@ import {
   addDays,
   mondayOf,
   computeConsecutiveHours,
+  meetsBookingLeadTime,
   formatMadridToday,
   formatDateLongEs,
   formatWeekdayShortEs,
@@ -252,6 +253,7 @@ function buildDemoAvailability(requestedDate) {
     for (let h = 8; h < 21; h++) {
       const start = String(h).padStart(2, '0') + ':00';
       const end = String(h + 1).padStart(2, '0') + ':00';
+      if (!meetsBookingLeadTime(date, start)) continue;
       for (const r of rooms) {
         const available = [];
         let bookedCount = 0;
@@ -644,13 +646,18 @@ function renderSelectedRoomSlots() {
   const list = state.slots.filter((s) => s.room === roomKey);
   const isCapacityPool = isPooledRoom(roomKey);
 
+  const isToday = state.date === state.today;
   const isoDay = state.date ? new Date(state.date + 'T00:00:00Z').getUTCDay() || 7 : 1;
-  const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && state.date === state.today;
+  const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && isToday;
 
   const summary = $('slotsSummary');
-  summary.hidden = list.length > 0 && !isCapacityPool;
+  summary.hidden = list.length > 0 && !isCapacityPool && !isToday;
   summary.textContent = list.length
-    ? 'Hasta 10 plazas por franja'
+    ? isCapacityPool
+      ? isToday
+        ? 'Hasta 10 plazas · Mín. 1 h de antelación'
+        : 'Hasta 10 plazas por franja'
+      : 'Mín. 1 h de antelación'
     : state.holidayName
       ? `Festivo · ${state.holidayName}`
       : isTodayEnded
@@ -670,7 +677,7 @@ function renderSelectedRoomSlots() {
     copy.textContent = state.holidayName
       ? 'Los laboratorios permanecen cerrados los días festivos en Granada.'
       : isTodayEnded
-        ? 'El último turno comienza a las 20:00 (lunes a viernes, de 08:00 a 21:00).'
+        ? 'Las reservas requieren al menos 1 hora de antelación; el último turno comienza a las 20:00 (lunes a viernes, de 08:00 a 21:00).'
         : 'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
     empty.append(title, copy);
 
@@ -1002,6 +1009,15 @@ function updateRequestMode() {
 }
 
 function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {}) {
+  if (!meetsBookingLeadTime(slot.date, slot.start)) {
+    if ($('requestDialog').open) $('requestDialog').close();
+    loadDay(
+      slot.date,
+      'Las reservas deben solicitarse con al menos 1 hora de antelación. Se han actualizado las franjas disponibles.',
+      'error'
+    );
+    return;
+  }
   state.activeSlot = slot;
   $('requestForm').reset();
   if (initialPurpose) {
@@ -1485,6 +1501,13 @@ $('requestForm').addEventListener('submit', async (event) => {
     return;
   }
 
+  const slot = state.activeSlot;
+  if (!slot || !meetsBookingLeadTime(slot.date, slot.start)) {
+    errBox.textContent = 'Las reservas deben solicitarse con al menos 1 hora de antelación. Cierra esta ventana para elegir una franja posterior.';
+    errBox.hidden = false;
+    return;
+  }
+
   const submitBtn = $('submitRequest');
   const cancelBtn = $('cancelRequest');
   const prevLabel = submitBtn.textContent;
@@ -1494,7 +1517,6 @@ $('requestForm').addEventListener('submit', async (event) => {
   submitBtn.textContent = 'Enviando…';
 
   try {
-    const slot = state.activeSlot;
     const hours = Number($('duration').value);
     const seatCount =
       isPooledRoom(slot.room) && state.canRequestWholeRoom ? state.selectedSeatCount : 1;

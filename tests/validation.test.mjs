@@ -23,6 +23,7 @@ import {
   classifyRelativeDate,
   buildBookingsCsv,
   formatReviewerAttribution,
+  meetsBookingLeadTime,
   isBookingUpcoming,
 } from '../web/shared.js';
 
@@ -953,4 +954,30 @@ test('Las acciones de una reserva expiran al comenzar el turno en Madrid', () =>
       assert.equal(isBookingUpcoming(booking, new Date(start + delta)), delta < 0);
     }
   }
+});
+
+test('Exige al menos 1 hora de antelación en Madrid (incluyendo fronteras y cambio de hora) y migración 020', () => {
+  // Invierno (CET +01): turno 10:00 Madrid = 09:00 UTC -> límite exacto 08:00 UTC (09:00 Madrid)
+  assert.equal(meetsBookingLeadTime('2026-12-14', '10:00', new Date('2026-12-14T08:00:00.000Z')), true);
+  assert.equal(meetsBookingLeadTime('2026-12-14', '10:00', new Date('2026-12-14T08:00:00.001Z')), false);
+  assert.equal(meetsBookingLeadTime('2026-12-14', '10:00', new Date('2026-12-14T08:00:01.000Z')), false);
+  assert.equal(meetsBookingLeadTime('2026-12-14', '11:00', new Date('2026-12-14T08:32:00.000Z')), true);
+
+  // Verano (CEST +02): turno 10:00 Madrid = 08:00 UTC -> límite exacto 07:00 UTC (09:00 Madrid)
+  assert.equal(meetsBookingLeadTime('2026-06-15', '10:00', new Date('2026-06-15T07:00:00.000Z')), true);
+  assert.equal(meetsBookingLeadTime('2026-06-15', '10:00', new Date('2026-06-15T07:00:01.000Z')), false);
+
+  // Cruce de medianoche y cambio de hora (primavera 2026-03-29: 02:00 -> 03:00)
+  assert.equal(meetsBookingLeadTime('2026-12-14', '08:00', new Date('2026-12-13T22:30:00.000Z')), true);
+  assert.equal(meetsBookingLeadTime('2026-03-29', '03:00', new Date('2026-03-29T00:30:00.000Z')), false);
+  assert.equal(meetsBookingLeadTime('2026-03-29', '04:00', new Date('2026-03-29T00:30:00.000Z')), true);
+
+  // Migración 020 actualiza tanto get_public_availability como submit_booking_request
+  const sql020 = fs.readFileSync(path.join(root, 'supabase/migrations/020_min_booking_lead_time.sql'), 'utf8');
+  assert.match(sql020, /create or replace function public\.get_public_availability/i);
+  assert.match(sql020, /create or replace function public\.submit_booking_request/i);
+  assert.match(sql020, /interval '1 hour'/i);
+  assert.match(sql020, /al menos 1 hora de antelación/);
+  assert.match(sql020, /revoke all on function public\.get_public_availability\(date\) from public, anon/i);
+  assert.match(sql020, /revoke all on function public\.submit_booking_request\(/i);
 });

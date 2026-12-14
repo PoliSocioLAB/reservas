@@ -738,6 +738,40 @@ export function formatReviewerAttribution(booking, staffMap = {}) {
   return when ? `${verb} por ${name} el ${when}` : `${verb} por ${name}`;
 }
 
+export const MIN_BOOKING_LEAD_MINUTES = 60;
+
+export function meetsBookingLeadTime(
+  dateIso,
+  startTime,
+  now = new Date(),
+  minLeadMinutes = MIN_BOOKING_LEAD_MINUTES
+) {
+  const date = String(dateIso || '');
+  const start = String(startTime || '').slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(start)) return false;
+
+  const cutoffMs = now.getTime() + Math.max(0, Number(minLeadMinutes) || 0) * 60_000;
+  // Redondeo al segundo superior para que 59 min 59,5 s nunca pase como >= 60 min.
+  const cutoffInstant = new Date(Math.ceil(cutoffMs / 1000) * 1000);
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(cutoffInstant);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const cutoffDate = `${map.year}-${map.month}-${map.day}`;
+  const cutoffHms = `${map.hour === '24' ? '00' : map.hour}:${map.minute}:${map.second}`;
+  if (date > cutoffDate) return true;
+  if (date < cutoffDate) return false;
+  return `${start}:00` >= cutoffHms;
+}
+
 export function isBookingUpcoming(booking, now = new Date()) {
   const date = String(booking?.booking_date || '');
   const start = String(booking?.start_time || '').slice(0, 5);
