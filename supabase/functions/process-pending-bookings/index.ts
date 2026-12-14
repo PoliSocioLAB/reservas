@@ -190,7 +190,7 @@ Deno.serve(async (req) => {
     const relayUrl = Deno.env.get('MAIL_RELAY_URL') || '';
     const relaySecret = Deno.env.get('MAIL_RELAY_SECRET') || '';
     const fromName =
-      Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
+      Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB - Facultad de Ciencias Políticas y Sociología';
     const replyTo = Deno.env.get('MAIL_REPLY_TO') || 'vcalero@ugr.es';
     const staffNotifyEmail = (Deno.env.get('STAFF_NOTIFY_EMAIL') || 'vcalero@ugr.es')
       .trim()

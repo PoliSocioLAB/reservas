@@ -126,7 +126,7 @@
     return getMode();
   }
 
-  // Ciclo de 3 estados (Automático · Claro · Oscuro) con cambio visual inmediato en el 1.er toque.
+  // Ciclo de 3 estados (Automático, Claro, Oscuro) con cambio visual inmediato en el 1.er toque.
   function toggleScheme() {
     const nextStored = getNextStored();
     writeStored(nextStored);

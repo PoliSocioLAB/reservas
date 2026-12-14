@@ -469,7 +469,7 @@ export function formatSlotOccupancyDetail({ bookedCount = 0, blockedCount = 0 } 
   if (blockedCount > 0) {
     parts.push(`${blockedCount} ${blockedCount === 1 ? 'bloqueada' : 'bloqueadas'}`);
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 function normalizeMatchText(value) {

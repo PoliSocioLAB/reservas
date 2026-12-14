@@ -57,7 +57,7 @@ const BOOKINGS_PAGE_SIZE = 12;
 const SPACE_META = {
   RADIO: {
     name: ROOM_NAMES.RADIO,
-    location: 'Planta 1 · Ala B',
+    location: 'Planta 1, ala B',
     summary: 'Primera planta, ala B. Estudio de locución, edición de audio y grabación con croma.',
     caption: 'Cabina de locución, control de audio y croma.',
     placeholder: 'Ej.: grabación de podcast de asignatura, programa de radio, vídeo en croma…',
@@ -69,7 +69,7 @@ const SPACE_META = {
   },
   CUALITATIVO1: {
     name: ROOM_NAMES.CUALITATIVO1,
-    location: 'Planta 2 · Aula 27',
+    location: 'Planta 2, aula 27',
     summary: 'Segunda planta, aula 27. Sala para entrevistas y grupos de discusión, con grabación y pantalla de 65".',
     caption: 'Sala de entrevistas y grupos de discusión.',
     placeholder: 'Ej.: grupo de discusión de TFG, entrevista en profundidad de asignatura…',
@@ -81,7 +81,7 @@ const SPACE_META = {
   },
   CUALITATIVO2: {
     name: ROOM_NAMES.CUALITATIVO2,
-    location: 'Planta 2 · Aula 27',
+    location: 'Planta 2, aula 27',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 27. Equipos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
     caption: 'NVivo, ATLAS.ti y DaVinci Resolve.',
@@ -95,7 +95,7 @@ const SPACE_META = {
   },
   CUANTITATIVO: {
     name: ROOM_NAMES.CUANTITATIVO,
-    location: 'Planta 2 · Aula 29',
+    location: 'Planta 2, aula 29',
     subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 29. SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
     caption: 'CATI, SPSS, Stata, RStudio, Gephi y Orange.',
@@ -417,7 +417,7 @@ function showAuthGate(message = '', kind = 'info') {
   $('homeLink')?.removeAttribute('aria-current');
   $('myBookingsLink').removeAttribute('aria-current');
   clearMyBookings();
-  document.title = 'Reservas de laboratorios · PoliSocioLAB (UGR)';
+  document.title = 'Reservas de laboratorios | PoliSocioLAB (UGR)';
   if ($('requestDialog').open) $('requestDialog').close();
   setStatus(message, kind);
 }
@@ -433,7 +433,7 @@ function renderActiveView({ focusHeading = false } = {}) {
     bookingsLink.setAttribute('aria-current', 'page');
     $('spacePicker').hidden = true;
     $('appContent').hidden = true;
-    document.title = 'Mis reservas · PoliSocioLAB (UGR)';
+    document.title = 'Mis reservas | PoliSocioLAB (UGR)';
     if (focusHeading) $('myBookingsTitle').focus();
     return;
   }
@@ -463,7 +463,7 @@ function renderActiveView({ focusHeading = false } = {}) {
     }
     if (focusHeading) $('detailSpaceTitle').focus();
   } else {
-    document.title = 'Reservas de laboratorios · PoliSocioLAB (UGR)';
+    document.title = 'Reservas de laboratorios | PoliSocioLAB (UGR)';
     if (focusHeading) $('spacePickerTitle').focus();
   }
 }
@@ -561,7 +561,7 @@ function updateRoomHeader() {
   const detailInfo = $('detailSpaceInfo');
   detailInfo.href = roomInfo.href;
   detailInfo.setAttribute('aria-label', roomInfo.getAttribute('aria-label'));
-  document.title = `${meta.name} · PoliSocioLAB (UGR)`;
+  document.title = `${meta.name} | PoliSocioLAB (UGR)`;
 }
 
 function renderWeek() {
@@ -658,7 +658,7 @@ function renderSelectedRoomSlots() {
       ? 'Hasta 10 plazas por franja'
       : ''
     : state.holidayName
-      ? `Festivo · ${state.holidayName}`
+      ? `Festivo: ${state.holidayName}`
       : isTodayEnded
         ? 'Horario de hoy finalizado'
         : 'Cerrado este día';
@@ -668,7 +668,7 @@ function renderSelectedRoomSlots() {
     empty.className = 'empty-state';
     const title = document.createElement('strong');
     title.textContent = state.holidayName
-      ? `Festivo · ${state.holidayName}`
+      ? `Festivo: ${state.holidayName}`
       : isTodayEnded
         ? 'No quedan turnos disponibles hoy'
         : 'Cerrado este día';
@@ -1654,7 +1654,7 @@ $('today').addEventListener('click', () => loadDay(state.today));
 $('refresh').addEventListener('click', () => loadDay(state.date));
 const datePicker = enhanceDateInput($('date'), {
   markWeekends: true,
-  footerNote: 'L–V · 08:00–21:00',
+  footerNote: 'L–V, 08:00–21:00',
   getHolidays: () => state.holidays,
 });
 

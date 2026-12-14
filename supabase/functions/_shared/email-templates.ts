@@ -240,7 +240,7 @@ function renderInstitutionalEmail(params: {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${escapeHtml(params.heading)} · PoliSocioLAB</title>
+  <title>${escapeHtml(params.heading)} | PoliSocioLAB</title>
 </head>
 <body style="margin:0;padding:0;background-color:#F4F5F7;color:#171B20;font-family:${FONT_SANS};-webkit-text-size-adjust:100%;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(params.preheader)}</div>
@@ -285,7 +285,7 @@ function renderInstitutionalEmail(params: {
           </tr>
           <tr>
             <td style="background-color:#EAECEF;border-top:1px solid #D4D8E0;padding:14px 24px;">
-              <div style="font-size:12px;line-height:1.45;color:#4C525C;">PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada</div>
+              <div style="font-size:12px;line-height:1.45;color:#4C525C;">PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)</div>
               <div style="font-size:11px;line-height:1.4;color:#4C525C;margin-top:4px;">Referencia: <span style="font-family:${FONT_MONO};">${escapeHtml(params.referenceId)}</span></div>
             </td>
           </tr>
@@ -328,7 +328,7 @@ export function buildBookingStatusEmail(booking: {
     }
   > = {
     APROBADA: {
-      subject: `Reserva aprobada · ${cleanLabel} (${dateShort} ${start}–${end})`,
+      subject: `Reserva aprobada: ${cleanLabel} (${dateShort}, ${start}–${end})`,
       heading: 'Reserva aprobada',
       lead: 'Hemos aprobado tu solicitud de reserva.',
       badge: { label: 'Aprobada', bg: '#E7F4EF', border: '#9FD4C3', color: '#0B5542' },
@@ -340,7 +340,7 @@ export function buildBookingStatusEmail(booking: {
       action: { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' },
     },
     RECHAZADA: {
-      subject: `Solicitud rechazada · ${cleanLabel} (${dateShort} ${start}–${end})`,
+      subject: `Solicitud rechazada: ${cleanLabel} (${dateShort}, ${start}–${end})`,
       heading: 'Solicitud no aprobada',
       lead: 'No hemos podido aprobar esta solicitud de reserva.',
       badge: { label: 'Rechazada', bg: '#FDECEC', border: '#E8B4B4', color: '#9B1C1C' },
@@ -348,7 +348,7 @@ export function buildBookingStatusEmail(booking: {
       action: { label: 'Consultar otros horarios', href: PORTAL_URL, variant: 'secondary' },
     },
     CANCELADA: {
-      subject: `Reserva cancelada · ${cleanLabel} (${dateShort} ${start}–${end})`,
+      subject: `Reserva cancelada: ${cleanLabel} (${dateShort}, ${start}–${end})`,
       heading: 'Reserva cancelada',
       lead: 'Esta reserva ha sido cancelada por el personal de la facultad.',
       badge: { label: 'Cancelada', bg: '#EAECEF', border: '#D4D8E0', color: '#4C525C' },
@@ -356,7 +356,7 @@ export function buildBookingStatusEmail(booking: {
       action: { label: 'Consultar otros horarios', href: PORTAL_URL, variant: 'secondary' },
     },
     CADUCADA: {
-      subject: `Reserva cancelada · Solicitud no confirmada (${cleanLabel}, ${dateShort} ${start}–${end})`,
+      subject: `Reserva cancelada: solicitud no confirmada (${cleanLabel}, ${dateShort}, ${start}–${end})`,
       heading: 'Solicitud no confirmada a tiempo',
       lead: 'Tu solicitud no ha podido confirmarse antes del inicio del turno y ha quedado sin efecto. Si sigues necesitando el laboratorio, puedes solicitar otra franja desde el portal.',
       badge: { label: 'Caducada', bg: '#EAECEF', border: '#D4D8E0', color: '#4C525C' },
@@ -387,7 +387,7 @@ export function buildBookingStatusEmail(booking: {
       ? ''
       : rawNote;
   const html = renderInstitutionalEmail({
-    preheader: `${booking.resource_label} · ${dateLong}, ${start}–${end}`,
+    preheader: `${booking.resource_label}: ${dateLong}, ${start}–${end}`,
     heading: meta.heading,
     badge: meta.badge,
     greeting: `Hola, ${booking.requester_name}:`,
@@ -417,7 +417,7 @@ export function buildBookingStatusEmail(booking: {
     '',
     `${meta.action.label}: ${meta.action.href}`,
     '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+    'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ]
     .filter(Boolean)
     .join('\n');
@@ -444,7 +444,7 @@ export function buildStaffAlertEmail(
   const end = formatTimeShort(booking.end_time);
   const cleanLabel = stripHeaderControls(booking.resource_label);
 
-  const subject = `Nueva solicitud de reserva · ${cleanLabel} (${dateShort} ${start}–${end})`;
+  const subject = `Nueva solicitud de reserva: ${cleanLabel} (${dateShort}, ${start}–${end})`;
 
   const requesterHtml =
     `<strong>${escapeHtml(booking.requester_name)}</strong><br>` +
@@ -486,7 +486,7 @@ export function buildStaffAlertEmail(
     '',
     `Panel de gestión: ${adminUrl}`,
     '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+    'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ]
     .filter(Boolean)
     .join('\n');
@@ -524,8 +524,8 @@ export function buildStaffDigestEmail(
   const isUrgent = options.mode === 'urgent';
 
   const subject = isUrgent
-    ? `Nueva solicitud de reserva · ${total} ${total === 1 ? 'pendiente próxima' : 'pendientes próximas'} (${dateShort})`
-    : `Nueva solicitud de reserva · Resumen: ${total} ${total === 1 ? 'pendiente' : 'pendientes'}${urgentCount ? ` (${urgentCount} ${urgentCount === 1 ? 'próxima' : 'próximas'})` : ''} (${dateShort})`;
+    ? `Nueva solicitud de reserva: ${total} ${total === 1 ? 'pendiente próxima' : 'pendientes próximas'} (${dateShort})`
+    : `Nueva solicitud de reserva: resumen de ${total} ${total === 1 ? 'pendiente' : 'pendientes'}${urgentCount ? ` (${urgentCount} ${urgentCount === 1 ? 'próxima' : 'próximas'})` : ''} (${dateShort})`;
 
   const heading = isUrgent
     ? 'Solicitudes pendientes próximas'
@@ -549,7 +549,7 @@ export function buildStaffDigestEmail(
     const shortDate = formatDateShortEs(b.booking_date);
     const isToday = b.booking_date === options.todayIso;
     const isNear = !isToday && b.booking_date <= options.urgentCutoffIso;
-    const dayTag = isToday ? ' · HOY' : isNear ? ' · Próxima' : '';
+    const dayTag = isToday ? ' (HOY)' : isNear ? ' (Próxima)' : '';
     const loc = ROOM_LOCATIONS_DIGEST[b.room] || '';
     const cleanPurpose = String(b.purpose || '').trim();
     const shortPurpose =
@@ -557,7 +557,7 @@ export function buildStaffDigestEmail(
 
     const valueParts = [
       `<strong>${escapeHtml(b.resource_label)}</strong>${loc ? ` <span style="color:#4C525C;">(${escapeHtml(loc)})</span>` : ''}`,
-      `${escapeHtml(b.requester_name)} · <a href="mailto:${escapeHtml(b.requester_email)}" style="color:#A63C06;text-decoration:underline;">${escapeHtml(b.requester_email)}</a>`,
+      `${escapeHtml(b.requester_name)} (<a href="mailto:${escapeHtml(b.requester_email)}" style="color:#A63C06;text-decoration:underline;">${escapeHtml(b.requester_email)}</a>)`,
     ];
     if (shortPurpose) {
       valueParts.push(`<span style="color:#4C525C;">${escapeHtml(shortPurpose)}</span>`);
@@ -603,14 +603,14 @@ export function buildStaffDigestEmail(
       const cleanPurpose = String(b.purpose || '').trim();
       const shortPurpose =
         cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
-      return `- ${shortDate} ${start}–${end}${dayTag} · ${b.resource_label}${loc} · ${b.requester_name} (${b.requester_email})${shortPurpose ? ` — ${shortPurpose}` : ''}`;
+      return `- ${shortDate} ${start}–${end}${dayTag}: ${b.resource_label}${loc}, ${b.requester_name} (${b.requester_email})${shortPurpose ? ` - ${shortPurpose}` : ''}`;
     }),
     overflow > 0 ? `… y ${overflow} solicitudes más en el panel de gestión.` : '',
     '',
     `Panel de gestión: ${adminUrl}`,
     '',
     'Las solicitudes sin confirmar caducan automáticamente 30 minutos antes del inicio del turno con aviso al solicitante.',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+    'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ];
 
   return {
@@ -633,7 +633,7 @@ export function buildPostVisitFeedbackEmail(booking: {
   const start = formatTimeShort(booking.start_time);
   const end = formatTimeShort(booking.end_time);
 
-  const subject = `¿Qué tal tu experiencia en PoliSocioLAB? · ${cleanLabel}`;
+  const subject = `¿Qué tal tu experiencia en PoliSocioLAB? (${cleanLabel})`;
   const lead = `Gracias por visitar el ${booking.resource_label} (${dateShort}, ${start}–${end}).`;
 
   const ratingCardHtml = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;border-collapse:separate;border-spacing:0;background-color:#F9FAFB;border:1px solid #D4D8E0;border-radius:8px;">
@@ -680,7 +680,7 @@ export function buildPostVisitFeedbackEmail(booking: {
     '',
     'Solo sobre el laboratorio: esta encuesta valora solo tu experiencia en el laboratorio. Para comentarios sobre el portal de reservas, escribe a vcalero@ugr.es o godoy@go.ugr.es.',
     '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+    'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ].join('\n');
 
   return { subject, html, text };
@@ -712,8 +712,8 @@ export function buildBookingReminderEmail(params: {
   );
 
   const subject = single
-    ? `Recordatorio de reserva · ${stripHeaderControls(single.resource_label)} (mañana ${formatTimeShort(single.start_time)}–${formatTimeShort(single.end_time)})`
-    : `Recordatorio de reserva · ${list.length} turnos mañana (${dateShort})`;
+    ? `Recordatorio de reserva: ${stripHeaderControls(single.resource_label)} (mañana, ${formatTimeShort(single.start_time)}–${formatTimeShort(single.end_time)})`
+    : `Recordatorio de reserva: ${list.length} turnos mañana (${dateShort})`;
 
   const heading = single ? 'Recordatorio de tu reserva' : 'Recordatorio de tus reservas';
   const lead = single
@@ -771,7 +771,7 @@ export function buildBookingReminderEmail(params: {
     '',
     ...list.map(
       (b) =>
-        `- ${formatTimeShort(b.start_time)}–${formatTimeShort(b.end_time)} · ${b.resource_label}${b.purpose ? ` (${b.purpose})` : ''}`
+        `- ${formatTimeShort(b.start_time)}–${formatTimeShort(b.end_time)}: ${b.resource_label}${b.purpose ? ` (${b.purpose})` : ''}`
     ),
     '',
     `${callout.label}: ${callout.text}`,
@@ -780,7 +780,7 @@ export function buildBookingReminderEmail(params: {
     footnote,
     `Ver mis reservas: ${MY_BOOKINGS_URL}`,
     '',
-    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+    'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ];
 
   return { subject, html, text: textLines.filter((line) => line !== undefined).join('\n') };

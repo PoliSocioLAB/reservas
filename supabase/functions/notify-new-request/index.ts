@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
 
     const relayUrl = Deno.env.get('MAIL_RELAY_URL') || '';
     const relaySecret = Deno.env.get('MAIL_RELAY_SECRET') || '';
-    const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
+    const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB - Facultad de Ciencias Políticas y Sociología';
     const staffNotifyEmail = (Deno.env.get('STAFF_NOTIFY_EMAIL') || 'vcalero@ugr.es').trim().toLowerCase();
     const adminUrl =
       Deno.env.get('ADMIN_PANEL_URL') || 'https://polisociolab.github.io/reservas/admin.html';

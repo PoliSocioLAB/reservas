@@ -106,7 +106,7 @@ function createHarness({ systemDark = false, initialStored = null, throwStorage 
   };
 }
 
-test('ciclo explícito de 3 estados (Auto · Claro · Oscuro) con cambio inmediato en el 1.er toque', () => {
+test('ciclo explícito de 3 estados (Auto, Claro, Oscuro) con cambio inmediato en el 1.er toque', () => {
   // SO oscuro: Auto (oscuro) -> Claro -> Oscuro (fijo) -> Auto
   const h = createHarness({ systemDark: true });
   assert.equal(h.api.getMode(), 'auto');

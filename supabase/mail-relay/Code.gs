@@ -3,15 +3,15 @@
 // y limita destinatarios (*ugr.es), prefijos de asunto institucionales y tasa por minuto.
 
 const ALLOWED_SUBJECT_PREFIXES_ = [
-  'Reserva aprobada · ',
-  'Solicitud rechazada · ',
-  'Reserva cancelada · ',
-  'Nueva solicitud de reserva · ',
-  '¿Qué tal tu experiencia en PoliSocioLAB? · ',
-  'Recordatorio de reserva · ',
+  'Reserva aprobada: ',
+  'Solicitud rechazada: ',
+  'Reserva cancelada: ',
+  'Nueva solicitud de reserva: ',
+  '¿Qué tal tu experiencia en PoliSocioLAB? ',
+  'Recordatorio de reserva: ',
 ];
 
-const FIXED_SENDER_NAME_ = 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
+const FIXED_SENDER_NAME_ = 'PoliSocioLAB - Facultad de Ciencias Políticas y Sociología';
 const MAX_EMAILS_PER_MINUTE_ = 20;
 const BOOKING_META_KEY_ = 'polisociolab_booking_id';
 

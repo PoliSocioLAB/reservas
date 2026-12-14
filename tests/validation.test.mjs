@@ -420,12 +420,12 @@ test('diferencia franjas libres, reservadas, bloqueadas, mixtas y respaldo sin d
     10
   );
   assert.equal(partial.state, 'AVAILABLE');
-  assert.equal(formatSlotOccupancyDetail(partial), '5 reservadas · 3 bloqueadas');
+  assert.equal(formatSlotOccupancyDetail(partial), '5 reservadas, 3 bloqueadas');
 
   const mixedFull = classifySlotOccupancy({ available: [], booked_count: 6, blocked_count: 4 }, 10);
   assert.equal(mixedFull.state, 'MIXTO');
-  assert.equal(formatSlotOccupancyDetail(mixedFull), '6 reservadas · 4 bloqueadas');
-  assert.equal(formatSlotOccupancyDetail({ bookedCount: 1, blockedCount: 1 }), '1 reservada · 1 bloqueada');
+  assert.equal(formatSlotOccupancyDetail(mixedFull), '6 reservadas, 4 bloqueadas');
+  assert.equal(formatSlotOccupancyDetail({ bookedCount: 1, blockedCount: 1 }), '1 reservada, 1 bloqueada');
 
   const sqlBlocked = fs.readFileSync(
     path.join(root, 'supabase/migrations/011_slot_blocked_status.sql'),
@@ -582,12 +582,12 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   assert.doesNotMatch(tpl, /#f37020|#f8fafc|#0f172a/i);
   // Prefijos exactos aceptados por Code.gs
   for (const prefix of [
-    'Reserva aprobada · ',
-    'Solicitud rechazada · ',
-    'Reserva cancelada · ',
-    'Nueva solicitud de reserva · ',
-    '¿Qué tal tu experiencia en PoliSocioLAB? · ',
-    'Recordatorio de reserva · ',
+    'Reserva aprobada: ',
+    'Solicitud rechazada: ',
+    'Reserva cancelada: ',
+    'Nueva solicitud de reserva: ',
+    '¿Qué tal tu experiencia en PoliSocioLAB? ',
+    'Recordatorio de reserva: ',
   ]) {
     assert.ok(tpl.includes(prefix), `Falta prefijo de asunto permitido: ${prefix}`);
   }
@@ -1068,9 +1068,9 @@ test('caducidad automática, aviso contextual en fechas próximas, ficha copiabl
     path.join(root, 'supabase/functions/_shared/email-templates.ts'),
     'utf8'
   );
-  assert.match(tpl, /CADUCADA:\s*\{[\s\S]*?subject:\s*`Reserva cancelada · /);
+  assert.match(tpl, /CADUCADA:\s*\{[\s\S]*?subject:\s*`Reserva cancelada: /);
   assert.match(tpl, /export function buildStaffDigestEmail/);
-  assert.match(tpl, /Nueva solicitud de reserva · /);
+  assert.match(tpl, /Nueva solicitud de reserva: /);
 
   const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
   assert.match(adminJs, /function createNameCopyButton/);
@@ -1111,7 +1111,7 @@ test('encuesta orgánica post-uso: migración 022, plantilla UCIP, prefijo en Co
   );
 
   const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
-  assert.match(gs, /'¿Qué tal tu experiencia en PoliSocioLAB\? · '/);
+  assert.match(gs, /'¿Qué tal tu experiencia en PoliSocioLAB\? '/);
 
   const tpl = fs.readFileSync(
     path.join(root, 'supabase/functions/_shared/email-templates.ts'),
@@ -1256,11 +1256,11 @@ test('recordatorio orgánico de reservas: migración 024, plantilla, prefijo en 
     'utf8'
   );
   assert.match(tpl, /export function buildBookingReminderEmail/);
-  assert.match(tpl, /Recordatorio de reserva · /);
+  assert.match(tpl, /Recordatorio de reserva: /);
   assert.match(tpl, /Si al final no vas a poder acudir, responde a este correo/);
 
   const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
-  assert.match(gs, /'Recordatorio de reserva · '/);
+  assert.match(gs, /'Recordatorio de reserva: '/);
 
   const fnProcess = fs.readFileSync(
     path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
@@ -1270,4 +1270,29 @@ test('recordatorio orgánico de reservas: migración 024, plantilla, prefijo en 
   assert.match(fnProcess, /REMINDER_MIN_QUOTA_HEADROOM/);
   assert.match(fnProcess, /REMINDER_START_MINUTE = 18 \* 60/);
   assert.match(fnProcess, /buildBookingReminderEmail/);
+});
+
+test('ni la web ni los correos usan el separador de punto medio (·)', () => {
+  const files = [
+    'web/index.html',
+    'web/admin.html',
+    'web/calendario.html',
+    'web/privacidad.html',
+    'web/404.html',
+    'web/app.js',
+    'web/admin.js',
+    'web/calendario.js',
+    'web/shared.js',
+    'web/theme.js',
+    'web/styles.css',
+    'supabase/functions/_shared/email-templates.ts',
+    'supabase/functions/notify-booking/index.ts',
+    'supabase/functions/notify-new-request/index.ts',
+    'supabase/functions/process-pending-bookings/index.ts',
+    'supabase/mail-relay/Code.gs',
+  ];
+  for (const rel of files) {
+    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.doesNotMatch(content, /·|&middot;|&#183;/i, `${rel} no debe usar punto medio`);
+  }
 });

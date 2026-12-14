@@ -104,7 +104,7 @@ function buildIcs(booking: {
     `DTSTAMP:${stamp}`,
     `DTSTART;TZID=Europe/Madrid:${ymd}T${startHm}`,
     `DTEND;TZID=Europe/Madrid:${ymd}T${endHm}`,
-    `SUMMARY:PoliSocioLAB · ${safeLabel}`,
+    `SUMMARY:PoliSocioLAB: ${safeLabel}`,
     'LOCATION:Facultad de Ciencias Políticas y Sociología\\, Universidad de Granada',
     `DESCRIPTION:${desc}`,
     'END:VEVENT',
@@ -454,7 +454,7 @@ Deno.serve(async (req) => {
     const relayUrl = Deno.env.get('MAIL_RELAY_URL') || '';
     const relaySecret = Deno.env.get('MAIL_RELAY_SECRET') || '';
     const fromEmail = Deno.env.get('MAIL_FROM_EMAIL') || '';
-    const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
+    const fromName = Deno.env.get('MAIL_FROM_NAME') || 'PoliSocioLAB - Facultad de Ciencias Políticas y Sociología';
     const replyTo = Deno.env.get('MAIL_REPLY_TO') || 'vcalero@ugr.es';
     const brevoKey = Deno.env.get('BREVO_API_KEY') || '';
     const resendKey = Deno.env.get('RESEND_API_KEY') || '';
