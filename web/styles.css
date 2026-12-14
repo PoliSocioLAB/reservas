@@ -463,8 +463,8 @@ code {
 }
 
 .theme-toggle {
-  min-inline-size: 5.75rem;
-  padding: 0.45rem 0.75rem;
+  min-inline-size: 2.75rem;
+  padding: 0.45rem;
   flex-shrink: 0;
 }
 
@@ -472,7 +472,6 @@ code {
   display: none;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
 }
 
 .theme-state-auto {
@@ -4201,19 +4200,19 @@ dialog.request-dialog {
   .topbar-brand {
     order: 1;
     margin-inline-end: auto;
-    gap: 0.45rem;
+    gap: 0.55rem;
   }
 
   .faculty-emblem {
-    padding-inline-end: 0.45rem;
+    padding-inline-end: 0.55rem;
   }
 
   .faculty-logo {
-    width: 5.15rem;
+    width: 6.25rem;
   }
 
   .brand-wordmark {
-    font-size: 0.96875rem;
+    font-size: 1.0625rem;
   }
 
   .brand-subtitle {
@@ -4227,15 +4226,10 @@ dialog.request-dialog {
 
   .theme-toggle {
     order: 2;
-    inline-size: auto;
-    min-inline-size: 5rem;
+    inline-size: 2.5rem;
+    min-inline-size: 2.5rem;
     min-height: 2.5rem;
-    padding: 0.35rem 0.5rem;
-    font-size: 0.78125rem;
-  }
-
-  .theme-option {
-    gap: 0.25rem;
+    padding: 0;
   }
 
   .account-menu {
@@ -4589,7 +4583,7 @@ dialog.request-dialog {
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 400px) {
   .topbar-brand {
     gap: 0.45rem;
   }
@@ -4604,16 +4598,6 @@ dialog.request-dialog {
 
   .brand-wordmark {
     font-size: 0.96875rem;
-  }
-
-  .theme-toggle {
-    inline-size: 2.5rem;
-    min-inline-size: 2.5rem;
-    padding: 0;
-  }
-
-  .theme-label {
-    display: none;
   }
 
   .session-controls .topbar-btn {
