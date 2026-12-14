@@ -38,6 +38,41 @@
     return currentStored || getSystemScheme();
   }
 
+  function getMode() {
+    return currentStored || 'auto';
+  }
+
+  function getNextStored() {
+    const system = getSystemScheme();
+    const opposite = system === 'dark' ? 'light' : 'dark';
+    if (currentStored === null) return opposite;
+    if (currentStored === opposite) return system;
+    return null;
+  }
+
+  function describeToggleState() {
+    const resolvedEs = getResolvedScheme() === 'dark' ? 'oscuro' : 'claro';
+    const next = getNextStored();
+    const nextAction = next === null
+      ? 'volver a automático'
+      : `cambiar a ${next === 'dark' ? 'oscuro' : 'claro'}`;
+    if (currentStored === null) {
+      return `Auto (sistema: ${resolvedEs}). Pulsa para ${nextAction}`;
+    }
+    if (currentStored === 'light') {
+      return `Claro. Pulsa para ${nextAction}`;
+    }
+    return `Oscuro. Pulsa para ${nextAction}`;
+  }
+
+  function syncToggleButtons() {
+    const label = describeToggleState();
+    for (const button of document.querySelectorAll('[data-theme-toggle]')) {
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+    }
+  }
+
   function syncThemeColorMeta(stored) {
     const metas = document.querySelectorAll('meta[name="theme-color"]');
     if (!metas.length) return;
@@ -72,17 +107,28 @@
       meta.setAttribute('content', content);
     }
     syncThemeColorMeta(currentStored);
+    syncToggleButtons();
     if (emit) {
       window.dispatchEvent(new CustomEvent('polisociolab:themechange', {
-        detail: { stored: currentStored, resolved: getResolvedScheme() },
+        detail: {
+          mode: getMode(),
+          stored: currentStored,
+          resolved: getResolvedScheme(),
+        },
       }));
     }
   }
 
-  // Estrategia de dos estados con vuelta automática al sistema (estándar web moderno).
+  function setMode(mode) {
+    const nextStored = mode === 'auto' ? null : normalize(mode);
+    writeStored(nextStored);
+    applyScheme(nextStored, { emit: true });
+    return getMode();
+  }
+
+  // Ciclo de 3 estados (Automático · Claro · Oscuro) con cambio visual inmediato en el 1.er toque.
   function toggleScheme() {
-    const target = getResolvedScheme() === 'dark' ? 'light' : 'dark';
-    const nextStored = target === getSystemScheme() ? null : target;
+    const nextStored = getNextStored();
     writeStored(nextStored);
     applyScheme(nextStored, { emit: true });
     return getResolvedScheme();
@@ -97,6 +143,7 @@
       button.dataset.themeBound = '1';
       button.addEventListener('click', toggleScheme);
     }
+    syncToggleButtons();
   }
 
   if (document.readyState === 'loading') {
@@ -107,6 +154,7 @@
 
   if (media) {
     const onSystemChange = () => {
+      syncToggleButtons();
       // Nunca borrar una preferencia fijada manualmente cuando el SO cambia de tema.
       if (!currentStored) applyScheme(null, { emit: true });
     };
@@ -120,8 +168,10 @@
   });
 
   window.poliSocioTheme = {
+    getMode,
     getStored: () => currentStored,
     getResolved: getResolvedScheme,
+    setMode,
     toggle: toggleScheme,
   };
 })();

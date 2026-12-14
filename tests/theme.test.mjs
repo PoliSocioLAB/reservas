@@ -36,7 +36,10 @@ function createHarness({ systemDark = false, initialStored = null, throwStorage 
   const dispatched = [];
   const buttonListeners = [];
   const button = {
+    attrs: {},
     dataset: {},
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
     addEventListener(type, fn) { if (type === 'click') buttonListeners.push(fn); },
   };
 
@@ -86,6 +89,7 @@ function createHarness({ systemDark = false, initialStored = null, throwStorage 
 
   return {
     api: sandbox.window.poliSocioTheme,
+    button,
     store,
     colorSchemeMeta,
     lightThemeMeta,
@@ -102,59 +106,73 @@ function createHarness({ systemDark = false, initialStored = null, throwStorage 
   };
 }
 
-test('sigue prefers-color-scheme por defecto y vuelve al sistema al alternar de nuevo', () => {
+test('ciclo explícito de 3 estados (Auto · Claro · Oscuro) con cambio inmediato en el 1.er toque', () => {
+  // SO oscuro: Auto (oscuro) -> Claro -> Oscuro (fijo) -> Auto
   const h = createHarness({ systemDark: true });
-  assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light dark');
+  assert.equal(h.api.getMode(), 'auto');
   assert.equal(h.api.getResolved(), 'dark');
-  assert.equal(h.api.getStored(), null);
+  assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light dark');
+  assert.match(h.button.getAttribute('aria-label'), /^Auto/);
 
-  // 1) El usuario cambia a claro con SO en oscuro -> guarda "light" y fija theme-color claro
+  // 1.er toque: cambia visualmente a Claro
   h.clickToggle();
+  assert.equal(h.api.getMode(), 'light');
+  assert.equal(h.api.getResolved(), 'light');
   assert.equal(h.store.get('polisociolab-color-scheme'), 'light');
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light');
   assert.equal(h.lightThemeMeta.getAttribute('content'), '#FFFFFF');
   assert.equal(h.darkThemeMeta.getAttribute('content'), '#FFFFFF');
-  assert.equal(h.api.getResolved(), 'light');
+  assert.match(h.button.getAttribute('aria-label'), /^Claro/);
 
-  // 2) Si el SO cambia mientras el usuario fijó claro, se respeta la preferencia manual
-  h.setSystemDark(false);
-  assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light');
-  assert.equal(h.store.get('polisociolab-color-scheme'), 'light');
-
-  // 3) Al volver a pulsar con SO ahora claro -> pasa a oscuro y guarda "dark"
+  // 2.º toque: fija Oscuro explícitamente
   h.clickToggle();
+  assert.equal(h.api.getMode(), 'dark');
+  assert.equal(h.api.getResolved(), 'dark');
   assert.equal(h.store.get('polisociolab-color-scheme'), 'dark');
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'dark');
   assert.equal(h.lightThemeMeta.getAttribute('content'), '#181D24');
   assert.equal(h.darkThemeMeta.getAttribute('content'), '#181D24');
+  assert.match(h.button.getAttribute('aria-label'), /^Oscuro/);
 
-  // 4) Al volver a pulsar (coincide con SO claro) -> limpia almacenamiento y restaura "light dark"
+  // Si el SO cambia a claro mientras Oscuro está fijado, se respeta Oscuro
+  h.setSystemDark(false);
+  assert.equal(h.api.getMode(), 'dark');
+  assert.equal(h.api.getResolved(), 'dark');
+
+  // Con SO ya en claro, volver a pulsar desde Oscuro pasa a Claro y luego a Auto
   h.clickToggle();
+  assert.equal(h.api.getMode(), 'light');
+  h.clickToggle();
+  assert.equal(h.api.getMode(), 'auto');
   assert.equal(h.store.has('polisociolab-color-scheme'), false);
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light dark');
   assert.equal(h.lightThemeMeta.getAttribute('content'), '#FFFFFF');
   assert.equal(h.darkThemeMeta.getAttribute('content'), '#181D24');
 
-  // 5) Siguiendo al sistema, un cambio del SO a oscuro actualiza resuelto y emite evento
+  // En Auto, un cambio del SO a oscuro actualiza resuelto y emite evento
   const prevEvents = h.dispatched.length;
   h.setSystemDark(true);
   assert.equal(h.api.getResolved(), 'dark');
   assert.equal(h.dispatched.length, prevEvents + 1);
-  assert.equal(h.dispatched.at(-1).detail.resolved, 'dark');
+  assert.equal(h.dispatched.at(-1).detail.mode, 'auto');
 
-  // 6) Sincronización entre pestañas mediante evento storage
+  // Sincronización entre pestañas mediante evento storage
   h.store.set('polisociolab-color-scheme', 'light');
   h.triggerStorage('polisociolab-color-scheme');
+  assert.equal(h.api.getMode(), 'light');
   assert.equal(h.colorSchemeMeta.getAttribute('content'), 'light');
-  assert.equal(h.api.getResolved(), 'light');
 });
 
-test('el modo oscuro estándar tolera almacenamiento bloqueado y cumple CSP en todas las páginas', () => {
+test('el ciclo de 3 estados tolera almacenamiento bloqueado y cumple CSP en todas las páginas', () => {
   const h = createHarness({ systemDark: false, throwStorage: true });
+  assert.equal(h.api.getMode(), 'auto');
   assert.equal(h.api.getResolved(), 'light');
   h.clickToggle();
-  assert.equal(h.api.getResolved(), 'dark');
-  assert.equal(h.colorSchemeMeta.getAttribute('content'), 'dark');
+  assert.equal(h.api.getMode(), 'dark');
+  h.clickToggle();
+  assert.equal(h.api.getMode(), 'light');
+  h.clickToggle();
+  assert.equal(h.api.getMode(), 'auto');
 
   assert.doesNotMatch(themeSource, /\.innerHTML\s*=/);
   assert.doesNotMatch(themeSource, /\.style\./);

@@ -463,37 +463,33 @@ code {
 }
 
 .theme-toggle {
-  min-inline-size: 2.75rem;
-  padding: 0.45rem;
+  min-inline-size: 5.75rem;
+  padding: 0.45rem 0.75rem;
   flex-shrink: 0;
 }
 
 .theme-option {
-  display: inline-flex;
+  display: none;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
 }
 
-.theme-to-light {
-  display: none;
-}
-
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-dark {
-  display: none;
-}
-
-:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-to-light {
+.theme-state-auto {
   display: inline-flex;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-dark {
-    display: none;
-  }
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-state-auto,
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-state-auto {
+  display: none;
+}
 
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-to-light {
-    display: inline-flex;
-  }
+:root:has(> head > meta[name="color-scheme"][content="light"]) .theme-state-light {
+  display: inline-flex;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-state-dark {
+  display: inline-flex;
 }
 
 .session-controls {
@@ -4205,19 +4201,19 @@ dialog.request-dialog {
   .topbar-brand {
     order: 1;
     margin-inline-end: auto;
-    gap: 0.55rem;
+    gap: 0.45rem;
   }
 
   .faculty-emblem {
-    padding-inline-end: 0.55rem;
+    padding-inline-end: 0.45rem;
   }
 
   .faculty-logo {
-    width: 6.25rem;
+    width: 5.15rem;
   }
 
   .brand-wordmark {
-    font-size: 1.0625rem;
+    font-size: 0.96875rem;
   }
 
   .brand-subtitle {
@@ -4231,10 +4227,15 @@ dialog.request-dialog {
 
   .theme-toggle {
     order: 2;
-    inline-size: 2.5rem;
-    min-inline-size: 2.5rem;
+    inline-size: auto;
+    min-inline-size: 5rem;
     min-height: 2.5rem;
-    padding: 0;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.78125rem;
+  }
+
+  .theme-option {
+    gap: 0.25rem;
   }
 
   .account-menu {
@@ -4588,7 +4589,7 @@ dialog.request-dialog {
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 380px) {
   .topbar-brand {
     gap: 0.45rem;
   }
@@ -4603,6 +4604,16 @@ dialog.request-dialog {
 
   .brand-wordmark {
     font-size: 0.96875rem;
+  }
+
+  .theme-toggle {
+    inline-size: 2.5rem;
+    min-inline-size: 2.5rem;
+    padding: 0;
+  }
+
+  .theme-label {
+    display: none;
   }
 
   .session-controls .topbar-btn {
