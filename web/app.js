@@ -652,13 +652,11 @@ function renderSelectedRoomSlots() {
   const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && isToday;
 
   const summary = $('slotsSummary');
-  summary.hidden = list.length > 0 && !isCapacityPool && !isToday;
+  summary.hidden = list.length > 0 && !isCapacityPool;
   summary.textContent = list.length
     ? isCapacityPool
-      ? isToday
-        ? 'Hasta 10 plazas · Mín. 1 h de antelación'
-        : 'Hasta 10 plazas por franja'
-      : 'Mín. 1 h de antelación'
+      ? 'Hasta 10 plazas por franja'
+      : ''
     : state.holidayName
       ? `Festivo · ${state.holidayName}`
       : isTodayEnded
