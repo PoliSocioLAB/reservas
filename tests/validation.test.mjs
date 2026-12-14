@@ -587,6 +587,7 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
     'Reserva cancelada · ',
     'Nueva solicitud de reserva · ',
     '¿Qué tal tu experiencia en PoliSocioLAB? · ',
+    'Recordatorio de reserva · ',
   ]) {
     assert.ok(tpl.includes(prefix), `Falta prefijo de asunto permitido: ${prefix}`);
   }
@@ -1236,4 +1237,37 @@ test('Code.gs sincroniza reservas con la hoja de espacios respetando formato de 
   );
   assert.match(notifyBooking, /action:\s*'sync_sheet'/);
   assert.doesNotMatch(notifyBooking, /spreadsheets\/d\//i);
+});
+
+test('recordatorio orgánico de reservas: migración 024, plantilla, prefijo en Code.gs y límites de cuota', () => {
+  const sql024 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/024_booking_reminders.sql'),
+    'utf8'
+  );
+  assert.match(sql024, /create table if not exists public\.reminder_config/i);
+  assert.match(sql024, /min_lead_hours integer not null default 48/i);
+  assert.match(sql024, /create table if not exists public\.reminder_email_log/i);
+  assert.match(sql024, /unique \(requester_email, booking_date\)/i);
+  assert.match(sql024, /create or replace function public\.get_bookings_due_for_reminder/i);
+  assert.match(sql024, /revoke all on function public\.get_bookings_due_for_reminder/i);
+
+  const tpl = fs.readFileSync(
+    path.join(root, 'supabase/functions/_shared/email-templates.ts'),
+    'utf8'
+  );
+  assert.match(tpl, /export function buildBookingReminderEmail/);
+  assert.match(tpl, /Recordatorio de reserva · /);
+  assert.match(tpl, /Si al final no vas a poder acudir, responde a este correo/);
+
+  const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
+  assert.match(gs, /'Recordatorio de reserva · '/);
+
+  const fnProcess = fs.readFileSync(
+    path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
+    'utf8'
+  );
+  assert.match(fnProcess, /get_bookings_due_for_reminder/);
+  assert.match(fnProcess, /REMINDER_MIN_QUOTA_HEADROOM/);
+  assert.match(fnProcess, /REMINDER_START_MINUTE = 18 \* 60/);
+  assert.match(fnProcess, /buildBookingReminderEmail/);
 });

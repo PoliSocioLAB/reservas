@@ -8,11 +8,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 import {
+  buildBookingReminderEmail,
   buildBookingStatusEmail,
   buildPostVisitFeedbackEmail,
   buildStaffDigestEmail,
   getAlternativeUgrEmail,
   type DigestBookingRow,
+  type ReminderBookingItem,
 } from '../_shared/email-templates.ts';
 
 const DEFAULT_EXPIRE_MINUTES = 30;
@@ -21,6 +23,10 @@ const FEEDBACK_MIN_QUOTA_HEADROOM = 25;
 const FEEDBACK_BATCH_LIMIT = 5;
 const FEEDBACK_START_MINUTE = 9 * 60; // 09:00 Europe/Madrid
 const FEEDBACK_END_MINUTE = 21 * 60; // 21:00 Europe/Madrid
+const REMINDER_MIN_QUOTA_HEADROOM = 20;
+const REMINDER_BATCH_LIMIT = 15;
+const REMINDER_START_MINUTE = 18 * 60; // 18:00 Europe/Madrid (víspera)
+const REMINDER_END_MINUTE = 21 * 60; // 21:00 Europe/Madrid
 
 function timingSafeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder();
@@ -456,6 +462,107 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 4. Recordatorio orgánico la víspera (18:00–20:59 Madrid) para reservas aprobadas con >= 48 h de antelación
+    let remindersSent = 0;
+    let remindersSkippedLowQuota = false;
+    const tomorrowIso = addIsoDays(madrid.isoDate, 1);
+
+    if (
+      hasRelay &&
+      getIsoDay(tomorrowIso) <= 5 &&
+      madrid.minutesOfDay >= REMINDER_START_MINUTE &&
+      madrid.minutesOfDay < REMINDER_END_MINUTE
+    ) {
+      const { data: dueReminders, error: remErr } = await adminClient.rpc(
+        'get_bookings_due_for_reminder',
+        { p_target_date: tomorrowIso, p_limit: REMINDER_BATCH_LIMIT }
+      );
+
+      if (remErr) {
+        console.error('Error en get_bookings_due_for_reminder:', remErr.message);
+      } else if (Array.isArray(dueReminders) && dueReminders.length > 0) {
+        let remainingQuota = await fetchMailRelayRemainingQuota({ relayUrl, relaySecret });
+        if (remainingQuota !== null && remainingQuota < REMINDER_MIN_QUOTA_HEADROOM) {
+          remindersSkippedLowQuota = true;
+        } else {
+          // Agrupar todas las reservas de mañana por persona para enviar un único correo
+          const byUser = new Map<
+            string,
+            { requester_name: string; booking_date: string; bookings: ReminderBookingItem[] }
+          >();
+          for (const row of dueReminders) {
+            const cleanEmail = String(row.requester_email || '').trim().toLowerCase();
+            if (!cleanEmail || !row.booking_id) continue;
+            let entry = byUser.get(cleanEmail);
+            if (!entry) {
+              entry = {
+                requester_name: row.requester_name,
+                booking_date: row.booking_date,
+                bookings: [],
+              };
+              byUser.set(cleanEmail, entry);
+            }
+            entry.bookings.push({
+              id: row.booking_id,
+              resource_id: row.resource_id,
+              resource_label: row.resource_label || row.resource_id,
+              booking_date: row.booking_date,
+              start_time: row.start_time,
+              end_time: row.end_time,
+              purpose: row.purpose || '',
+            });
+          }
+
+          for (const [cleanEmail, group] of byUser.entries()) {
+            const ccEmail = getAlternativeUgrEmail(cleanEmail);
+            const cost = ccEmail && ccEmail !== cleanEmail ? 2 : 1;
+            if (remainingQuota !== null && remainingQuota - cost < REMINDER_MIN_QUOTA_HEADROOM) {
+              remindersSkippedLowQuota = true;
+              break;
+            }
+
+            const bookingIds = group.bookings.map((b) => b.id);
+            const { error: claimErr } = await adminClient.from('reminder_email_log').insert({
+              requester_email: cleanEmail,
+              booking_date: group.booking_date,
+              booking_ids: bookingIds,
+            });
+            if (claimErr) {
+              if (claimErr.code === '23505') continue;
+              console.error('Error registrando reminder_email_log:', claimErr.message);
+              continue;
+            }
+
+            const { subject, html, text } = buildBookingReminderEmail(group);
+            try {
+              await sendViaMailRelay({
+                relayUrl,
+                relaySecret,
+                fromName,
+                replyTo,
+                toEmail: cleanEmail,
+                ccEmail,
+                subject,
+                html,
+                text,
+              });
+              await recordMailOutcome(adminClient, true);
+              if (remainingQuota !== null) remainingQuota -= cost;
+              remindersSent++;
+            } catch (sendRemErr) {
+              await recordMailOutcome(adminClient, false);
+              console.error('Error enviando recordatorio de reserva:', sendRemErr);
+              await adminClient
+                .from('reminder_email_log')
+                .delete()
+                .eq('requester_email', cleanEmail)
+                .eq('booking_date', group.booking_date);
+            }
+          }
+        }
+      }
+    }
+
     return new Response(
       JSON.stringify({
         ok: true,
@@ -465,6 +572,8 @@ Deno.serve(async (req) => {
         digestSent,
         feedbackSent,
         feedbackSkippedLowQuota,
+        remindersSent,
+        remindersSkippedLowQuota,
       }),
       { headers: { 'Content-Type': 'application/json' } }
     );

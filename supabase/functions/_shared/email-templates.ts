@@ -685,3 +685,103 @@ export function buildPostVisitFeedbackEmail(booking: {
 
   return { subject, html, text };
 }
+
+export interface ReminderBookingItem {
+  id: string;
+  resource_id?: string;
+  resource_label: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  purpose?: string;
+}
+
+export function buildBookingReminderEmail(params: {
+  requester_name: string;
+  booking_date: string;
+  bookings: ReminderBookingItem[];
+}): { subject: string; html: string; text: string } {
+  const list = params.bookings;
+  const single = list.length === 1 ? list[0] : null;
+  const dateShort = formatDateShortEs(params.booking_date);
+  const dateLong = formatDateLongEs(params.booking_date);
+  const hasRadio = list.some(
+    (b) =>
+      String(b.resource_id || '').trim().toUpperCase() === 'RADIO' ||
+      /\bradio\b/i.test(b.resource_label)
+  );
+
+  const subject = single
+    ? `Recordatorio de reserva · ${stripHeaderControls(single.resource_label)} (mañana ${formatTimeShort(single.start_time)}–${formatTimeShort(single.end_time)})`
+    : `Recordatorio de reserva · ${list.length} turnos mañana (${dateShort})`;
+
+  const heading = single ? 'Recordatorio de tu reserva' : 'Recordatorio de tus reservas';
+  const lead = single
+    ? `Te recordamos que mañana, ${dateLong}, tienes reserva en PoliSocioLAB.`
+    : `Te recordamos que mañana, ${dateLong}, tienes ${list.length} reservas en PoliSocioLAB.`;
+
+  const rows: LedgerRow[] = single
+    ? [
+        { label: 'Espacio', valueHtml: escapeHtml(single.resource_label), strong: true },
+        { label: 'Fecha', valueHtml: escapeHtml(dateLong), strong: true, tabular: true },
+        {
+          label: 'Horario',
+          valueHtml: `${escapeHtml(formatTimeShort(single.start_time))} – ${escapeHtml(formatTimeShort(single.end_time))}`,
+          strong: true,
+          tabular: true,
+        },
+        ...(single.purpose ? [{ label: 'Actividad', valueHtml: escapeHtml(single.purpose) }] : []),
+      ]
+    : list.map((b) => {
+        const slot = `${formatTimeShort(b.start_time)} – ${formatTimeShort(b.end_time)}`;
+        const detail = b.purpose
+          ? `${escapeHtml(b.resource_label)}<br><span style="font-size:13px;font-weight:400;color:#4C525C;">${escapeHtml(b.purpose)}</span>`
+          : escapeHtml(b.resource_label);
+        return { label: slot, valueHtml: detail, strong: true, tabular: true };
+      });
+
+  const radioTutorials = hasRadio ? buildRadioTutorialsBlock() : null;
+  const callout = {
+    label: 'Acceso al laboratorio',
+    text: 'Recuerda que debes pasar por conserjería para registrar la entrada y salida del laboratorio.',
+  };
+  const footnote =
+    'Si al final no vas a poder acudir, responde a este correo para que podamos liberar el espacio.';
+
+  const html = renderInstitutionalEmail({
+    preheader: single
+      ? `Mañana: ${single.resource_label} (${formatTimeShort(single.start_time)}–${formatTimeShort(single.end_time)}).`
+      : `Mañana tienes ${list.length} reservas en PoliSocioLAB.`,
+    heading,
+    greeting: `Hola, ${params.requester_name}:`,
+    lead,
+    rows,
+    callout,
+    customBlockHtml: radioTutorials?.html,
+    action: { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' },
+    footnote,
+    referenceId: list[0]?.id || `reminder-${params.booking_date}`,
+  });
+
+  const textLines = [
+    heading,
+    '',
+    `Hola, ${params.requester_name}:`,
+    lead,
+    '',
+    ...list.map(
+      (b) =>
+        `- ${formatTimeShort(b.start_time)}–${formatTimeShort(b.end_time)} · ${b.resource_label}${b.purpose ? ` (${b.purpose})` : ''}`
+    ),
+    '',
+    `${callout.label}: ${callout.text}`,
+    radioTutorials ? radioTutorials.text : '',
+    '',
+    footnote,
+    `Ver mis reservas: ${MY_BOOKINGS_URL}`,
+    '',
+    'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología · Universidad de Granada',
+  ];
+
+  return { subject, html, text: textLines.filter((line) => line !== undefined).join('\n') };
+}

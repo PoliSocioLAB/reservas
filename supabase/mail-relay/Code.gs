@@ -8,6 +8,7 @@ const ALLOWED_SUBJECT_PREFIXES_ = [
   'Reserva cancelada · ',
   'Nueva solicitud de reserva · ',
   '¿Qué tal tu experiencia en PoliSocioLAB? · ',
+  'Recordatorio de reserva · ',
 ];
 
 const FIXED_SENDER_NAME_ = 'PoliSocioLAB · Facultad de Ciencias Políticas y Sociología';
