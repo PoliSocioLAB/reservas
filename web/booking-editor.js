@@ -433,7 +433,7 @@ function buildEditorDialogDom() {
 
   const sheetHint = document.createElement('p');
   sheetHint.className = 'staff-editor-hint';
-  sheetHint.textContent = 'La hoja de espacios de Google se actualiza automáticamente aunque no envíes correo.';
+  sheetHint.hidden = true;
 
   optionsBox.append(approveCheckWrap, notifyCheckWrap, sheetHint);
 
@@ -579,15 +579,18 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
 
     if (!willBeApproved) {
       ui.sheetHint.textContent = 'Se guardarán los cambios manteniendo la solicitud pendiente.';
+      ui.sheetHint.hidden = false;
     } else if (!emailVal) {
       ui.sheetHint.textContent =
         'Sin correo: aparecerá a nombre de esta persona en el calendario de conserjería y en la hoja de espacios, sin enviar aviso automático.';
+      ui.sheetHint.hidden = false;
     } else if (!canMailUgr) {
       ui.sheetHint.textContent =
         'Correo externo a la UGR: se guardará en el calendario y en la hoja de espacios sin enviar aviso automático.';
+      ui.sheetHint.hidden = false;
     } else {
-      ui.sheetHint.textContent =
-        'La hoja de espacios de Google se actualiza automáticamente aunque no envíes correo.';
+      ui.sheetHint.textContent = '';
+      ui.sheetHint.hidden = true;
     }
 
     const willNotify = willBeApproved && canMailUgr && ui.notifyCheck.checked;
