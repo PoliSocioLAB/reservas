@@ -596,6 +596,15 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   assert.match(tpl, /export function getAlternativeUgrEmail/);
   assert.match(notifyBooking, /getAlternativeUgrEmail\(booking\.requester_email\)/);
   assert.match(notifyNewRequest, /getAlternativeUgrEmail\(requesterEmail\)/);
+  const processPending = fs.readFileSync(
+    path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
+    'utf8'
+  );
+  // Los 3 correos a usuarios en process-pending-bookings (caducidad, encuesta y recordatorio) envían copia institucional
+  const altEmailCalls = processPending.match(/getAlternativeUgrEmail\(/g) || [];
+  assert.equal(altEmailCalls.length, 3);
+  const feedbackBlock = processPending.split('buildPostVisitFeedbackEmail')[1]?.split('buildBookingReminderEmail')[0] || '';
+  assert.match(feedbackBlock, /\bccEmail,/);
   const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
   assert.match(gs, /if \(cc && !isValidUgrEmail_\(cc\)\)/);
   assert.match(gs, /if \(cc && cc !== to\) options\.cc = cc;/);

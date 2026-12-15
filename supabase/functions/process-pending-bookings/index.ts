@@ -409,13 +409,20 @@ Deno.serve(async (req) => {
       if (dueErr) {
         console.error('Error en get_bookings_due_for_feedback:', dueErr.message);
       } else if (Array.isArray(dueFeedback) && dueFeedback.length > 0) {
-        const remainingQuota = await fetchMailRelayRemainingQuota({ relayUrl, relaySecret });
+        let remainingQuota = await fetchMailRelayRemainingQuota({ relayUrl, relaySecret });
         if (remainingQuota !== null && remainingQuota < FEEDBACK_MIN_QUOTA_HEADROOM) {
           feedbackSkippedLowQuota = true;
         } else {
           for (const row of dueFeedback) {
             const cleanEmail = String(row.requester_email || '').trim().toLowerCase();
             if (!cleanEmail || !row.booking_id) continue;
+
+            const ccEmail = getAlternativeUgrEmail(cleanEmail);
+            const cost = ccEmail && ccEmail !== cleanEmail ? 2 : 1;
+            if (remainingQuota !== null && remainingQuota - cost < FEEDBACK_MIN_QUOTA_HEADROOM) {
+              feedbackSkippedLowQuota = true;
+              break;
+            }
 
             const { error: claimErr } = await adminClient.from('feedback_email_log').insert({
               booking_id: row.booking_id,
@@ -443,11 +450,13 @@ Deno.serve(async (req) => {
                 fromName,
                 replyTo,
                 toEmail: cleanEmail,
+                ccEmail,
                 subject,
                 html,
                 text,
               });
               await recordMailOutcome(adminClient, true);
+              if (remainingQuota !== null) remainingQuota -= cost;
               feedbackSent++;
             } catch (fbErr) {
               await recordMailOutcome(adminClient, false);
