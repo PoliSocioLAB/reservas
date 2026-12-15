@@ -654,7 +654,6 @@ export function buildPostVisitFeedbackEmail(booking: {
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;border-collapse:separate;border-spacing:0;background-color:#FEF4E2;border:1px solid #E7C58B;border-radius:6px;">
               <tr>
                 <td style="padding:14px 16px;">
-                  <div style="font-size:12px;font-weight:700;line-height:1.3;letter-spacing:0.02em;text-transform:uppercase;color:#7A4106;margin-bottom:5px;">Solo sobre el laboratorio</div>
                   <div style="font-size:14px;line-height:1.5;color:#171B20;"><strong>Esta encuesta valora solo tu experiencia en el laboratorio.</strong> Para comentarios sobre el portal de reservas, escribe a <a href="mailto:vcalero@ugr.es" style="color:#963605;font-weight:700;text-decoration:underline;">vcalero@ugr.es</a> o <a href="mailto:godoy@go.ugr.es" style="color:#963605;font-weight:700;text-decoration:underline;">godoy@go.ugr.es</a>.</div>
                 </td>
               </tr>
@@ -678,7 +677,7 @@ export function buildPostVisitFeedbackEmail(booking: {
     '',
     `Valorar el laboratorio (encuesta anónima de Calidad UGR): ${FEEDBACK_SURVEY_URL}`,
     '',
-    'Solo sobre el laboratorio: esta encuesta valora solo tu experiencia en el laboratorio. Para comentarios sobre el portal de reservas, escribe a vcalero@ugr.es o godoy@go.ugr.es.',
+    'Esta encuesta valora solo tu experiencia en el laboratorio. Para comentarios sobre el portal de reservas, escribe a vcalero@ugr.es o godoy@go.ugr.es.',
     '',
     'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ].join('\n');
