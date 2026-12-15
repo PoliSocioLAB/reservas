@@ -1,0 +1,930 @@
+// Editor flexible compartido de reservas para personal autorizado (panel de gestión y calendario).
+// Solo se instancia tras verificar sesión de personal; conserjería jamás lo carga ni monta en el DOM.
+
+import {
+  ROOM_NAMES,
+  isPooledRoom,
+  isValidUgrEmail,
+  getBookingRoomKey,
+  getBookingSeatCount,
+  formatBookingResourceLabel,
+  formatDateShortEs,
+  formatMadridToday,
+  initDialogLightDismissFallback,
+} from './shared.js';
+
+export const EDITOR_ROOMS = [
+  { key: 'RADIO', label: 'Laboratorio de radio', location: 'Planta 1, ala B' },
+  { key: 'CUALITATIVO1', label: 'Laboratorio cualitativo 1', location: 'Planta 2, aula 27' },
+  { key: 'CUALITATIVO2', label: 'Laboratorio cualitativo 2', location: 'Planta 2, aula 27' },
+  { key: 'CUANTITATIVO', label: 'Laboratorio cuantitativo', location: 'Planta 2, aula 29' },
+];
+
+export const HALF_HOUR_STARTS = [];
+export const HALF_HOUR_ENDS = [];
+for (let mins = 8 * 60; mins <= 20 * 60 + 30; mins += 30) {
+  HALF_HOUR_STARTS.push(formatMinutesToHm(mins));
+}
+for (let mins = 8 * 60 + 30; mins <= 21 * 60; mins += 30) {
+  HALF_HOUR_ENDS.push(formatMinutesToHm(mins));
+}
+
+export function formatMinutesToHm(totalMins) {
+  const clamped = Math.max(0, Math.min(24 * 60, Math.round(totalMins)));
+  const h = Math.floor(clamped / 60);
+  const m = clamped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+export function parseHmToMinutes(hhmm) {
+  const match = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return NaN;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function snapMinutes30(mins, minMins = 8 * 60, maxMins = 21 * 60) {
+  const snapped = Math.round(mins / 30) * 30;
+  return Math.max(minMins, Math.min(maxMins, snapped));
+}
+
+export function formatDurationSpanish(startHm, endHm) {
+  const start = parseHmToMinutes(startHm);
+  const end = parseHmToMinutes(endHm);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return '';
+  const diff = end - start;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  if (h && m) return `${h} h ${m} min`;
+  if (h) return `${h} h`;
+  return `${m} min`;
+}
+
+export function isBookingNotEnded(booking, now = new Date()) {
+  const dateIso = String(booking?.booking_date || booking?.date || '').trim();
+  const endHm = String(booking?.end_time || booking?.endTime || '').slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !/^\d{2}:\d{2}$/.test(endHm)) return false;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const todayIso = `${map.year}-${map.month}-${map.day}`;
+  const rawHour = Number(map.hour);
+  const nowHm = `${String(rawHour === 24 ? 0 : rawHour).padStart(2, '0')}:${map.minute}`;
+
+  if (dateIso !== todayIso) return dateIso > todayIso;
+  return endHm > nowHm;
+}
+
+export function isReopenableBookingStatus(status) {
+  return ['RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(String(status || '').toUpperCase());
+}
+
+export function buildSuggestedBookingNote({ original = null, next, isReopen = false }) {
+  const roomMeta = EDITOR_ROOMS.find((r) => r.key === next.room);
+  const roomName = roomMeta ? roomMeta.label : ROOM_NAMES[next.room] || next.room;
+  const where = roomMeta ? `${roomName} (${roomMeta.location})` : roomName;
+  const pooled = isPooledRoom(next.room);
+  const seats = pooled ? Number(next.seatCount) || 1 : 1;
+  const seatsSuffix = !pooled
+    ? ''
+    : seats === 10
+      ? ', sala completa para docencia'
+      : seats > 1
+        ? `, ${seats} plazas`
+        : ', 1 plaza';
+
+  const dateLabel = next.date ? formatDateShortEs(next.date) : '';
+  const timeLabel = `${next.startTime}–${next.endTime}`;
+
+  if (!original) {
+    return `Hemos registrado y confirmado tu reserva en el ${where}${seatsSuffix} para el ${dateLabel} (${timeLabel}).`;
+  }
+
+  const origRoom = getBookingRoomKey(original) || 'RADIO';
+  const origDate = String(original.booking_date || '');
+  const origStart = String(original.start_time || '').slice(0, 5);
+  const origEnd = String(original.end_time || '').slice(0, 5);
+  const changedRoom = origRoom !== next.room;
+  const changedWhen = origDate !== next.date || origStart !== next.startTime || origEnd !== next.endTime;
+
+  if (isReopen) {
+    return `Hemos revisado y reabierto tu reserva en el ${where}${seatsSuffix} para el ${dateLabel} (${timeLabel}).`;
+  }
+  if (changedRoom && changedWhen) {
+    return `Hemos actualizado tu reserva al ${where}${seatsSuffix} el ${dateLabel} (${timeLabel}).`;
+  }
+  if (changedWhen) {
+    return `Hemos ajustado el horario de tu reserva al ${dateLabel} (${timeLabel}) en el ${where}${seatsSuffix}.`;
+  }
+  if (changedRoom) {
+    return `Hemos reubicado tu reserva en el ${where}${seatsSuffix} para que dispongas del equipamiento adecuado.`;
+  }
+  return `Hemos actualizado y confirmado tu reserva en el ${where}${seatsSuffix} (${dateLabel}, ${timeLabel}).`;
+}
+
+export async function invokeNotifyBooking(supabase, bookingId, { syncOnly = false } = {}) {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) {
+    throw new Error('La sesión ha caducado. Vuelve a iniciar sesión.');
+  }
+  const { data, error } = await supabase.functions.invoke('notify-booking', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: { bookingId, syncOnly },
+  });
+  if (error) {
+    throw new Error(error.message || 'No se pudo completar el aviso o la sincronización.');
+  }
+  if (data && data.ok === false) {
+    throw new Error(data.error || 'No se pudo completar el aviso o la sincronización.');
+  }
+  return data;
+}
+
+export function formatBookingMutationFeedback({
+  actionLabel = 'Reserva guardada',
+  resourceLabel = '',
+  notifyEmail = true,
+  notifyRes = null,
+  notifyError = null,
+}) {
+  const where = resourceLabel ? ` en ${resourceLabel}` : '';
+  if (notifyError) {
+    return {
+      message: `${actionLabel}${where}, pero falló ${notifyEmail ? 'el envío del correo' : 'la sincronización de la hoja'} (${notifyError.message}).`,
+      kind: 'error',
+    };
+  }
+  const sheet = notifyRes?.sheetSync;
+  const sheetUpdated = sheet?.ok && ['inserted', 'updated', 'moved', 'deleted'].includes(sheet.action);
+  const sheetFailed = sheet && !sheet.ok && !sheet.skipped;
+
+  if (sheetFailed) {
+    return {
+      message: notifyEmail
+        ? `${actionLabel}${where} y correo enviado, pero no se pudo actualizar la hoja de espacios (${sheet.error}).`
+        : `${actionLabel}${where}, pero no se pudo actualizar la hoja de espacios (${sheet.error}).`,
+      kind: 'error',
+    };
+  }
+  if (notifyEmail) {
+    return {
+      message: sheetUpdated
+        ? `${actionLabel}${where}, correo enviado y hoja de espacios actualizada.`
+        : `${actionLabel}${where} y correo enviado al solicitante.`,
+      kind: 'ok',
+    };
+  }
+  return {
+    message: sheetUpdated
+      ? `${actionLabel}${where} (sin enviar correo) y hoja de espacios actualizada.`
+      : `${actionLabel}${where} sin enviar correo al solicitante.`,
+    kind: 'ok',
+  };
+}
+
+function createSvgCloseIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const l1 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  l1.setAttribute('x1', '6');
+  l1.setAttribute('y1', '6');
+  l1.setAttribute('x2', '18');
+  l1.setAttribute('y2', '18');
+  const l2 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  l2.setAttribute('x1', '18');
+  l2.setAttribute('y1', '6');
+  l2.setAttribute('x2', '6');
+  l2.setAttribute('y2', '18');
+  svg.append(l1, l2);
+  return svg;
+}
+
+function buildEditorDialogDom() {
+  const existing = document.getElementById('staffBookingEditorDialog');
+  if (existing) existing.remove();
+
+  const dialog = document.createElement('dialog');
+  dialog.id = 'staffBookingEditorDialog';
+  dialog.className = 'request-dialog staff-editor-dialog';
+  dialog.setAttribute('closedby', 'any');
+  dialog.setAttribute('aria-labelledby', 'staffEditorTitle');
+
+  const head = document.createElement('div');
+  head.className = 'dialog-head request-dialog-head';
+  const title = document.createElement('h2');
+  title.id = 'staffEditorTitle';
+  title.textContent = 'Editar reserva';
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.id = 'closeStaffEditorBtn';
+  closeBtn.className = 'dialog-close';
+  closeBtn.setAttribute('aria-label', 'Cerrar ventana');
+  closeBtn.appendChild(createSvgCloseIcon());
+  head.append(title, closeBtn);
+
+  const summary = document.createElement('div');
+  summary.id = 'staffEditorSummary';
+  summary.className = 'dialog-space admin-dialog-summary';
+  summary.hidden = true;
+
+  const form = document.createElement('form');
+  form.id = 'staffEditorForm';
+  form.className = 'request-dialog-form staff-editor-form';
+  form.noValidate = true;
+
+  // Fila 1: Solicitante (Nombre + Correo UGR)
+  const rowRequester = document.createElement('div');
+  rowRequester.className = 'form-grid-2';
+
+  const nameField = document.createElement('div');
+  nameField.className = 'field';
+  const nameLabel = document.createElement('label');
+  nameLabel.htmlFor = 'editorRequesterName';
+  nameLabel.textContent = 'Solicitante';
+  const nameInput = document.createElement('input');
+  nameInput.id = 'editorRequesterName';
+  nameInput.name = 'requester_name';
+  nameInput.type = 'text';
+  nameInput.required = true;
+  nameInput.minLength = 2;
+  nameInput.maxLength = 120;
+  nameInput.autocomplete = 'off';
+  nameInput.placeholder = 'Nombre y apellidos';
+  nameField.append(nameLabel, nameInput);
+
+  const emailField = document.createElement('div');
+  emailField.className = 'field';
+  const emailLabel = document.createElement('label');
+  emailLabel.htmlFor = 'editorRequesterEmail';
+  emailLabel.textContent = 'Correo UGR';
+  const emailInput = document.createElement('input');
+  emailInput.id = 'editorRequesterEmail';
+  emailInput.name = 'requester_email';
+  emailInput.type = 'email';
+  emailInput.required = true;
+  emailInput.autocomplete = 'off';
+  emailInput.setAttribute('autocorrect', 'off');
+  emailInput.setAttribute('autocapitalize', 'none');
+  emailInput.spellcheck = false;
+  emailInput.placeholder = 'usuario@go.ugr.es o @ugr.es';
+  emailField.append(emailLabel, emailInput);
+
+  rowRequester.append(nameField, emailField);
+
+  // Fila 2: Laboratorio + Plazas
+  const rowRoom = document.createElement('div');
+  rowRoom.className = 'form-grid-2';
+
+  const roomField = document.createElement('div');
+  roomField.className = 'field';
+  const roomLabel = document.createElement('label');
+  roomLabel.htmlFor = 'editorRoom';
+  roomLabel.textContent = 'Laboratorio';
+  const roomSelect = document.createElement('select');
+  roomSelect.id = 'editorRoom';
+  roomSelect.name = 'target_room';
+  roomSelect.required = true;
+  for (const room of EDITOR_ROOMS) {
+    const opt = document.createElement('option');
+    opt.value = room.key;
+    opt.textContent = room.label;
+    roomSelect.appendChild(opt);
+  }
+  roomField.append(roomLabel, roomSelect);
+
+  const seatField = document.createElement('div');
+  seatField.id = 'editorSeatCountField';
+  seatField.className = 'field';
+  seatField.hidden = true;
+  const seatLabel = document.createElement('label');
+  seatLabel.htmlFor = 'editorSeatCount';
+  seatLabel.textContent = 'Plazas';
+  const seatSelect = document.createElement('select');
+  seatSelect.id = 'editorSeatCount';
+  seatSelect.name = 'seat_count';
+  for (let i = 1; i <= 10; i++) {
+    const opt = document.createElement('option');
+    opt.value = String(i);
+    opt.textContent = i === 10 ? '10 plazas (sala completa)' : i === 1 ? '1 plaza' : `${i} plazas`;
+    seatSelect.appendChild(opt);
+  }
+  seatField.append(seatLabel, seatSelect);
+
+  rowRoom.append(roomField, seatField);
+
+  // Fila 3: Fecha + Inicio + Fin (con etiqueta de duración en vivo)
+  const rowSchedule = document.createElement('div');
+  rowSchedule.className = 'staff-editor-schedule-grid';
+
+  const dateField = document.createElement('div');
+  dateField.className = 'field';
+  const dateLabel = document.createElement('label');
+  dateLabel.htmlFor = 'editorDate';
+  dateLabel.textContent = 'Fecha';
+  const dateInput = document.createElement('input');
+  dateInput.id = 'editorDate';
+  dateInput.name = 'booking_date';
+  dateInput.type = 'date';
+  dateInput.required = true;
+  dateField.append(dateLabel, dateInput);
+
+  const startField = document.createElement('div');
+  startField.className = 'field';
+  const startLabel = document.createElement('label');
+  startLabel.htmlFor = 'editorStartTime';
+  startLabel.textContent = 'Inicio';
+  const startSelect = document.createElement('select');
+  startSelect.id = 'editorStartTime';
+  startSelect.name = 'start_time';
+  startSelect.required = true;
+  for (const hm of HALF_HOUR_STARTS) {
+    const opt = document.createElement('option');
+    opt.value = hm;
+    opt.textContent = hm;
+    startSelect.appendChild(opt);
+  }
+  startField.append(startLabel, startSelect);
+
+  const endField = document.createElement('div');
+  endField.className = 'field';
+  const endHead = document.createElement('div');
+  endHead.className = 'admin-field-head';
+  const endLabel = document.createElement('label');
+  endLabel.htmlFor = 'editorEndTime';
+  endLabel.textContent = 'Fin';
+  const durationBadge = document.createElement('span');
+  durationBadge.id = 'editorDurationLabel';
+  durationBadge.className = 'staff-editor-duration';
+  endHead.append(endLabel, durationBadge);
+  const endSelect = document.createElement('select');
+  endSelect.id = 'editorEndTime';
+  endSelect.name = 'end_time';
+  endSelect.required = true;
+  for (const hm of HALF_HOUR_ENDS) {
+    const opt = document.createElement('option');
+    opt.value = hm;
+    opt.textContent = hm;
+    endSelect.appendChild(opt);
+  }
+  endField.append(endHead, endSelect);
+
+  rowSchedule.append(dateField, startField, endField);
+
+  // Fila 4: Actividad / motivo
+  const purposeField = document.createElement('div');
+  purposeField.className = 'field';
+  const purposeLabel = document.createElement('label');
+  purposeLabel.htmlFor = 'editorPurpose';
+  purposeLabel.textContent = 'Actividad o asignatura';
+  const purposeInput = document.createElement('textarea');
+  purposeInput.id = 'editorPurpose';
+  purposeInput.name = 'purpose';
+  purposeInput.rows = 2;
+  purposeInput.maxLength = 400;
+  purposeInput.placeholder = 'Motivo de uso, software (SPSS, NVivo, podcast...) o asignatura.';
+  purposeField.append(purposeLabel, purposeInput);
+
+  // Opciones de aprobación y correo
+  const optionsBox = document.createElement('div');
+  optionsBox.className = 'staff-editor-options';
+
+  const approveCheckWrap = document.createElement('label');
+  approveCheckWrap.id = 'editorApproveWrap';
+  approveCheckWrap.className = 'staff-editor-check';
+  approveCheckWrap.hidden = true;
+  const approveCheck = document.createElement('input');
+  approveCheck.id = 'editorApproveNow';
+  approveCheck.name = 'approve_now';
+  approveCheck.type = 'checkbox';
+  approveCheck.checked = true;
+  const approveText = document.createElement('span');
+  approveText.textContent = 'Aprobar reserva al guardar';
+  approveCheckWrap.append(approveCheck, approveText);
+
+  const notifyCheckWrap = document.createElement('label');
+  notifyCheckWrap.id = 'editorNotifyWrap';
+  notifyCheckWrap.className = 'staff-editor-check';
+  const notifyCheck = document.createElement('input');
+  notifyCheck.id = 'editorNotifyUser';
+  notifyCheck.name = 'notify_user';
+  notifyCheck.type = 'checkbox';
+  notifyCheck.checked = true;
+  const notifyText = document.createElement('span');
+  notifyText.id = 'editorNotifyLabel';
+  notifyText.textContent = 'Enviar correo actualizado al solicitante';
+  notifyCheckWrap.append(notifyCheck, notifyText);
+
+  const sheetHint = document.createElement('p');
+  sheetHint.className = 'staff-editor-hint';
+  sheetHint.textContent = 'La hoja de espacios de Google se actualiza automáticamente aunque no envíes correo.';
+
+  optionsBox.append(approveCheckWrap, notifyCheckWrap, sheetHint);
+
+  // Mensaje para el correo
+  const noteField = document.createElement('div');
+  noteField.id = 'editorNoteField';
+  noteField.className = 'field';
+  const noteHead = document.createElement('div');
+  noteHead.className = 'admin-field-head';
+  const noteLabel = document.createElement('label');
+  noteLabel.id = 'editorNoteLabel';
+  noteLabel.htmlFor = 'editorNote';
+  noteLabel.textContent = 'Mensaje para el solicitante (opcional)';
+  const suggestBtn = document.createElement('button');
+  suggestBtn.id = 'editorSuggestNoteBtn';
+  suggestBtn.type = 'button';
+  suggestBtn.className = 'admin-suggest-link';
+  suggestBtn.textContent = 'Usar mensaje sugerido';
+  noteHead.append(noteLabel, suggestBtn);
+  const noteInput = document.createElement('textarea');
+  noteInput.id = 'editorNote';
+  noteInput.name = 'note';
+  noteInput.rows = 2;
+  noteInput.maxLength = 500;
+  noteInput.placeholder = 'Nota breve que aparecerá en el correo de confirmación.';
+  noteField.append(noteHead, noteInput);
+
+  // Error inline
+  const errBox = document.createElement('p');
+  errBox.id = 'staffEditorError';
+  errBox.className = 'notice';
+  errBox.setAttribute('role', 'alert');
+  errBox.dataset.kind = 'error';
+  errBox.hidden = true;
+
+  // Acciones
+  const actions = document.createElement('div');
+  actions.className = 'dialog-actions';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.id = 'cancelStaffEditorBtn';
+  cancelBtn.type = 'button';
+  cancelBtn.textContent = 'Cancelar';
+  const submitBtn = document.createElement('button');
+  submitBtn.id = 'submitStaffEditorBtn';
+  submitBtn.type = 'submit';
+  submitBtn.className = 'primary';
+  submitBtn.textContent = 'Guardar cambios';
+  actions.append(cancelBtn, submitBtn);
+
+  form.append(rowRequester, rowRoom, rowSchedule, purposeField, optionsBox, noteField, errBox, actions);
+  dialog.append(head, summary, form);
+  document.body.appendChild(dialog);
+  initDialogLightDismissFallback(dialog);
+
+  return {
+    dialog,
+    title,
+    closeBtn,
+    summary,
+    form,
+    nameInput,
+    emailInput,
+    roomSelect,
+    seatField,
+    seatSelect,
+    dateInput,
+    startSelect,
+    endSelect,
+    durationBadge,
+    purposeInput,
+    approveCheckWrap,
+    approveCheck,
+    notifyCheckWrap,
+    notifyCheck,
+    notifyText,
+    noteField,
+    noteLabel,
+    noteInput,
+    suggestBtn,
+    errBox,
+    cancelBtn,
+    submitBtn,
+  };
+}
+
+export function createStaffBookingEditor({ supabase, onSaved }) {
+  const ui = buildEditorDialogDom();
+  let mode = 'edit'; // 'edit' | 'create'
+  let activeBooking = null;
+  let lastDurationMins = 60;
+  let dirty = false;
+
+  const setFieldError = (input, message) => {
+    input.setCustomValidity(message);
+    if (message) {
+      input.setAttribute('aria-invalid', 'true');
+    } else {
+      input.removeAttribute('aria-invalid');
+    }
+  };
+
+  const clearErrors = () => {
+    ui.errBox.hidden = true;
+    ui.errBox.textContent = '';
+    for (const el of [ui.nameInput, ui.emailInput, ui.dateInput, ui.startSelect, ui.endSelect, ui.noteInput]) {
+      setFieldError(el, '');
+    }
+  };
+
+  const updateDurationUi = () => {
+    const startMins = parseHmToMinutes(ui.startSelect.value);
+    const endMins = parseHmToMinutes(ui.endSelect.value);
+    if (Number.isFinite(startMins) && Number.isFinite(endMins) && endMins > startMins) {
+      lastDurationMins = endMins - startMins;
+      ui.durationBadge.textContent = formatDurationSpanish(ui.startSelect.value, ui.endSelect.value);
+    } else {
+      ui.durationBadge.textContent = '';
+    }
+  };
+
+  const syncControls = () => {
+    const room = ui.roomSelect.value;
+    const pooled = isPooledRoom(room);
+    ui.seatField.hidden = !pooled;
+    ui.seatSelect.disabled = !pooled;
+
+    const isPendingEdit = mode === 'edit' && activeBooking?.status === 'PENDIENTE';
+    const isReopen = mode === 'edit' && isReopenableBookingStatus(activeBooking?.status);
+    const willBeApproved = mode === 'create' || isReopen || !isPendingEdit || ui.approveCheck.checked;
+
+    ui.approveCheckWrap.hidden = !isPendingEdit;
+    ui.notifyCheckWrap.hidden = !willBeApproved;
+    if (!willBeApproved) {
+      ui.notifyCheck.checked = false;
+    }
+
+    const willNotify = willBeApproved && ui.notifyCheck.checked;
+    ui.noteField.hidden = !willBeApproved;
+    const noteRequired = isReopen && willNotify;
+    ui.noteInput.required = noteRequired;
+    ui.noteInput.minLength = noteRequired ? 5 : 0;
+    ui.noteLabel.textContent = noteRequired
+      ? 'Mensaje para el solicitante (obligatorio)'
+      : 'Mensaje para el solicitante (opcional)';
+    ui.notifyText.textContent =
+      mode === 'create'
+        ? 'Enviar correo de confirmación al solicitante'
+        : isReopen || (isPendingEdit && ui.approveCheck.checked)
+          ? 'Enviar correo de aprobación al solicitante'
+          : 'Enviar correo actualizado al solicitante';
+
+    if (mode === 'create') {
+      ui.submitBtn.textContent = willNotify ? 'Crear y avisar' : 'Crear reserva';
+    } else if (isReopen) {
+      ui.submitBtn.textContent = 'Reabrir y aprobar';
+    } else if (isPendingEdit && ui.approveCheck.checked) {
+      ui.submitBtn.textContent = 'Guardar y aprobar';
+    } else {
+      ui.submitBtn.textContent = 'Guardar cambios';
+    }
+
+    updateDurationUi();
+  };
+
+  const ensureValidTimeOption = (selectEl, hm) => {
+    if (!/^\d{2}:\d{2}$/.test(hm)) return;
+    if (!Array.from(selectEl.options).some((opt) => opt.value === hm)) {
+      const opt = document.createElement('option');
+      opt.value = hm;
+      opt.textContent = hm;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = hm;
+  };
+
+  ui.closeBtn.addEventListener('click', () => ui.dialog.close());
+  ui.cancelBtn.addEventListener('click', () => ui.dialog.close());
+  ui.dialog.addEventListener('close', () => {
+    activeBooking = null;
+    dirty = false;
+    clearErrors();
+  });
+
+  ui.form.addEventListener('input', (event) => {
+    dirty = true;
+    ui.errBox.hidden = true;
+    const target = event.target;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+      setFieldError(target, '');
+    }
+  });
+
+  ui.roomSelect.addEventListener('change', () => {
+    dirty = true;
+    syncControls();
+  });
+
+  ui.approveCheck.addEventListener('change', () => {
+    dirty = true;
+    if (ui.approveCheck.checked) ui.notifyCheck.checked = true;
+    syncControls();
+  });
+
+  ui.notifyCheck.addEventListener('change', () => {
+    dirty = true;
+    syncControls();
+  });
+
+  ui.startSelect.addEventListener('change', () => {
+    dirty = true;
+    const startMins = parseHmToMinutes(ui.startSelect.value);
+    const desiredEnd = Math.min(21 * 60, startMins + Math.max(30, lastDurationMins));
+    const endHm = formatMinutesToHm(desiredEnd);
+    ensureValidTimeOption(ui.endSelect, endHm);
+    setFieldError(ui.endSelect, '');
+    updateDurationUi();
+  });
+
+  ui.endSelect.addEventListener('change', () => {
+    dirty = true;
+    setFieldError(ui.endSelect, '');
+    updateDurationUi();
+  });
+
+  ui.emailInput.addEventListener('blur', () => {
+    const val = ui.emailInput.value.trim();
+    if (val && !isValidUgrEmail(val)) {
+      setFieldError(ui.emailInput, 'Introduce un correo válido de la UGR (@go.ugr.es, @correo.ugr.es o @ugr.es).');
+    } else {
+      setFieldError(ui.emailInput, '');
+    }
+  });
+
+  ui.suggestBtn.addEventListener('click', () => {
+    const next = {
+      room: ui.roomSelect.value,
+      seatCount: isPooledRoom(ui.roomSelect.value) ? Number(ui.seatSelect.value) || 1 : 1,
+      date: ui.dateInput.value,
+      startTime: ui.startSelect.value,
+      endTime: ui.endSelect.value,
+    };
+    const isReopen = mode === 'edit' && isReopenableBookingStatus(activeBooking?.status);
+    ui.noteInput.value = buildSuggestedBookingNote({ original: activeBooking, next, isReopen });
+    setFieldError(ui.noteInput, '');
+    dirty = true;
+    ui.noteInput.focus();
+  });
+
+  ui.form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    clearErrors();
+
+    const requesterName = ui.nameInput.value.trim();
+    const requesterEmail = ui.emailInput.value.trim().toLowerCase();
+    const targetRoom = ui.roomSelect.value;
+    const seatCount = isPooledRoom(targetRoom) ? Number(ui.seatSelect.value) || 1 : 1;
+    const bookingDate = ui.dateInput.value;
+    const startTime = ui.startSelect.value;
+    const endTime = ui.endSelect.value;
+    const purpose = ui.purposeInput.value.trim();
+    const note = ui.noteInput.value.trim();
+
+    if (requesterName.length < 2) {
+      setFieldError(ui.nameInput, 'Indica el nombre completo de la persona solicitante.');
+    }
+    if (!isValidUgrEmail(requesterEmail)) {
+      setFieldError(ui.emailInput, 'El correo debe ser de la UGR (@go.ugr.es, @correo.ugr.es o @ugr.es).');
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
+      setFieldError(ui.dateInput, 'Selecciona una fecha válida.');
+    }
+    if (parseHmToMinutes(endTime) <= parseHmToMinutes(startTime)) {
+      setFieldError(ui.endSelect, 'La hora de fin debe ser posterior a la hora de inicio.');
+    }
+
+    const isPendingEdit = mode === 'edit' && activeBooking?.status === 'PENDIENTE';
+    const isReopen = mode === 'edit' && isReopenableBookingStatus(activeBooking?.status);
+    const targetStatus =
+      mode === 'create'
+        ? 'APROBADA'
+        : isReopen
+          ? 'APROBADA'
+          : isPendingEdit
+            ? ui.approveCheck.checked
+              ? 'APROBADA'
+              : 'PENDIENTE'
+            : 'APROBADA';
+    const shouldNotifyEmail = targetStatus === 'APROBADA' && ui.notifyCheck.checked;
+
+    if (isReopen && shouldNotifyEmail && note.length < 5) {
+      setFieldError(ui.noteInput, 'Escribe un mensaje para el solicitante (mínimo 5 caracteres).');
+    }
+
+    if (!ui.form.checkValidity()) {
+      const firstInvalid = ui.form.querySelector(':invalid');
+      if (firstInvalid) {
+        ui.errBox.textContent = firstInvalid.validationMessage || 'Revisa los campos marcados.';
+        ui.errBox.hidden = false;
+        firstInvalid.focus();
+      }
+      return;
+    }
+
+    const prevText = ui.submitBtn.textContent;
+    ui.submitBtn.disabled = true;
+    ui.cancelBtn.disabled = true;
+    ui.submitBtn.setAttribute('aria-busy', 'true');
+    ui.submitBtn.textContent = shouldNotifyEmail ? 'Guardando y avisando…' : 'Guardando…';
+
+    try {
+      let resultData = null;
+      let bookingId = '';
+
+      if (mode === 'create') {
+        const { data, error } = await supabase.rpc('staff_create_booking', {
+          p_target_room: targetRoom,
+          p_booking_date: bookingDate,
+          p_start_time: `${startTime}:00`,
+          p_end_time: `${endTime}:00`,
+          p_requester_name: requesterName,
+          p_requester_email: requesterEmail,
+          p_seat_count: seatCount,
+          p_purpose: purpose,
+          p_note: note,
+          p_mark_mail_queued: shouldNotifyEmail,
+        });
+        if (error) throw new Error(error.message);
+        resultData = data;
+        bookingId = data?.id || '';
+      } else {
+        const { data, error } = await supabase.rpc('staff_update_booking', {
+          p_booking_id: activeBooking.id,
+          p_target_room: targetRoom,
+          p_seat_count: seatCount,
+          p_booking_date: bookingDate,
+          p_start_time: `${startTime}:00`,
+          p_end_time: `${endTime}:00`,
+          p_requester_name: requesterName,
+          p_requester_email: requesterEmail,
+          p_purpose: purpose,
+          p_note: note,
+          p_target_status: targetStatus,
+          p_allow_reopen: isReopen,
+          p_mark_mail_queued: shouldNotifyEmail,
+        });
+        if (error) throw new Error(error.message);
+        resultData = data;
+        bookingId = activeBooking.id;
+      }
+
+      ui.dialog.close();
+
+      let notifyRes = null;
+      let notifyError = null;
+      if (bookingId && (targetStatus === 'APROBADA' || shouldNotifyEmail)) {
+        try {
+          notifyRes = await invokeNotifyBooking(supabase, bookingId, {
+            syncOnly: !shouldNotifyEmail,
+          });
+        } catch (err) {
+          notifyError = err instanceof Error ? err : new Error(String(err));
+        }
+      }
+
+      const actionLabel =
+        mode === 'create'
+          ? 'Reserva creada y aprobada'
+          : isReopen
+            ? 'Reserva reabierta y aprobada'
+            : isPendingEdit && targetStatus === 'APROBADA'
+              ? 'Reserva actualizada y aprobada'
+              : 'Reserva actualizada';
+
+      const feedback = formatBookingMutationFeedback({
+        actionLabel,
+        resourceLabel: resultData?.resource_label || ROOM_NAMES[targetRoom] || '',
+        notifyEmail: shouldNotifyEmail,
+        notifyRes,
+        notifyError,
+      });
+
+      if (typeof onSaved === 'function') {
+        await onSaved({
+          mode,
+          booking: resultData,
+          message: feedback.message,
+          kind: feedback.kind,
+        });
+      }
+    } catch (err) {
+      ui.errBox.textContent = err?.message || 'No se pudo guardar la reserva.';
+      ui.errBox.hidden = false;
+    } finally {
+      ui.submitBtn.disabled = false;
+      ui.cancelBtn.disabled = false;
+      ui.submitBtn.removeAttribute('aria-busy');
+      ui.submitBtn.textContent = prevText;
+    }
+  });
+
+  function openEdit(booking, { suggestedRoom = '', reviewerText = '' } = {}) {
+    mode = 'edit';
+    activeBooking = booking;
+    dirty = false;
+    clearErrors();
+
+    const currentRoom = getBookingRoomKey(booking) || 'RADIO';
+    const initialRoom = suggestedRoom && ROOM_NAMES[suggestedRoom] ? suggestedRoom : currentRoom;
+    const currentSeats = getBookingSeatCount(booking);
+    const isReopen = isReopenableBookingStatus(booking.status);
+    const isPending = booking.status === 'PENDIENTE';
+
+    ui.title.textContent = isReopen
+      ? 'Reabrir y editar reserva'
+      : isPending
+        ? 'Editar y aprobar solicitud'
+        : 'Editar reserva';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'admin-dialog-compact';
+    const meta = document.createElement('p');
+    meta.className = 'admin-dialog-compact-meta';
+    const baseMeta = `Actual: ${formatBookingResourceLabel(booking)}, ${formatDateShortEs(booking.booking_date)} (${String(booking.start_time || '').slice(0, 5)}–${String(booking.end_time || '').slice(0, 5)})`;
+    meta.textContent = reviewerText ? `${baseMeta} (${reviewerText})` : baseMeta;
+    wrap.appendChild(meta);
+    ui.summary.replaceChildren(wrap);
+    ui.summary.hidden = false;
+
+    ui.nameInput.value = booking.requester_name || '';
+    ui.emailInput.value = booking.requester_email || '';
+    ui.roomSelect.value = initialRoom;
+    ui.seatSelect.value = String(Math.min(10, Math.max(1, currentSeats)));
+    ui.dateInput.value = booking.booking_date || formatMadridToday();
+
+    const startHm = String(booking.start_time || '09:00').slice(0, 5);
+    const endHm = String(booking.end_time || '10:00').slice(0, 5);
+    ensureValidTimeOption(ui.startSelect, startHm);
+    ensureValidTimeOption(ui.endSelect, endHm);
+    lastDurationMins = Math.max(30, parseHmToMinutes(endHm) - parseHmToMinutes(startHm));
+
+    ui.purposeInput.value = booking.purpose || '';
+    ui.noteInput.value = isReopen ? '' : booking.review_note || '';
+    ui.approveCheck.checked = true;
+    ui.notifyCheck.checked = true;
+
+    syncControls();
+    ui.dialog.showModal();
+    (isReopen ? ui.noteInput : ui.roomSelect).focus();
+  }
+
+  function openCreate({
+    room = 'RADIO',
+    date = '',
+    startTime = '09:00',
+    endTime = '10:00',
+    seatCount = 1,
+  } = {}) {
+    mode = 'create';
+    activeBooking = null;
+    dirty = false;
+    clearErrors();
+
+    ui.title.textContent = 'Nueva reserva';
+    ui.summary.replaceChildren();
+    ui.summary.hidden = true;
+
+    ui.nameInput.value = '';
+    ui.emailInput.value = '';
+    ui.roomSelect.value = ROOM_NAMES[room] ? room : 'RADIO';
+    ui.seatSelect.value = String(Math.min(10, Math.max(1, Number(seatCount) || 1)));
+    ui.dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatMadridToday();
+
+    const safeStart = /^\d{2}:\d{2}$/.test(startTime) ? startTime : '09:00';
+    const safeEnd = /^\d{2}:\d{2}$/.test(endTime) ? endTime : '10:00';
+    ensureValidTimeOption(ui.startSelect, safeStart);
+    ensureValidTimeOption(ui.endSelect, safeEnd);
+    lastDurationMins = Math.max(30, parseHmToMinutes(safeEnd) - parseHmToMinutes(safeStart));
+
+    ui.purposeInput.value = '';
+    ui.noteInput.value = '';
+    ui.approveCheck.checked = true;
+    ui.notifyCheck.checked = true;
+
+    syncControls();
+    ui.dialog.showModal();
+    ui.nameInput.focus();
+  }
+
+  return {
+    dialog: ui.dialog,
+    openEdit,
+    openCreate,
+    close: () => ui.dialog.close(),
+    hasUnsavedChanges: () => ui.dialog.open && dirty,
+  };
+}

@@ -225,6 +225,7 @@
             </div>
             <div class="work-toolbar">
               <span id="lastUpdatedLabel" class="admin-updated-label" hidden></span>
+              <button id="adminNewBookingBtn" type="button" class="primary">+ Nueva reserva</button>
               <button id="refreshAll" type="button">Actualizar</button>
             </div>
           </div>
@@ -552,78 +553,6 @@
       <div class="dialog-actions">
         <button id="deleteBlockKeepBtn" type="submit" value="keep" autofocus>Mantener bloqueo</button>
         <button id="deleteBlockConfirmBtn" type="submit" value="confirm" class="danger-solid">Eliminar bloqueo</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Diálogo modal nativo para cambiar espacio o reabrir y aprobar una reserva -->
-  <dialog id="manageBookingDialog" class="request-dialog" closedby="any" aria-labelledby="manageBookingTitle">
-    <div class="dialog-head request-dialog-head">
-      <h2 id="manageBookingTitle">Cambiar espacio</h2>
-      <button id="closeManageBookingBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-          <line x1="6" y1="6" x2="18" y2="18"/>
-          <line x1="18" y1="6" x2="6" y2="18"/>
-        </svg>
-      </button>
-    </div>
-    <div id="manageBookingMeta" class="dialog-space admin-dialog-summary"></div>
-    <form id="manageBookingForm" class="request-dialog-form" novalidate>
-      <div class="form-grid-2">
-        <div class="field">
-          <label for="manageTargetRoom">Laboratorio</label>
-          <select id="manageTargetRoom" name="target_room" autocomplete="off" required>
-            <option value="RADIO">Laboratorio de radio</option>
-            <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
-            <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
-            <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
-          </select>
-        </div>
-        <div id="manageSeatCountField" class="field" hidden>
-          <label for="manageSeatCount">Plazas</label>
-          <select id="manageSeatCount" name="seat_count" autocomplete="off">
-            <option value="1">1 plaza</option>
-            <option value="2">2 plazas</option>
-            <option value="3">3 plazas</option>
-            <option value="4">4 plazas</option>
-            <option value="5">5 plazas</option>
-            <option value="6">6 plazas</option>
-            <option value="7">7 plazas</option>
-            <option value="8">8 plazas</option>
-            <option value="9">9 plazas</option>
-            <option value="10">10 plazas (sala completa)</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="admin-field-head">
-          <label id="manageNoteLabel" for="manageNote">Mensaje para el solicitante</label>
-          <button id="manageNoteSuggestBtn" type="button" class="admin-suggest-link">Usar mensaje sugerido</button>
-        </div>
-        <textarea
-          id="manageNote"
-          name="note"
-          autocomplete="off"
-          maxlength="500"
-          data-error="manageNoteError"
-          placeholder="Ej.: Hemos reubicado tu reserva en el Laboratorio cuantitativo (Aula 29)."
-        ></textarea>
-        <div id="manageNoteError" class="error-msg">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-          <span>Escribe un mensaje para el solicitante (mínimo 5 caracteres).</span>
-        </div>
-      </div>
-
-      <p id="manageBookingError" class="notice" role="alert" data-kind="error" hidden></p>
-
-      <div class="dialog-actions">
-        <button id="cancelManageBookingBtn" type="button">Cancelar</button>
-        <button id="manageBookingSubmitBtn" type="submit" class="primary">Guardar</button>
       </div>
     </form>
   </dialog>

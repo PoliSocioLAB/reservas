@@ -1295,6 +1295,7 @@ test('ni la web ni los correos usan el separador de punto medio (·)', () => {
     'web/app.js',
     'web/admin.js',
     'web/calendario.js',
+    'web/booking-editor.js',
     'web/shared.js',
     'web/theme.js',
     'web/styles.css',
@@ -1308,4 +1309,83 @@ test('ni la web ni los correos usan el separador de punto medio (·)', () => {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');
     assert.doesNotMatch(content, /·|&middot;|&#183;/i, `${rel} no debe usar punto medio`);
   }
+});
+
+test('edición flexible para personal (migración 025, editor compartido y calendario Google Calendar solo admin)', async () => {
+  const editor = await import('../web/booking-editor.js');
+  assert.equal(editor.formatMinutesToHm(9 * 60 + 30), '09:30');
+  assert.equal(editor.parseHmToMinutes('14:30:00'), 14 * 60 + 30);
+  assert.equal(editor.snapMinutes30(10 * 60 + 18), 10 * 60 + 30);
+  assert.equal(editor.snapMinutes30(7 * 60, 8 * 60, 21 * 60), 8 * 60);
+  assert.equal(editor.formatDurationSpanish('09:30', '11:00'), '1 h 30 min');
+  assert.equal(editor.formatDurationSpanish('16:00', '18:00'), '2 h');
+
+  // isBookingNotEnded permite editar reservas en curso y futuras, pero no ya finalizadas
+  const midShift = new Date('2026-12-15T10:30:00Z'); // 11:30 Madrid
+  assert.equal(
+    editor.isBookingNotEnded({ booking_date: '2026-12-15', end_time: '12:00:00' }, midShift),
+    true
+  );
+  assert.equal(
+    editor.isBookingNotEnded({ booking_date: '2026-12-15', end_time: '11:30:00' }, midShift),
+    false
+  );
+  assert.equal(
+    editor.isBookingNotEnded({ booking_date: '2026-12-16', end_time: '09:00:00' }, midShift),
+    true
+  );
+
+  // Nota sugerida adaptada al cambio y sin punto medio
+  const note = editor.buildSuggestedBookingNote({
+    original: { resource_id: 'RADIO', booking_date: '2026-12-15', start_time: '10:00:00', end_time: '12:00:00' },
+    next: { room: 'CUANTITATIVO', seatCount: 3, date: '2026-12-16', startTime: '09:30', endTime: '11:30' },
+  });
+  assert.match(note, /Laboratorio cuantitativo/);
+  assert.match(note, /3 plazas/);
+  assert.match(note, /09:30–11:30/);
+  assert.doesNotMatch(note, /·/);
+
+  // Mensaje de feedback cubre envío de correo, edición silenciosa y sincronización con la hoja
+  const silentOk = editor.formatBookingMutationFeedback({
+    actionLabel: 'Reserva movida',
+    resourceLabel: 'Laboratorio de radio',
+    notifyEmail: false,
+    notifyRes: { ok: true, skippedEmail: true, sheetSync: { ok: true, action: 'moved' } },
+  });
+  assert.equal(silentOk.kind, 'ok');
+  assert.match(silentOk.message, /sin enviar correo/i);
+  assert.match(silentOk.message, /hoja de espacios actualizada/i);
+
+  // Migración 025: solo personal autorizado, bloqueos anti-deadlock y preservación de puestos
+  const sql025 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/025_staff_flexible_booking_management.sql'),
+    'utf8'
+  );
+  assert.match(sql025, /create or replace function public\.staff_update_booking/i);
+  assert.match(sql025, /create or replace function public\.staff_create_booking/i);
+  assert.match(sql025, /if not public\.is_staff\(\) then/i);
+  assert.match(sql025, /revoke all on function public\.staff_update_booking[\s\S]*?from public, anon/i);
+  assert.match(sql025, /revoke all on function public\.staff_create_booking[\s\S]*?from public, anon/i);
+  assert.match(sql025, /r\.id = any\(v_prev_seats\)/i);
+
+  // Edge Function notify-booking soporta syncOnly para actualizar la hoja sin reenviar correo
+  const notifyBooking = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-booking/index.ts'),
+    'utf8'
+  );
+  assert.match(notifyBooking, /const syncOnly = body\?\.syncOnly === true;/);
+  assert.match(notifyBooking, /if \(syncOnly\) \{/);
+
+  // Aislamiento de conserjería: controles de edición/creación ocultos por defecto y protegidos por isStaffMode()
+  const calHtml = fs.readFileSync(path.join(root, 'web/calendario.html'), 'utf8');
+  const calJs = fs.readFileSync(path.join(root, 'web/calendario.js'), 'utf8');
+  const editorJs = fs.readFileSync(path.join(root, 'web/booking-editor.js'), 'utf8');
+  assert.match(calHtml, /id="calNewBookingBtn"[^>]*hidden/);
+  assert.match(calHtml, /id="detailEditBookingBtn"[^>]*hidden/);
+  assert.match(calHtml, /id="detailApproveBookingBtn"[^>]*hidden/);
+  assert.match(calHtml, /id="detailCancelBookingBtn"[^>]*hidden/);
+  assert.match(calJs, /function isStaffMode\(\)/);
+  assert.match(calJs, /document\.body\.classList\.toggle\('is-staff-calendar', isStaff\)/);
+  assert.doesNotMatch(editorJs, /\.innerHTML\s*=/);
+  assert.doesNotMatch(editorJs, /window\.prompt|window\.confirm/);
 });

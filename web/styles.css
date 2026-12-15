@@ -6812,8 +6812,239 @@ body.calendar-page {
   }
 }
 
+/* ==========================================================================
+   Editor flexible de reservas (solo personal) e interacción de calendario
+   ========================================================================== */
+.staff-editor-dialog {
+  width: min(36rem, calc(100vw - 1.5rem));
+}
+
+.staff-editor-schedule-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.staff-editor-duration {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-editor-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+}
+
+.staff-editor-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.staff-editor-check input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.staff-editor-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.cal-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cal-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.cal-detail-actions .cal-detail-spacer {
+  margin-inline-end: auto;
+}
+
+/* Interacción estilo Google Calendar (estrictamente solo personal) */
+.calendar-page.is-staff-calendar .cal-col-track:not(.is-holiday) {
+  cursor: cell;
+}
+
+.calendar-page.is-staff-calendar .cal-col-track.is-drop-target {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.calendar-page.is-staff-calendar .cal-event.is-editable {
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.calendar-page.is-staff-calendar .cal-event.is-dragging {
+  opacity: 0.38;
+  cursor: grabbing;
+}
+
+.cal-event-resize-handle {
+  position: absolute;
+  inset-inline: 0.3rem;
+  bottom: 0;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cal-event-resize-handle::after {
+  content: "";
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.cal-event.is-editable:hover .cal-event-resize-handle::after,
+.cal-event.is-editable:focus-within .cal-event-resize-handle::after,
+.cal-event.is-resizing .cal-event-resize-handle::after {
+  opacity: 0.55;
+}
+
+.cal-drag-ghost {
+  position: absolute;
+  top: calc(var(--ev-top, 0%) + 2px);
+  height: calc(var(--ev-height, 7.69%) - 4px);
+  left: 3px;
+  right: 3px;
+  z-index: 6;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.12rem;
+  padding: 0.32rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--ink);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 16%, transparent);
+  overflow: hidden;
+}
+
+.cal-drag-ghost strong {
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.cal-drag-ghost span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-move-diff {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  font-size: 0.9rem;
+}
+
+.cal-move-diff-row {
+  display: grid;
+  grid-template-columns: 4.75rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.cal-move-diff-row span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.cal-move-diff-row strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cal-move-diff-row.is-before strong {
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
+.cal-move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .staff-editor-schedule-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .staff-editor-schedule-grid > .field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .cal-move-actions {
+    flex-direction: column-reverse;
+  }
+
+  .cal-move-actions button {
+    width: 100%;
+  }
+}
+
 /* Modo impresión limpio para hoja diaria/semanal de conserjería */
 @media print {
+  .cal-event-resize-handle,
+  .cal-new-btn {
+    display: none !important;
+  }
   :root,
   :root:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: light;

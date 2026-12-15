@@ -192,6 +192,13 @@
               <span>Filtros</span>
             </button>
             <button id="calTodayBtn" type="button" class="cal-nav-today">Hoy</button>
+            <button id="calNewBookingBtn" type="button" class="primary cal-new-btn" hidden>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>Nueva reserva</span>
+            </button>
             <div class="cal-nav-arrows">
               <button id="calPrevBtn" type="button" class="cal-icon-btn" aria-label="Periodo anterior" title="Periodo anterior">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -380,10 +387,59 @@
     </div>
     <dl id="detailBody" class="cal-detail-list"></dl>
     <div class="dialog-actions cal-detail-actions">
-      <a id="detailOpenAdminLink" class="btn" href="admin.html" hidden>Abrir en panel de gestión</a>
-      <button id="detailCloseActionBtn" type="button" class="primary">Cerrar</button>
+      <button id="detailCancelBookingBtn" type="button" class="danger cal-detail-spacer" hidden>Cancelar reserva</button>
+      <a id="detailOpenAdminLink" class="btn" href="admin.html" hidden>Ver en gestión</a>
+      <button id="detailApproveBookingBtn" type="button" class="primary" hidden>Aprobar</button>
+      <button id="detailEditBookingBtn" type="button" class="primary" hidden>Editar</button>
+      <button id="detailCloseActionBtn" type="button">Cerrar</button>
     </div>
   </dialog>
+
+  <dialog id="calMoveConfirmDialog" class="request-dialog" closedby="any" aria-labelledby="calMoveTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="calMoveTitle">Confirmar cambio</h2>
+      <button id="closeCalMoveBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div id="calMoveDiff" class="cal-move-diff"></div>
+    <p class="staff-editor-hint">La hoja de espacios de Google se actualizará automáticamente en ambos casos.</p>
+    <p id="calMoveError" class="notice" role="alert" data-kind="error" hidden></p>
+    <div class="dialog-actions cal-move-actions">
+      <button id="calMoveCancelBtn" type="button">Cancelar</button>
+      <button id="calMoveSilentBtn" type="button">Guardar sin avisar</button>
+      <button id="calMoveNotifyBtn" type="button" class="primary">Guardar y avisar por correo</button>
+    </div>
+  </dialog>
+
+  <dialog id="calCancelConfirmDialog" class="request-dialog" closedby="any" aria-labelledby="calCancelTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="calCancelTitle">Cancelar reserva</h2>
+      <button id="closeCalCancelBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div id="calCancelMeta" class="dialog-space admin-dialog-summary"></div>
+    <form id="calCancelForm" class="request-dialog-form" novalidate>
+      <div class="field">
+        <label for="calCancelReason">Motivo para el solicitante (opcional)</label>
+        <textarea id="calCancelReason" name="reason" rows="2" maxlength="500" placeholder="Ej.: Cambio de horario acordado o incidencia en la sala."></textarea>
+      </div>
+      <p id="calCancelError" class="notice" role="alert" data-kind="error" hidden></p>
+      <div class="dialog-actions">
+        <button id="calCancelBackBtn" type="button">Volver</button>
+        <button id="calCancelSubmitBtn" type="submit" class="danger">Confirmar cancelación</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="calLiveAnnounce" class="visually-hidden" aria-live="polite"></div>
 
   <script type="module" src="calendario.js"></script>
 </body>

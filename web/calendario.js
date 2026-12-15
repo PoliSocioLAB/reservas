@@ -10,8 +10,18 @@ import {
   formatDateShortEs,
   formatDateLongEs,
   formatReviewerAttribution,
+  isBookingUpcoming,
   initDialogLightDismissFallback,
 } from './shared.js';
+import {
+  createStaffBookingEditor,
+  formatMinutesToHm,
+  snapMinutes30,
+  formatDurationSpanish,
+  isBookingNotEnded,
+  invokeNotifyBooking,
+  formatBookingMutationFeedback,
+} from './booking-editor.js';
 import {
   CALENDAR_ROOMS,
   ROOM_BY_KEY,
@@ -91,7 +101,40 @@ const state = {
   lastFetchAt: 0,
   requestSeq: 0,
   detailEvent: null,
+  pendingMove: null,
+  pendingCancelEvent: null,
+  suppressNextClickUntil: 0,
 };
+
+let staffEditor = null;
+
+function isStaffMode() {
+  return state.authMode === 'staff' && Boolean(supabase);
+}
+
+function ensureStaffEditor() {
+  if (!isStaffMode()) return null;
+  if (!staffEditor) {
+    staffEditor = createStaffBookingEditor({
+      supabase,
+      onSaved: async ({ message, kind }) => {
+        setBanner(message, kind);
+        announceLive(message);
+        await fetchScheduleRange({ force: true });
+      },
+    });
+  }
+  return staffEditor;
+}
+
+function announceLive(message) {
+  const el = $('calLiveAnnounce');
+  if (!el) return;
+  el.textContent = '';
+  window.setTimeout(() => {
+    el.textContent = message;
+  }, 40);
+}
 
 function capitalize(text) {
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
@@ -630,8 +673,373 @@ function createEventBlock(positioned, { showRoomTag = false } = {}) {
     btn.appendChild(purposeEl);
   }
 
-  btn.addEventListener('click', () => openEventDetail(ev));
+  const canEditEvent = isStaffMode() && ev.kind === 'booking' && isBookingNotEnded(ev.raw || ev);
+  if (canEditEvent) {
+    btn.classList.add('is-editable');
+    const handle = document.createElement('span');
+    handle.className = 'cal-event-resize-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    btn.appendChild(handle);
+    attachStaffEventDragAndResize(btn, ev, handle);
+  }
+
+  btn.addEventListener('click', () => {
+    if (Date.now() < state.suppressNextClickUntil) return;
+    openEventDetail(ev);
+  });
   return btn;
+}
+
+function findTrackAtPoint(clientX, clientY) {
+  const tracks = document.querySelectorAll('.cal-col-track');
+  for (const track of tracks) {
+    const r = track.getBoundingClientRect();
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+      return track;
+    }
+  }
+  return null;
+}
+
+function buildDragGhost(startMin, endMin, labelText) {
+  const ghost = document.createElement('div');
+  ghost.className = 'cal-drag-ghost';
+  const timeEl = document.createElement('strong');
+  const nameEl = document.createElement('span');
+  nameEl.textContent = labelText;
+  ghost.append(timeEl, nameEl);
+  updateDragGhost(ghost, startMin, endMin);
+  return ghost;
+}
+
+function updateDragGhost(ghost, startMin, endMin) {
+  const topPct = ((startMin - GRID_START_MIN) / GRID_TOTAL_MIN) * 100;
+  const heightPct = ((endMin - startMin) / GRID_TOTAL_MIN) * 100;
+  ghost.style.setProperty('--ev-top', `${topPct}%`);
+  ghost.style.setProperty('--ev-height', `${heightPct}%`);
+  const startHm = formatMinutesToHm(startMin);
+  const endHm = formatMinutesToHm(endMin);
+  const dur = formatDurationSpanish(startHm, endHm);
+  const strong = ghost.querySelector('strong');
+  if (strong) strong.textContent = `${startHm}–${endHm} (${dur})`;
+}
+
+function attachStaffEventDragAndResize(btn, ev, handle) {
+  const durationMin = Math.max(30, ev.endMin - ev.startMin);
+
+  // 1) Redimensionar duración arrastrando el borde inferior
+  handle.addEventListener('pointerdown', (downEvent) => {
+    if (!isStaffMode() || downEvent.button !== 0) return;
+    downEvent.preventDefault();
+    downEvent.stopPropagation();
+
+    const track = btn.closest('.cal-col-track');
+    const layer = track?.querySelector('.cal-events-layer');
+    if (!track || !layer) return;
+
+    const startY = downEvent.clientY;
+    let active = false;
+    let currentEndMin = ev.endMin;
+    let ghost = null;
+
+    const onMove = (moveEvent) => {
+      if (!active && Math.abs(moveEvent.clientY - startY) < 5) return;
+      if (!active) {
+        active = true;
+        btn.classList.add('is-resizing', 'is-dragging');
+        ghost = buildDragGhost(ev.startMin, currentEndMin, ev.title);
+        layer.appendChild(ghost);
+      }
+      const rect = track.getBoundingClientRect();
+      const relY = Math.max(0, Math.min(rect.height, moveEvent.clientY - rect.top));
+      const rawMin = GRID_START_MIN + (relY / rect.height) * GRID_TOTAL_MIN;
+      currentEndMin = snapMinutes30(rawMin, ev.startMin + 30, GRID_END_MIN);
+      updateDragGhost(ghost, ev.startMin, currentEndMin);
+    };
+
+    const cleanup = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
+      btn.classList.remove('is-resizing', 'is-dragging');
+      if (ghost) ghost.remove();
+    };
+
+    const onCancel = () => {
+      if (active) state.suppressNextClickUntil = Date.now() + 250;
+      cleanup();
+    };
+
+    const onUp = () => {
+      cleanup();
+      if (!active) return;
+      state.suppressNextClickUntil = Date.now() + 250;
+      if (currentEndMin !== ev.endMin) {
+        openMoveConfirmDialog({
+          ev,
+          kind: 'resize',
+          targetRoom: ev.room,
+          targetDate: ev.date,
+          targetStartMin: ev.startMin,
+          targetEndMin: currentEndMin,
+        });
+      }
+    };
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  });
+
+  // 2) Arrastrar bloque para cambiar hora, laboratorio (vista Día) o día (vista Semana)
+  btn.addEventListener('pointerdown', (downEvent) => {
+    if (!isStaffMode() || downEvent.button !== 0) return;
+    if (downEvent.target.closest('.cal-event-resize-handle')) return;
+
+    const originTrack = btn.closest('.cal-col-track');
+    if (!originTrack) return;
+
+    const btnRect = btn.getBoundingClientRect();
+    const grabOffsetY = downEvent.clientY - btnRect.top;
+    const startX = downEvent.clientX;
+    const startY = downEvent.clientY;
+    let active = false;
+    let ghost = null;
+    let activeTrack = originTrack;
+    let targetRoom = ev.room;
+    let targetDate = ev.date;
+    let targetStartMin = ev.startMin;
+
+    const onMove = (moveEvent) => {
+      const dist = Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY);
+      if (!active && dist < 8) return;
+      if (!active) {
+        active = true;
+        btn.classList.add('is-dragging');
+        ghost = buildDragGhost(targetStartMin, targetStartMin + durationMin, ev.title);
+        originTrack.querySelector('.cal-events-layer')?.appendChild(ghost);
+        originTrack.classList.add('is-drop-target');
+      }
+
+      const hovered = findTrackAtPoint(moveEvent.clientX, moveEvent.clientY) || activeTrack;
+      if (hovered && hovered !== activeTrack) {
+        activeTrack?.classList.remove('is-drop-target');
+        activeTrack = hovered;
+        activeTrack.classList.add('is-drop-target');
+        activeTrack.querySelector('.cal-events-layer')?.appendChild(ghost);
+      }
+
+      if (activeTrack) {
+        if (activeTrack.dataset.room) targetRoom = activeTrack.dataset.room;
+        if (activeTrack.dataset.date) targetDate = activeTrack.dataset.date;
+        const rect = activeTrack.getBoundingClientRect();
+        const topY = Math.max(0, Math.min(rect.height, moveEvent.clientY - rect.top - grabOffsetY));
+        const rawStart = GRID_START_MIN + (topY / rect.height) * GRID_TOTAL_MIN;
+        targetStartMin = snapMinutes30(rawStart, GRID_START_MIN, GRID_END_MIN - durationMin);
+        updateDragGhost(ghost, targetStartMin, targetStartMin + durationMin);
+      }
+    };
+
+    const cleanup = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
+      btn.classList.remove('is-dragging');
+      document.querySelectorAll('.cal-col-track.is-drop-target').forEach((el) => {
+        el.classList.remove('is-drop-target');
+      });
+      if (ghost) ghost.remove();
+    };
+
+    const onCancel = () => {
+      if (active) state.suppressNextClickUntil = Date.now() + 250;
+      cleanup();
+    };
+
+    const onUp = () => {
+      cleanup();
+      if (!active) return;
+      state.suppressNextClickUntil = Date.now() + 250;
+      const changed =
+        targetRoom !== ev.room ||
+        targetDate !== ev.date ||
+        targetStartMin !== ev.startMin;
+      if (changed) {
+        openMoveConfirmDialog({
+          ev,
+          kind: 'move',
+          targetRoom,
+          targetDate,
+          targetStartMin,
+          targetEndMin: targetStartMin + durationMin,
+        });
+      }
+    };
+
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
+  });
+}
+
+function attachEmptySlotClickCreate(col, { date, room = '' }) {
+  if (!isStaffMode()) return;
+  col.addEventListener('click', (event) => {
+    if (Date.now() < state.suppressNextClickUntil) return;
+    if (event.target.closest('.cal-event')) return;
+    if (state.holidays.has(date)) {
+      setBanner(`El ${formatDateShortEs(date)} es festivo (${state.holidays.get(date).name}).`, 'info');
+      return;
+    }
+    const dow = isoDayOfWeek(date);
+    if (dow > 5) {
+      setBanner('Los laboratorios abren de lunes a viernes.', 'info');
+      return;
+    }
+
+    const rect = col.getBoundingClientRect();
+    const relY = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+    const rawMin = GRID_START_MIN + (relY / rect.height) * GRID_TOTAL_MIN;
+    const startMin = Math.max(
+      GRID_START_MIN,
+      Math.min(GRID_END_MIN - 60, Math.floor(rawMin / 30) * 30)
+    );
+    const endMin = Math.min(GRID_END_MIN, startMin + 60);
+    const fallbackRoom =
+      room || CALENDAR_ROOMS.find((r) => state.visibleRooms.has(r.key))?.key || 'RADIO';
+
+    const editor = ensureStaffEditor();
+    if (!editor) return;
+    editor.openCreate({
+      room: fallbackRoom,
+      date,
+      startTime: formatMinutesToHm(startMin),
+      endTime: formatMinutesToHm(endMin),
+    });
+  });
+}
+
+function openMoveConfirmDialog(move) {
+  if (!isStaffMode()) return;
+  state.pendingMove = move;
+  const dialog = $('calMoveConfirmDialog');
+  const errBox = $('calMoveError');
+  errBox.hidden = true;
+  errBox.textContent = '';
+
+  const { ev, kind, targetRoom, targetDate, targetStartMin, targetEndMin } = move;
+  const fromRoom = ROOM_BY_KEY[ev.room]?.shortLabel || ev.room;
+  const toRoom = ROOM_BY_KEY[targetRoom]?.shortLabel || targetRoom;
+  const newStartHm = formatMinutesToHm(targetStartMin);
+  const newEndHm = formatMinutesToHm(targetEndMin);
+
+  $('calMoveTitle').textContent =
+    kind === 'resize'
+      ? `Cambiar duración de ${ev.requesterName}`
+      : `Mover reserva de ${ev.requesterName}`;
+
+  const diffBox = $('calMoveDiff');
+  const beforeRow = document.createElement('div');
+  beforeRow.className = 'cal-move-diff-row is-before';
+  const beforeLbl = document.createElement('span');
+  beforeLbl.textContent = 'Antes';
+  const beforeVal = document.createElement('strong');
+  beforeVal.textContent = `${fromRoom}, ${formatDateShortEs(ev.date)} (${ev.startTime}–${ev.endTime})`;
+  beforeRow.append(beforeLbl, beforeVal);
+
+  const afterRow = document.createElement('div');
+  afterRow.className = 'cal-move-diff-row';
+  const afterLbl = document.createElement('span');
+  afterLbl.textContent = 'Después';
+  const afterVal = document.createElement('strong');
+  afterVal.textContent = `${toRoom}, ${formatDateShortEs(targetDate)} (${newStartHm}–${newEndHm})`;
+  afterRow.append(afterLbl, afterVal);
+
+  diffBox.replaceChildren(beforeRow, afterRow);
+  dialog.showModal();
+  $('calMoveNotifyBtn').focus();
+}
+
+async function commitPendingMove({ notifyEmail }) {
+  const move = state.pendingMove;
+  if (!move || !isStaffMode()) return;
+
+  const notifyBtn = $('calMoveNotifyBtn');
+  const silentBtn = $('calMoveSilentBtn');
+  const cancelBtn = $('calMoveCancelBtn');
+  const errBox = $('calMoveError');
+  errBox.hidden = true;
+
+  const prevNotify = notifyBtn.textContent;
+  const prevSilent = silentBtn.textContent;
+  notifyBtn.disabled = true;
+  silentBtn.disabled = true;
+  cancelBtn.disabled = true;
+  (notifyEmail ? notifyBtn : silentBtn).textContent = 'Guardando…';
+
+  try {
+    const startHm = formatMinutesToHm(move.targetStartMin);
+    const endHm = formatMinutesToHm(move.targetEndMin);
+    const { data, error } = await supabase.rpc('staff_update_booking', {
+      p_booking_id: move.ev.raw.id,
+      p_target_room: move.targetRoom,
+      p_seat_count: move.ev.seatCount || 1,
+      p_booking_date: move.targetDate,
+      p_start_time: `${startHm}:00`,
+      p_end_time: `${endHm}:00`,
+      p_target_status: move.ev.status === 'PENDIENTE' ? 'PENDIENTE' : 'APROBADA',
+      p_mark_mail_queued: notifyEmail && move.ev.status !== 'PENDIENTE',
+    });
+    if (error) throw new Error(error.message);
+
+    $('calMoveConfirmDialog').close();
+
+    let notifyRes = null;
+    let notifyError = null;
+    if (data?.status === 'APROBADA') {
+      try {
+        notifyRes = await invokeNotifyBooking(supabase, move.ev.raw.id, {
+          syncOnly: !notifyEmail,
+        });
+      } catch (err) {
+        notifyError = err instanceof Error ? err : new Error(String(err));
+      }
+    }
+
+    const fb = formatBookingMutationFeedback({
+      actionLabel: move.kind === 'resize' ? 'Duración actualizada' : 'Reserva movida',
+      resourceLabel: data?.resource_label || ROOM_BY_KEY[move.targetRoom]?.fullName || '',
+      notifyEmail: notifyEmail && data?.status === 'APROBADA',
+      notifyRes,
+      notifyError,
+    });
+    setBanner(fb.message, fb.kind);
+    announceLive(fb.message);
+    await fetchScheduleRange({ force: true });
+  } catch (err) {
+    errBox.textContent = err?.message || 'No se pudo aplicar el cambio.';
+    errBox.hidden = false;
+  } finally {
+    notifyBtn.disabled = false;
+    silentBtn.disabled = false;
+    cancelBtn.disabled = false;
+    notifyBtn.textContent = prevNotify;
+    silentBtn.textContent = prevSilent;
+  }
+}
+
+function openCalendarCancelDialog(ev) {
+  if (!isStaffMode() || ev.kind !== 'booking') return;
+  state.pendingCancelEvent = ev;
+  $('calCancelReason').value = '';
+  $('calCancelError').hidden = true;
+  const meta = $('calCancelMeta');
+  const p = document.createElement('p');
+  p.className = 'admin-dialog-compact-meta';
+  p.textContent = `${ev.requesterName} (${ROOM_BY_KEY[ev.room]?.shortLabel || ev.room}, ${formatDateShortEs(ev.date)} ${ev.startTime}–${ev.endTime})`;
+  meta.replaceChildren(p);
+  $('calCancelConfirmDialog').showModal();
+  $('calCancelReason').focus();
 }
 
 function renderHolidayBannerIfNeeded(isoDate) {
@@ -714,7 +1122,10 @@ function renderDayView(events) {
     const col = document.createElement('div');
     col.className = 'cal-col-track';
     col.dataset.room = room.key;
+    col.dataset.date = state.anchorDate;
+    if (state.holidays.has(state.anchorDate)) col.classList.add('is-holiday');
     col.appendChild(buildHourGridLines());
+    attachEmptySlotClickCreate(col, { date: state.anchorDate, room: room.key });
 
     const layer = document.createElement('div');
     layer.className = 'cal-events-layer';
@@ -812,9 +1223,11 @@ function renderWeekView(events) {
   for (const iso of days) {
     const col = document.createElement('div');
     col.className = 'cal-col-track';
+    col.dataset.date = iso;
     if (iso === now.isoDate) col.classList.add('is-today');
     if (state.holidays.has(iso)) col.classList.add('is-holiday');
     col.appendChild(buildHourGridLines());
+    attachEmptySlotClickCreate(col, { date: iso });
 
     const layer = document.createElement('div');
     layer.className = 'cal-events-layer';
@@ -1265,14 +1678,27 @@ function openEventDetail(ev) {
   body.replaceChildren(frag);
 
   const staffLink = $('detailOpenAdminLink');
-  if (state.authMode === 'staff' && ev.kind === 'booking') {
+  const editBtn = $('detailEditBookingBtn');
+  const approveBtn = $('detailApproveBookingBtn');
+  const cancelBookingBtn = $('detailCancelBookingBtn');
+
+  if (isStaffMode() && ev.kind === 'booking' && ev.raw) {
     const tab = ev.status === 'PENDIENTE' ? 'pending' : 'history';
     const params = new URLSearchParams({ tab });
     if (tab === 'history' && ev.requesterEmail) params.set('q', ev.requesterEmail);
     staffLink.href = `admin.html?${params.toString()}`;
     staffLink.hidden = false;
+
+    const notEnded = isBookingNotEnded(ev.raw);
+    const upcoming = isBookingUpcoming(ev.raw);
+    editBtn.hidden = !notEnded;
+    approveBtn.hidden = !(ev.status === 'PENDIENTE' && notEnded);
+    cancelBookingBtn.hidden = !(ev.status === 'APROBADA' && upcoming);
   } else {
     staffLink.hidden = true;
+    editBtn.hidden = true;
+    approveBtn.hidden = true;
+    cancelBookingBtn.hidden = true;
   }
 
   dialog.showModal();
@@ -1431,7 +1857,14 @@ function showLoginView(message = '') {
   state.loadedRange = null;
   state.loading = false;
   state.detailEvent = null;
+  state.pendingMove = null;
+  state.pendingCancelEvent = null;
+  document.body.classList.remove('is-staff-calendar');
   $('eventDetailDialog').close();
+  $('calMoveConfirmDialog')?.close();
+  $('calCancelConfirmDialog')?.close();
+  staffEditor?.close();
+  $('calNewBookingBtn').hidden = true;
   $('calCanvas').replaceChildren();
   $('calNowStrip').replaceChildren();
   $('calSearch').value = state.searchQuery = '';
@@ -1455,10 +1888,12 @@ function showCalendarWorkspace() {
   $('topbarCalendarActions').hidden = false;
 
   const isStaff = state.authMode === 'staff';
+  document.body.classList.toggle('is-staff-calendar', isStaff);
   $('togglePending').closest('li').hidden = !isStaff;
   if (!isStaff) state.showPending = $('togglePending').checked = false;
   $('calAdminLink').hidden = !isStaff;
   $('calPortalLink').hidden = !isStaff;
+  $('calNewBookingBtn').hidden = !isStaff;
 
   const name = state.account?.displayName || 'Personal';
   const sub = isStaff ? state.account?.email || '' : 'Solo lectura';
@@ -1754,19 +2189,151 @@ function wireEvents() {
     $('calToggleFiltersBtn').setAttribute('aria-expanded', String(isOpen));
   });
 
-  // Cierre de diálogo de detalle
+  // Cierre y acciones de personal en el diálogo de detalle
   $('closeDetailBtn')?.addEventListener('click', () => $('eventDetailDialog').close());
   $('detailCloseActionBtn')?.addEventListener('click', () => $('eventDetailDialog').close());
 
+  $('calNewBookingBtn')?.addEventListener('click', () => {
+    const editor = ensureStaffEditor();
+    if (!editor) return;
+    const defaultRoom = CALENDAR_ROOMS.find((r) => state.visibleRooms.has(r.key))?.key || 'RADIO';
+    editor.openCreate({
+      room: defaultRoom,
+      date: state.anchorDate,
+      startTime: '09:00',
+      endTime: '10:00',
+    });
+  });
+
+  $('detailEditBookingBtn')?.addEventListener('click', () => {
+    const ev = state.detailEvent;
+    if (!isStaffMode() || !ev?.raw) return;
+    $('eventDetailDialog').close();
+    const editor = ensureStaffEditor();
+    if (!editor) return;
+    editor.openEdit(ev.raw, {
+      reviewerText: formatReviewerAttribution(ev.raw, state.staffDirectory),
+    });
+  });
+
+  $('detailApproveBookingBtn')?.addEventListener('click', async () => {
+    const ev = state.detailEvent;
+    if (!isStaffMode() || !ev?.raw) return;
+    const btn = $('detailApproveBookingBtn');
+    btn.disabled = true;
+    btn.textContent = 'Aprobando…';
+    try {
+      const { error } = await supabase.rpc('resolve_booking', {
+        p_booking_id: ev.raw.id,
+        p_decision: 'APROBADA',
+        p_note: '',
+      });
+      if (error) throw new Error(error.message);
+      $('eventDetailDialog').close();
+      let notifyRes = null;
+      let notifyError = null;
+      try {
+        notifyRes = await invokeNotifyBooking(supabase, ev.raw.id);
+      } catch (err) {
+        notifyError = err instanceof Error ? err : new Error(String(err));
+      }
+      const fb = formatBookingMutationFeedback({
+        actionLabel: 'Reserva aprobada',
+        resourceLabel: ROOM_BY_KEY[ev.room]?.fullName || '',
+        notifyEmail: true,
+        notifyRes,
+        notifyError,
+      });
+      setBanner(fb.message, fb.kind);
+      announceLive(fb.message);
+      await fetchScheduleRange({ force: true });
+    } catch (err) {
+      setBanner(err?.message || 'No se pudo aprobar la reserva.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Aprobar';
+    }
+  });
+
+  $('detailCancelBookingBtn')?.addEventListener('click', () => {
+    const ev = state.detailEvent;
+    if (!isStaffMode() || !ev?.raw) return;
+    $('eventDetailDialog').close();
+    openCalendarCancelDialog(ev);
+  });
+
+  // Confirmación de movimiento / redimensión en calendario (solo personal)
+  $('closeCalMoveBtn')?.addEventListener('click', () => $('calMoveConfirmDialog').close());
+  $('calMoveCancelBtn')?.addEventListener('click', () => $('calMoveConfirmDialog').close());
+  $('calMoveConfirmDialog')?.addEventListener('close', () => {
+    state.pendingMove = null;
+  });
+  $('calMoveNotifyBtn')?.addEventListener('click', () => commitPendingMove({ notifyEmail: true }));
+  $('calMoveSilentBtn')?.addEventListener('click', () => commitPendingMove({ notifyEmail: false }));
+
+  // Confirmación de cancelación desde el calendario (solo personal)
+  $('closeCalCancelBtn')?.addEventListener('click', () => $('calCancelConfirmDialog').close());
+  $('calCancelBackBtn')?.addEventListener('click', () => $('calCancelConfirmDialog').close());
+  $('calCancelConfirmDialog')?.addEventListener('close', () => {
+    state.pendingCancelEvent = null;
+  });
+  $('calCancelForm')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const ev = state.pendingCancelEvent;
+    if (!isStaffMode() || !ev?.raw) return;
+    const submitBtn = $('calCancelSubmitBtn');
+    const backBtn = $('calCancelBackBtn');
+    const errBox = $('calCancelError');
+    errBox.hidden = true;
+    submitBtn.disabled = true;
+    backBtn.disabled = true;
+    submitBtn.textContent = 'Cancelando…';
+    try {
+      const { error } = await supabase.rpc('resolve_booking', {
+        p_booking_id: ev.raw.id,
+        p_decision: 'CANCELADA',
+        p_note: $('calCancelReason').value.trim(),
+      });
+      if (error) throw new Error(error.message);
+      $('calCancelConfirmDialog').close();
+      let notifyRes = null;
+      let notifyError = null;
+      try {
+        notifyRes = await invokeNotifyBooking(supabase, ev.raw.id);
+      } catch (err) {
+        notifyError = err instanceof Error ? err : new Error(String(err));
+      }
+      const fb = formatBookingMutationFeedback({
+        actionLabel: 'Reserva cancelada',
+        notifyEmail: true,
+        notifyRes,
+        notifyError,
+      });
+      setBanner(fb.message, fb.kind);
+      announceLive(fb.message);
+      await fetchScheduleRange({ force: true });
+    } catch (err) {
+      errBox.textContent = err?.message || 'No se pudo cancelar la reserva.';
+      errBox.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      backBtn.disabled = false;
+      submitBtn.textContent = 'Confirmar cancelación';
+    }
+  });
+
   // Atajos de teclado estilo Google Calendar (cuando el foco no está en un campo de texto)
   document.addEventListener('keydown', (event) => {
-    if (!state.authMode || $('eventDetailDialog')?.open) return;
+    if (!state.authMode || document.querySelector('dialog[open]')) return;
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
 
     const key = event.key.toLowerCase();
-    if (key === 't' || key === 'h') {
+    if (key === 'c' && isStaffMode()) {
+      event.preventDefault();
+      $('calNewBookingBtn')?.click();
+    } else if (key === 't' || key === 'h') {
       event.preventDefault();
       jumpToToday();
     } else if (key === 'd') {

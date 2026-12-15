@@ -389,6 +389,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const bookingId = typeof body?.bookingId === 'string' ? body.bookingId.trim() : '';
+    const syncOnly = body?.syncOnly === true;
     if (!UUID_REGEX.test(bookingId)) {
       return new Response(JSON.stringify({ error: 'bookingId no válido.' }), {
         status: 400,
@@ -410,7 +411,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!['APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(booking.status)) {
+    if (!syncOnly && !['APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(booking.status)) {
       return new Response(JSON.stringify({ error: 'La reserva todavía está pendiente.' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -419,6 +420,7 @@ Deno.serve(async (req) => {
 
     // Evitar envíos duplicados accidentales por doble clic (30 s de margen si ya figura como ENVIADO)
     if (
+      !syncOnly &&
       booking.mail_status === 'ENVIADO' &&
       booking.mail_sent_at &&
       Date.now() - Date.parse(booking.mail_sent_at) < RESEND_COOLDOWN_MS
@@ -479,7 +481,7 @@ Deno.serve(async (req) => {
     let sheetSync:
       | { ok: boolean; action?: string; sheet?: string; row?: number; skipped?: boolean; error?: string }
       | null = null;
-    const shouldSyncSheet = hasRelay && (booking.status === 'APROBADA' || booking.status === 'CANCELADA');
+    const shouldSyncSheet = hasRelay && (syncOnly || booking.status === 'APROBADA' || booking.status === 'CANCELADA');
     const runSheetSync = async () => {
       if (!shouldSyncSheet) return null;
       const result = await syncBookingSheetViaRelay({
@@ -504,6 +506,13 @@ Deno.serve(async (req) => {
       }
       return result;
     };
+
+    if (syncOnly) {
+      sheetSync = await runSheetSync();
+      return new Response(JSON.stringify({ ok: true, skippedEmail: true, sheetSync }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     try {
       if (hasRelay) {
