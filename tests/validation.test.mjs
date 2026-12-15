@@ -595,9 +595,11 @@ test('plantillas de correo siguen el sistema visual Plano de Aulario y prefijos 
   // Copia a dirección alternativa UGR (estudiantes @correo.ugr.es sin prefijo e., personal @ugr.es)
   assert.match(tpl, /export function getAlternativeUgrEmail/);
   assert.match(notifyBooking, /getAlternativeUgrEmail\(booking\.requester_email\)/);
+  assert.match(notifyNewRequest, /getAlternativeUgrEmail\(requesterEmail\)/);
   const gs = fs.readFileSync(path.join(root, 'supabase/mail-relay/Code.gs'), 'utf8');
   assert.match(gs, /if \(cc && !isValidUgrEmail_\(cc\)\)/);
   assert.match(gs, /if \(cc && cc !== to\) options\.cc = cc;/);
+  assert.match(gs, /function sanitizeUgrReplyTo_/);
 });
 
 test('detecta desajustes entre motivo y laboratorio sin falsos positivos en usos mixtos', () => {
@@ -1197,6 +1199,17 @@ test('Code.gs sincroniza reservas con la hoja de espacios respetando formato de 
   // Protección contra inyección de fórmulas
   assert.equal(ctx.sanitizeSheetText_('=IMPORTXML("http://evil")'), '\'=IMPORTXML("http://evil")');
   assert.equal(ctx.sanitizeSheetText_('+SUM(A1:A2)'), '\'+SUM(A1:A2)');
+
+  // Reply-To múltiple restringido a UGR (máx. 2 direcciones sin duplicados)
+  assert.equal(
+    ctx.sanitizeUgrReplyTo_('e.paula@go.ugr.es, paula@correo.ugr.es'),
+    'e.paula@go.ugr.es, paula@correo.ugr.es'
+  );
+  assert.equal(
+    ctx.sanitizeUgrReplyTo_('godoy@go.ugr.es, externo@gmail.com, godoy@ugr.es, tercero@ugr.es'),
+    'godoy@go.ugr.es, godoy@ugr.es'
+  );
+  assert.equal(ctx.sanitizeUgrReplyTo_('vcalero@ugr.es, vcalero@ugr.es'), 'vcalero@ugr.es');
 
   // DeveloperMetadata ROW devuelve loc.getSheet() === null; debe resolverse vía loc.getRow().getSheet()
   ctx.SpreadsheetApp = { DeveloperMetadataLocationType: { ROW: 'ROW' } };

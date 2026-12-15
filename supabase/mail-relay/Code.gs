@@ -207,6 +207,18 @@ function isValidUgrEmail_(value) {
   return /^[a-z0-9][a-z0-9._+-]{0,63}@([a-z0-9-]+\.)*ugr\.es$/i.test(String(value || '').trim());
 }
 
+function sanitizeUgrReplyTo_(raw) {
+  const parts = String(raw || '')
+    .split(',')
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item && isValidUgrEmail_(item));
+  const unique = [];
+  for (let i = 0; i < parts.length && unique.length < 2; i++) {
+    if (unique.indexOf(parts[i]) === -1) unique.push(parts[i]);
+  }
+  return unique.join(', ');
+}
+
 function isAllowedSubject_(subject) {
   return ALLOWED_SUBJECT_PREFIXES_.some((prefix) => subject.indexOf(prefix) === 0);
 }
@@ -730,7 +742,8 @@ function doPost(e) {
     };
     if (cc && cc !== to) options.cc = cc;
     if (html) options.htmlBody = html;
-    if (replyTo && isValidUgrEmail_(replyTo)) options.replyTo = replyTo;
+    const cleanReplyTo = sanitizeUgrReplyTo_(replyTo);
+    if (cleanReplyTo) options.replyTo = cleanReplyTo;
 
     if (typeof body.ics === 'string' && body.ics.trim()) {
       const ics = body.ics.trim();

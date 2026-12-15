@@ -4,7 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
-import { buildStaffAlertEmail } from '../_shared/email-templates.ts';
+import { buildStaffAlertEmail, getAlternativeUgrEmail } from '../_shared/email-templates.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GO_UGR_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@go\.ugr\.es$/i;
@@ -226,12 +226,17 @@ Deno.serve(async (req) => {
       adminUrl
     );
 
+    const requesterEmail = booking.requester_email.trim().toLowerCase();
+    const altEmail = getAlternativeUgrEmail(requesterEmail);
+    const replyTo =
+      altEmail && altEmail !== requesterEmail ? `${requesterEmail}, ${altEmail}` : requesterEmail;
+
     try {
       await sendViaMailRelay({
         relayUrl,
         relaySecret,
         fromName,
-        replyTo: booking.requester_email,
+        replyTo,
         toEmail: staffNotifyEmail,
         subject,
         html,
