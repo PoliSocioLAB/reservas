@@ -11,6 +11,7 @@ import {
 } from '../_shared/email-templates.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UGR_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@([a-z0-9-]+\.)*ugr\.es$/i;
 const DEFAULT_ALLOWED_ORIGINS = ['https://polisociolab.github.io'];
 const RESEND_COOLDOWN_MS = 30_000;
 
@@ -411,7 +412,10 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (!syncOnly && !['APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(booking.status)) {
+    const canEmailUgr = UGR_EMAIL_REGEX.test(String(booking.requester_email || '').trim().toLowerCase());
+    const effectiveSyncOnly = syncOnly || !canEmailUgr;
+
+    if (!effectiveSyncOnly && !['APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA'].includes(booking.status)) {
       return new Response(JSON.stringify({ error: 'La reserva todavía está pendiente.' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -420,7 +424,7 @@ Deno.serve(async (req) => {
 
     // Evitar envíos duplicados accidentales por doble clic (30 s de margen si ya figura como ENVIADO)
     if (
-      !syncOnly &&
+      !effectiveSyncOnly &&
       booking.mail_status === 'ENVIADO' &&
       booking.mail_sent_at &&
       Date.now() - Date.parse(booking.mail_sent_at) < RESEND_COOLDOWN_MS
@@ -481,7 +485,8 @@ Deno.serve(async (req) => {
     let sheetSync:
       | { ok: boolean; action?: string; sheet?: string; row?: number; skipped?: boolean; error?: string }
       | null = null;
-    const shouldSyncSheet = hasRelay && (syncOnly || booking.status === 'APROBADA' || booking.status === 'CANCELADA');
+    const shouldSyncSheet =
+      hasRelay && (effectiveSyncOnly || booking.status === 'APROBADA' || booking.status === 'CANCELADA');
     const runSheetSync = async () => {
       if (!shouldSyncSheet) return null;
       const result = await syncBookingSheetViaRelay({
@@ -507,7 +512,13 @@ Deno.serve(async (req) => {
       return result;
     };
 
-    if (syncOnly) {
+    if (effectiveSyncOnly) {
+      if (!canEmailUgr && booking.mail_status !== 'NO_APLICA') {
+        await adminClient
+          .from('bookings')
+          .update({ mail_status: 'NO_APLICA', mail_error: '' })
+          .eq('id', booking.id);
+      }
       sheetSync = await runSheetSync();
       return new Response(JSON.stringify({ ok: true, skippedEmail: true, sheetSync }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

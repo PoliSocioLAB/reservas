@@ -4,6 +4,7 @@ import {
   RESOURCE_LABELS,
   ROOM_NAMES,
   isPooledRoom,
+  isValidUgrEmail,
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
@@ -812,7 +813,8 @@ function renderPending() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    metaLine.append(createRequesterChip(b), createEmailCopyButton(b.requester_email));
+    metaLine.append(createRequesterChip(b));
+    if (b.requester_email) metaLine.append(createEmailCopyButton(b.requester_email));
     if (b.created_at) {
       const created = document.createElement('span');
       created.className = 'admin-created-at';
@@ -1075,7 +1077,8 @@ function renderHistory() {
 
     const metaLine = document.createElement('div');
     metaLine.className = 'admin-row-meta';
-    metaLine.append(createRequesterChip(b), createEmailCopyButton(b.requester_email));
+    metaLine.append(createRequesterChip(b));
+    if (b.requester_email) metaLine.append(createEmailCopyButton(b.requester_email));
 
     const fullAttribution = formatReviewerAttribution(b, staffDirectory);
     const compactAttribution = formatReviewerCompact(b, staffDirectory);
@@ -1136,7 +1139,7 @@ function renderHistory() {
       nextHistoryBooking = b;
     }
 
-    if (b.mail_status !== 'ENVIADO') {
+    if (b.mail_status !== 'ENVIADO' && isValidUgrEmail(b.requester_email)) {
       const resendBtn = document.createElement('button');
       resendBtn.type = 'button';
       resendBtn.textContent = 'Reenviar correo';

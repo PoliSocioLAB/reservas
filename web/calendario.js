@@ -1,6 +1,7 @@
 import { createClient } from './vendor/supabase-js.mjs';
 import { CONFIG, isConfigured } from './config.js';
 import {
+  isValidUgrEmail,
   isValidGoUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
@@ -956,8 +957,12 @@ function openMoveConfirmDialog(move) {
   afterRow.append(afterLbl, afterVal);
 
   diffBox.replaceChildren(beforeRow, afterRow);
+  const canMail = isValidUgrEmail(ev.requesterEmail || '');
+  $('calMoveNotifyBtn').hidden = !canMail;
+  $('calMoveSilentBtn').className = canMail ? '' : 'primary';
+  $('calMoveSilentBtn').textContent = canMail ? 'Guardar sin avisar' : 'Guardar cambio';
   dialog.showModal();
-  $('calMoveNotifyBtn').focus();
+  (canMail ? $('calMoveNotifyBtn') : $('calMoveSilentBtn')).focus();
 }
 
 async function commitPendingMove({ notifyEmail }) {

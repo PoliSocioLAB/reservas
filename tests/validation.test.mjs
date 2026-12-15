@@ -1368,13 +1368,21 @@ test('edición flexible para personal (migración 025, editor compartido y calen
   assert.match(sql025, /revoke all on function public\.staff_create_booking[\s\S]*?from public, anon/i);
   assert.match(sql025, /r\.id = any\(v_prev_seats\)/i);
 
-  // Edge Function notify-booking soporta syncOnly para actualizar la hoja sin reenviar correo
+  // Edge Function notify-booking soporta syncOnly y reservas manuales sin correo UGR
   const notifyBooking = fs.readFileSync(
     path.join(root, 'supabase/functions/notify-booking/index.ts'),
     'utf8'
   );
   assert.match(notifyBooking, /const syncOnly = body\?\.syncOnly === true;/);
-  assert.match(notifyBooking, /if \(syncOnly\) \{/);
+  assert.match(notifyBooking, /const effectiveSyncOnly = syncOnly \|\| !canEmailUgr;/);
+  assert.match(notifyBooking, /if \(effectiveSyncOnly\) \{/);
+
+  const sql026 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/026_staff_optional_requester_email.sql'),
+    'utf8'
+  );
+  assert.match(sql026, /create or replace function public\.is_valid_optional_email/i);
+  assert.match(sql026, /and public\.is_valid_ugr_email\(b\.requester_email\)/i);
 
   // Aislamiento de conserjería: controles de edición/creación ocultos por defecto y protegidos por isStaffMode()
   const calHtml = fs.readFileSync(path.join(root, 'web/calendario.html'), 'utf8');

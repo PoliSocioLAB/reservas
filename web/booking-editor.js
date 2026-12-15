@@ -13,6 +13,8 @@ import {
   initDialogLightDismissFallback,
 } from './shared.js';
 
+const ANY_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
+
 export const EDITOR_ROOMS = [
   { key: 'RADIO', label: 'Laboratorio de radio', location: 'Planta 1, ala B' },
   { key: 'CUALITATIVO1', label: 'Laboratorio cualitativo 1', location: 'Planta 2, aula 27' },
@@ -264,24 +266,24 @@ function buildEditorDialogDom() {
   nameInput.minLength = 2;
   nameInput.maxLength = 120;
   nameInput.autocomplete = 'off';
-  nameInput.placeholder = 'Nombre y apellidos';
+  nameInput.placeholder = 'Persona o grupo que usará el laboratorio';
   nameField.append(nameLabel, nameInput);
 
   const emailField = document.createElement('div');
   emailField.className = 'field';
   const emailLabel = document.createElement('label');
   emailLabel.htmlFor = 'editorRequesterEmail';
-  emailLabel.textContent = 'Correo UGR';
+  emailLabel.textContent = 'Correo (opcional)';
   const emailInput = document.createElement('input');
   emailInput.id = 'editorRequesterEmail';
   emailInput.name = 'requester_email';
   emailInput.type = 'email';
-  emailInput.required = true;
+  emailInput.required = false;
   emailInput.autocomplete = 'off';
   emailInput.setAttribute('autocorrect', 'off');
   emailInput.setAttribute('autocapitalize', 'none');
   emailInput.spellcheck = false;
-  emailInput.placeholder = 'usuario@go.ugr.es o @ugr.es';
+  emailInput.placeholder = 'usuario@correo.ugr.es (o vacío)';
   emailField.append(emailLabel, emailInput);
 
   rowRequester.append(nameField, emailField);
@@ -507,6 +509,7 @@ function buildEditorDialogDom() {
     notifyCheckWrap,
     notifyCheck,
     notifyText,
+    sheetHint,
     noteField,
     noteLabel,
     noteInput,
@@ -523,6 +526,7 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
   let activeBooking = null;
   let lastDurationMins = 60;
   let dirty = false;
+  let notifyPrefChecked = true;
 
   const setFieldError = (input, message) => {
     input.setCustomValidity(message);
@@ -561,15 +565,33 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     const isPendingEdit = mode === 'edit' && activeBooking?.status === 'PENDIENTE';
     const isReopen = mode === 'edit' && isReopenableBookingStatus(activeBooking?.status);
     const willBeApproved = mode === 'create' || isReopen || !isPendingEdit || ui.approveCheck.checked;
+    const emailVal = ui.emailInput.value.trim().toLowerCase();
+    const canMailUgr = isValidUgrEmail(emailVal);
 
     ui.approveCheckWrap.hidden = !isPendingEdit;
     ui.notifyCheckWrap.hidden = !willBeApproved;
-    if (!willBeApproved) {
+    ui.notifyCheck.disabled = !willBeApproved || !canMailUgr;
+    if (!willBeApproved || !canMailUgr) {
       ui.notifyCheck.checked = false;
+    } else {
+      ui.notifyCheck.checked = notifyPrefChecked;
     }
 
-    const willNotify = willBeApproved && ui.notifyCheck.checked;
-    ui.noteField.hidden = !willBeApproved;
+    if (!willBeApproved) {
+      ui.sheetHint.textContent = 'Se guardarán los cambios manteniendo la solicitud pendiente.';
+    } else if (!emailVal) {
+      ui.sheetHint.textContent =
+        'Sin correo: aparecerá a nombre de esta persona en el calendario de conserjería y en la hoja de espacios, sin enviar aviso automático.';
+    } else if (!canMailUgr) {
+      ui.sheetHint.textContent =
+        'Correo externo a la UGR: se guardará en el calendario y en la hoja de espacios sin enviar aviso automático.';
+    } else {
+      ui.sheetHint.textContent =
+        'La hoja de espacios de Google se actualiza automáticamente aunque no envíes correo.';
+    }
+
+    const willNotify = willBeApproved && canMailUgr && ui.notifyCheck.checked;
+    ui.noteField.hidden = !willBeApproved || !canMailUgr;
     const noteRequired = isReopen && willNotify;
     ui.noteInput.required = noteRequired;
     ui.noteInput.minLength = noteRequired ? 5 : 0;
@@ -631,12 +653,17 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
 
   ui.approveCheck.addEventListener('change', () => {
     dirty = true;
-    if (ui.approveCheck.checked) ui.notifyCheck.checked = true;
+    if (ui.approveCheck.checked) notifyPrefChecked = true;
     syncControls();
   });
 
   ui.notifyCheck.addEventListener('change', () => {
     dirty = true;
+    notifyPrefChecked = ui.notifyCheck.checked;
+    syncControls();
+  });
+
+  ui.emailInput.addEventListener('input', () => {
     syncControls();
   });
 
@@ -658,11 +685,12 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
 
   ui.emailInput.addEventListener('blur', () => {
     const val = ui.emailInput.value.trim();
-    if (val && !isValidUgrEmail(val)) {
-      setFieldError(ui.emailInput, 'Introduce un correo válido de la UGR (@go.ugr.es, @correo.ugr.es o @ugr.es).');
+    if (val && !ANY_EMAIL_REGEX.test(val)) {
+      setFieldError(ui.emailInput, 'Introduce un correo válido o déjalo vacío si no se dispone de él.');
     } else {
       setFieldError(ui.emailInput, '');
     }
+    syncControls();
   });
 
   ui.suggestBtn.addEventListener('click', () => {
@@ -697,8 +725,8 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     if (requesterName.length < 2) {
       setFieldError(ui.nameInput, 'Indica el nombre completo de la persona solicitante.');
     }
-    if (!isValidUgrEmail(requesterEmail)) {
-      setFieldError(ui.emailInput, 'El correo debe ser de la UGR (@go.ugr.es, @correo.ugr.es o @ugr.es).');
+    if (requesterEmail && !ANY_EMAIL_REGEX.test(requesterEmail)) {
+      setFieldError(ui.emailInput, 'Introduce un correo válido o déjalo vacío si no se dispone de él.');
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
       setFieldError(ui.dateInput, 'Selecciona una fecha válida.');
@@ -719,7 +747,8 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
               ? 'APROBADA'
               : 'PENDIENTE'
             : 'APROBADA';
-    const shouldNotifyEmail = targetStatus === 'APROBADA' && ui.notifyCheck.checked;
+    const shouldNotifyEmail =
+      targetStatus === 'APROBADA' && isValidUgrEmail(requesterEmail) && ui.notifyCheck.checked;
 
     if (isReopen && shouldNotifyEmail && note.length < 5) {
       setFieldError(ui.noteInput, 'Escribe un mensaje para el solicitante (mínimo 5 caracteres).');
@@ -875,11 +904,12 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     ui.purposeInput.value = booking.purpose || '';
     ui.noteInput.value = isReopen ? '' : booking.review_note || '';
     ui.approveCheck.checked = true;
-    ui.notifyCheck.checked = true;
+    notifyPrefChecked = isValidUgrEmail(booking.requester_email || '');
+    ui.notifyCheck.checked = notifyPrefChecked;
 
     syncControls();
     ui.dialog.showModal();
-    (isReopen ? ui.noteInput : ui.roomSelect).focus();
+    (isReopen ? ui.noteInput : ui.nameInput).focus();
   }
 
   function openCreate({
@@ -894,7 +924,7 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     dirty = false;
     clearErrors();
 
-    ui.title.textContent = 'Nueva reserva';
+    ui.title.textContent = 'Nueva reserva manual';
     ui.summary.replaceChildren();
     ui.summary.hidden = true;
 
@@ -913,7 +943,8 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     ui.purposeInput.value = '';
     ui.noteInput.value = '';
     ui.approveCheck.checked = true;
-    ui.notifyCheck.checked = true;
+    notifyPrefChecked = true;
+    ui.notifyCheck.checked = false;
 
     syncControls();
     ui.dialog.showModal();
