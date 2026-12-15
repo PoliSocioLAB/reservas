@@ -1465,3 +1465,35 @@ test('correos de reservas manuales invitan con sobriedad a usar el portal y cons
   assert.match(tpl, /const hasManual = list\.some\(\(b\) => b\.created_by_staff === true\);/);
   assert.match(tpl, /const allManual = list\.length > 0 && list\.every\(\(b\) => b\.created_by_staff === true\);/);
 });
+
+test('Mis reservas ofrece enlace mailto a vcalero@ugr.es para solicitar cancelación de turnos próximos', async () => {
+  const { buildBookingCancelMailto, CANCEL_CONTACT_EMAIL } = await import('../web/shared.js');
+  assert.equal(CANCEL_CONTACT_EMAIL, 'vcalero@ugr.es');
+
+  const href = buildBookingCancelMailto(
+    {
+      id: '3fa85f64-5717-4562-b3fc-2c963f66afa6',
+      resource_id: 'RADIO',
+      seat_count: 1,
+      booking_date: '2026-12-22',
+      start_time: '10:00:00',
+      end_time: '12:00:00',
+      status: 'APROBADA',
+    },
+    { requesterName: 'Ana Ruiz', requesterEmail: 'e.anaruiz@go.ugr.es' }
+  );
+
+  assert.ok(href.startsWith('mailto:vcalero@ugr.es?subject='));
+  assert.doesNotMatch(href, /\+/); // Usa %20 y nunca '+' en mailto:
+  const decoded = decodeURIComponent(href);
+  assert.match(decoded, /Solicitud de cancelación de reserva: Laboratorio de radio \(22\/12\/2026, 10:00–12:00\)/);
+  assert.match(decoded, /Estado actual: Aprobada/);
+  assert.match(decoded, /Solicitante: Ana Ruiz \(e\.anaruiz@go\.ugr\.es\)/);
+  assert.match(decoded, /Referencia: 3fa85f64-5717-4562-b3fc-2c963f66afa6/);
+  assert.doesNotMatch(decoded, /·/);
+
+  const appJs = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  assert.match(appJs, /buildBookingCancelMailto\(/);
+  assert.match(appJs, /\(booking\.status === 'PENDIENTE' \|\| booking\.status === 'APROBADA'\) &&\s*isBookingUpcoming\(booking\)/);
+  assert.match(appJs, /Solicitar cancelación/);
+});

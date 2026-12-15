@@ -17,6 +17,8 @@ import {
   computeConsecutiveHours,
   meetsBookingLeadTime,
   classifyShortNoticeBooking,
+  isBookingUpcoming,
+  buildBookingCancelMailto,
   formatMadridToday,
   formatDateLongEs,
   formatWeekdayShortEs,
@@ -1300,7 +1302,54 @@ function renderMyBooking(booking) {
     statusCell.appendChild(hint);
   }
 
-  row.append(room, schedule, statusCell);
+  const actionsCell = document.createElement('div');
+  actionsCell.className = 'booking-actions-cell';
+  const canRequestCancel =
+    (booking.status === 'PENDIENTE' || booking.status === 'APROBADA') &&
+    isBookingUpcoming(booking);
+  if (canRequestCancel) {
+    const label = formatBookingResourceLabel(booking);
+    const start = String(booking.start_time || '').slice(0, 5);
+    const end = String(booking.end_time || '').slice(0, 5);
+    const link = document.createElement('a');
+    link.className = 'booking-cancel-link';
+    link.href = buildBookingCancelMailto(booking, {
+      requesterName: state.userName,
+      requesterEmail: state.userEmail,
+    });
+    link.setAttribute(
+      'aria-label',
+      `Solicitar cancelación por correo para ${label} (${formatDateShortEs(booking.booking_date)}, ${start}–${end})`
+    );
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNS, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('width', '14');
+    icon.setAttribute('height', '14');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    const rect = document.createElementNS(svgNS, 'rect');
+    rect.setAttribute('x', '2');
+    rect.setAttribute('y', '4');
+    rect.setAttribute('width', '20');
+    rect.setAttribute('height', '16');
+    rect.setAttribute('rx', '2');
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7');
+    icon.append(rect, path);
+    const text = document.createElement('span');
+    text.textContent = 'Solicitar cancelación';
+    link.append(icon, text);
+    actionsCell.appendChild(link);
+  } else {
+    actionsCell.classList.add('is-empty');
+  }
+
+  row.append(room, schedule, statusCell, actionsCell);
   return row;
 }
 
@@ -1350,7 +1399,8 @@ async function loadMyBookings({ append = false } = {}) {
         .sort((a, b) => (ascending ? 1 : -1) * (a.date.localeCompare(b.date) || a.start.localeCompare(b.start)));
       count = matching.length;
       bookings = matching.slice(offset, offset + BOOKINGS_PAGE_SIZE)
-        .map(({ resource_id, seat_ids, date, start, end, status }) => ({
+        .map(({ id, resource_id, seat_ids, date, start, end, status }) => ({
+          id,
           resource_id,
           seat_count: Array.isArray(seat_ids) ? seat_ids.length : isTeachingResourceId(resource_id) ? 10 : 1,
           booking_date: date,

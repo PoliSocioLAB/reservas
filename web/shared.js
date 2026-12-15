@@ -856,3 +856,44 @@ export function isBookingUpcoming(booking, now = new Date()) {
   if (date < todayIso) return false;
   return start > nowHm;
 }
+
+export const CANCEL_CONTACT_EMAIL = 'vcalero@ugr.es';
+
+const CANCEL_STATUS_LABELS = {
+  PENDIENTE: 'Pendiente de confirmación',
+  APROBADA: 'Aprobada',
+};
+
+export function buildBookingCancelMailto(booking, { requesterName = '', requesterEmail = '' } = {}) {
+  const label = formatBookingResourceLabel(booking);
+  const dateShort = formatDateShortEs(booking?.booking_date);
+  const dateLong = booking?.booking_date ? formatDateLongEs(booking.booking_date) : '';
+  const start = String(booking?.start_time || '').slice(0, 5);
+  const end = String(booking?.end_time || '').slice(0, 5);
+  const statusLabel = CANCEL_STATUS_LABELS[booking?.status] || String(booking?.status || '');
+  const cleanName = String(requesterName || '').trim();
+  const cleanEmail = String(requesterEmail || '').trim();
+  const requesterLine =
+    cleanName && cleanEmail
+      ? `${cleanName} (${cleanEmail})`
+      : cleanName || cleanEmail;
+
+  const subject = `Solicitud de cancelación de reserva: ${label} (${dateShort}, ${start}–${end})`;
+  const lines = [
+    'Hola Virginia,',
+    '',
+    'Solicito la cancelación de mi reserva en PoliSocioLAB:',
+    '',
+    `- Espacio: ${label}`,
+    `- Fecha: ${dateLong || dateShort}`,
+    `- Horario: ${start}–${end}`,
+    statusLabel ? `- Estado actual: ${statusLabel}` : '',
+    requesterLine ? `- Solicitante: ${requesterLine}` : '',
+    booking?.id ? `- Referencia: ${booking.id}` : '',
+    '',
+    'Un saludo.',
+  ].filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''));
+
+  const body = lines.join('\r\n');
+  return `mailto:${CANCEL_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
