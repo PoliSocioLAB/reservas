@@ -6,6 +6,7 @@
 // cero sombras en reposo y cero barras laterales de acento.
 
 const PORTAL_URL = 'https://polisociolab.github.io/reservas/';
+const PORTAL_DISPLAY_URL = 'https://polisociolab.github.io/reservas';
 const MY_BOOKINGS_URL = 'https://polisociolab.github.io/reservas/?vista=mis-reservas';
 const FACULTY_LOGO_URL = 'https://polisociolab.github.io/reservas/assets/logo-facultad-color.png';
 const FEEDBACK_SURVEY_URL =
@@ -43,6 +44,12 @@ function buildRadioTutorialsBlock(): { html: string; text: string } {
     `- Información del laboratorio de radio: ${RADIO_PAGE_URL}`,
   ].join('\n');
 
+  return { html, text };
+}
+
+function buildManualPortalHintBlock(): { html: string; text: string } {
+  const html = `<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #E5E8EE;font-size:13.5px;line-height:1.55;color:#4C525C;">Para próximas ocasiones, puedes utilizar la plataforma <a href="${PORTAL_URL}" style="color:#963605;font-weight:600;text-decoration:underline;">${PORTAL_DISPLAY_URL}</a> para reservar los laboratorios de la facultad.</p>`;
+  const text = `Para próximas ocasiones, puedes utilizar la plataforma ${PORTAL_DISPLAY_URL} para reservar los laboratorios de la facultad.`;
   return { html, text };
 }
 
@@ -162,6 +169,7 @@ function renderInstitutionalEmail(params: {
   note?: { label: string; text: string };
   action?: ActionLink;
   footnote?: string;
+  postFootnoteHtml?: string;
   referenceId: string;
 }): string {
   const rowsHtml = params.rows
@@ -215,6 +223,7 @@ function renderInstitutionalEmail(params: {
   const footnoteHtml = params.footnote
     ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#4C525C;">${escapeHtml(params.footnote)}</p>`
     : '';
+  const postFootnoteHtml = params.postFootnoteHtml || '';
 
   const greetingHtml = params.greeting
     ? `<p style="margin:18px 0 6px;font-size:15px;line-height:1.55;color:#171B20;">${escapeHtml(params.greeting)}</p>`
@@ -281,6 +290,7 @@ function renderInstitutionalEmail(params: {
               ${noteHtml}
               ${actionHtml}
               ${footnoteHtml}
+              ${postFootnoteHtml}
             </td>
           </tr>
           <tr>
@@ -308,6 +318,7 @@ export function buildBookingStatusEmail(booking: {
   purpose: string;
   resource_label: string;
   resource_id?: string;
+  created_by_staff?: boolean;
 }): { subject: string; html: string; text: string } {
   const dateShort = formatDateShortEs(booking.booking_date);
   const dateLong = formatDateLongEs(booking.booking_date);
@@ -366,6 +377,13 @@ export function buildBookingStatusEmail(booking: {
   };
 
   const meta = metaByStatus[booking.status] ?? metaByStatus.RECHAZADA;
+  const isManual = booking.created_by_staff === true;
+  const lead =
+    isManual && booking.status === 'APROBADA'
+      ? 'Hemos registrado tu reserva en PoliSocioLAB.'
+      : meta.lead;
+  const manualPortalHint = isManual ? buildManualPortalHintBlock() : null;
+  const action = isManual ? undefined : meta.action;
   const rows: LedgerRow[] = [
     { label: 'Espacio', valueHtml: escapeHtml(booking.resource_label), strong: true },
     { label: 'Fecha', valueHtml: escapeHtml(dateLong), strong: true, tabular: true },
@@ -391,12 +409,13 @@ export function buildBookingStatusEmail(booking: {
     heading: meta.heading,
     badge: meta.badge,
     greeting: `Hola, ${booking.requester_name}:`,
-    lead: meta.lead,
+    lead,
     rows,
     callout: meta.callout,
     customBlockHtml: radioTutorials?.html,
     note: cleanNote ? { label: meta.noteLabel, text: cleanNote } : undefined,
-    action: meta.action,
+    action,
+    postFootnoteHtml: manualPortalHint?.html,
     referenceId: booking.id,
   });
 
@@ -404,7 +423,7 @@ export function buildBookingStatusEmail(booking: {
     `${meta.heading} (${meta.badge.label})`,
     '',
     `Hola, ${booking.requester_name}:`,
-    meta.lead,
+    lead,
     '',
     `Espacio: ${booking.resource_label}`,
     `Fecha: ${dateLong}`,
@@ -415,7 +434,8 @@ export function buildBookingStatusEmail(booking: {
     cleanNote ? `${meta.noteLabel}: ${cleanNote}` : '',
     `Referencia: ${booking.id}`,
     '',
-    `${meta.action.label}: ${meta.action.href}`,
+    action ? `${action.label}: ${action.href}` : '',
+    manualPortalHint ? manualPortalHint.text : '',
     '',
     'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ]
@@ -693,6 +713,7 @@ export interface ReminderBookingItem {
   start_time: string;
   end_time: string;
   purpose?: string;
+  created_by_staff?: boolean;
 }
 
 export function buildBookingReminderEmail(params: {
@@ -740,6 +761,12 @@ export function buildBookingReminderEmail(params: {
       });
 
   const radioTutorials = hasRadio ? buildRadioTutorialsBlock() : null;
+  const hasManual = list.some((b) => b.created_by_staff === true);
+  const allManual = list.length > 0 && list.every((b) => b.created_by_staff === true);
+  const manualPortalHint = hasManual ? buildManualPortalHintBlock() : null;
+  const reminderAction: ActionLink | undefined = allManual
+    ? undefined
+    : { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' };
   const callout = {
     label: 'Acceso al laboratorio',
     text: 'Recuerda que debes pasar por conserjería para registrar la entrada y salida del laboratorio.',
@@ -757,12 +784,13 @@ export function buildBookingReminderEmail(params: {
     rows,
     callout,
     customBlockHtml: radioTutorials?.html,
-    action: { label: 'Ver mis reservas', href: MY_BOOKINGS_URL, variant: 'primary' },
+    action: reminderAction,
     footnote,
+    postFootnoteHtml: manualPortalHint?.html,
     referenceId: list[0]?.id || `reminder-${params.booking_date}`,
   });
 
-  const textLines = [
+  const textLines: Array<string | null> = [
     heading,
     '',
     `Hola, ${params.requester_name}:`,
@@ -774,13 +802,14 @@ export function buildBookingReminderEmail(params: {
     ),
     '',
     `${callout.label}: ${callout.text}`,
-    radioTutorials ? radioTutorials.text : '',
+    radioTutorials ? radioTutorials.text : null,
     '',
     footnote,
-    `Ver mis reservas: ${MY_BOOKINGS_URL}`,
+    reminderAction ? `${reminderAction.label}: ${reminderAction.href}` : null,
+    manualPortalHint ? manualPortalHint.text : null,
     '',
     'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
   ];
 
-  return { subject, html, text: textLines.filter((line) => line !== undefined).join('\n') };
+  return { subject, html, text: textLines.filter((line): line is string => line !== null).join('\n') };
 }

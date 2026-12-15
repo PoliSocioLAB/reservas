@@ -510,6 +510,7 @@ Deno.serve(async (req) => {
               start_time: row.start_time,
               end_time: row.end_time,
               purpose: row.purpose || '',
+              created_by_staff: row.created_by_staff === true,
             });
           }
 

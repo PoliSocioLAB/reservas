@@ -1430,3 +1430,38 @@ test('pantalla posterior al envío de solicitud: estado pendiente claro, sin ver
   assert.match(receiptBoxCss, /background:\s*var\(--warn-bg\)/);
   assert.doesNotMatch(receiptBoxCss, /border-left/);
 });
+
+test('correos de reservas manuales invitan con sobriedad a usar el portal y conservan intactos los del portal', () => {
+  const sql027 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/027_manual_booking_origin.sql'),
+    'utf8'
+  );
+  assert.match(sql027, /add column if not exists created_by_staff boolean not null default false/i);
+  assert.match(sql027, /create or replace function public\.staff_create_booking/i);
+  assert.match(sql027, /created_by_staff\s*boolean/i);
+  assert.match(sql027, /revoke all on function public\.get_bookings_due_for_reminder/i);
+
+  const notifyBooking = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-booking/index.ts'),
+    'utf8'
+  );
+  assert.match(notifyBooking, /created_by_staff/);
+
+  const processPending = fs.readFileSync(
+    path.join(root, 'supabase/functions/process-pending-bookings/index.ts'),
+    'utf8'
+  );
+  assert.match(processPending, /created_by_staff:\s*row\.created_by_staff === true/);
+
+  const tpl = fs.readFileSync(
+    path.join(root, 'supabase/functions/_shared/email-templates.ts'),
+    'utf8'
+  );
+  assert.match(tpl, /function buildManualPortalHintBlock\(/);
+  assert.match(tpl, /Para próximas ocasiones, puedes utilizar la plataforma/);
+  assert.match(tpl, /https:\/\/polisociolab\.github\.io\/reservas/);
+  assert.match(tpl, /Hemos registrado tu reserva en PoliSocioLAB\./);
+  assert.match(tpl, /const isManual = booking\.created_by_staff === true;/);
+  assert.match(tpl, /const hasManual = list\.some\(\(b\) => b\.created_by_staff === true\);/);
+  assert.match(tpl, /const allManual = list\.length > 0 && list\.every\(\(b\) => b\.created_by_staff === true\);/);
+});

@@ -401,7 +401,7 @@ Deno.serve(async (req) => {
     // 3. Obtener datos de la reserva y su recurso
     const { data: booking, error: fetchErr } = await adminClient
       .from('bookings')
-      .select('id, requester_name, requester_email, purpose, resource_id, seat_ids, booking_date, start_time, end_time, status, review_note, mail_status, mail_sent_at, resources(label)')
+      .select('id, requester_name, requester_email, purpose, resource_id, seat_ids, booking_date, start_time, end_time, status, review_note, mail_status, mail_sent_at, created_by_staff, resources(label)')
       .eq('id', bookingId)
       .single();
 
