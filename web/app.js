@@ -8,6 +8,7 @@ import {
   getTeachingRoomId,
   isTeachingResourceId,
   isValidGoUgrEmail,
+  getAlternativeUgrEmail,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
   renderUserAvatar,
@@ -1008,6 +1009,106 @@ function updateRequestMode() {
   updatePurposeMismatch();
 }
 
+function resetRequestDialogMode() {
+  const composer = $('requestComposer');
+  const receipt = $('requestReceipt');
+  const stateTag = $('requestTitleState');
+  if (composer) composer.hidden = false;
+  if (receipt) receipt.hidden = true;
+  if (stateTag) stateTag.hidden = true;
+  $('requestTitle').textContent = 'Solicitar reserva';
+}
+
+function showRequestReceipt({ slot, created, hours, seatCount, wholeRoom, purpose }) {
+  const composer = $('requestComposer');
+  const receipt = $('requestReceipt');
+  const stateTag = $('requestTitleState');
+  if (!composer || !receipt) return;
+
+  const targetEmail = created.requester_email || state.userEmail || '';
+  const altEmail = getAlternativeUgrEmail(targetEmail);
+  const bookingDate = created.date || slot.date;
+  const startTime = created.start || slot.start;
+  const endTime = created.end || slot.end;
+  const meta = SPACE_META[slot.room];
+  const shortNotice = classifyShortNoticeBooking(bookingDate, state.today || formatMadridToday());
+
+  $('requestTitle').textContent = 'Solicitud enviada';
+  if (stateTag) stateTag.hidden = false;
+  $('receiptStatusTitle').textContent = 'Tu reserva aún no está confirmada';
+
+  const statusBody = $('receiptStatusBody');
+  statusBody.replaceChildren();
+  const makeEmailNode = (addr) => {
+    const span = document.createElement('span');
+    span.className = 'receipt-email';
+    span.textContent = addr;
+    return span;
+  };
+  if (shortNotice) {
+    statusBody.append(
+      document.createTextNode(
+        'Al ser para hoy, es posible que no podamos revisarla y aprobarla a tiempo. Espera el correo de confirmación en '
+      ),
+      makeEmailNode(targetEmail)
+    );
+    if (altEmail) {
+      statusBody.append(document.createTextNode(' o en '), makeEmailNode(altEmail));
+    }
+    statusBody.append(document.createTextNode(' antes de acudir al laboratorio.'));
+  } else {
+    statusBody.append(
+      document.createTextNode('El personal debe revisarla antes. Recibirás un correo en '),
+      makeEmailNode(targetEmail)
+    );
+    if (altEmail) {
+      statusBody.append(document.createTextNode(' y en '), makeEmailNode(altEmail));
+    }
+    statusBody.append(
+      document.createTextNode(' cuando se apruebe; no acudas al laboratorio hasta recibirlo.')
+    );
+  }
+
+  $('receiptSpaceName').textContent = meta?.name || created.resource_label || ROOM_NAMES[slot.room] || '';
+  const locEl = $('receiptSpaceLocation');
+  if (locEl) {
+    locEl.textContent = meta?.location || '';
+    locEl.hidden = !meta?.location;
+  }
+
+  const longDate = formatDateLongEs(bookingDate);
+  $('receiptDate').textContent = longDate ? longDate.charAt(0).toUpperCase() + longDate.slice(1) : bookingDate;
+  $('receiptHours').textContent = `${startTime} – ${endTime} (${hours} h)`;
+
+  const seatsRow = $('receiptSeatsRow');
+  const seatsEl = $('receiptSeats');
+  if (seatsRow && seatsEl) {
+    if (isPooledRoom(slot.room)) {
+      seatsEl.textContent = wholeRoom
+        ? 'Sala completa (10 plazas)'
+        : seatCount > 1
+          ? `${seatCount} plazas`
+          : '1 plaza';
+      seatsRow.hidden = false;
+    } else {
+      seatsEl.textContent = '';
+      seatsRow.hidden = true;
+    }
+  }
+
+  const purposeRow = $('receiptPurposeRow');
+  const purposeEl = $('receiptPurpose');
+  if (purposeRow && purposeEl) {
+    purposeEl.textContent = purpose || '';
+    purposeRow.hidden = !purpose;
+  }
+
+  composer.hidden = true;
+  receipt.hidden = false;
+  $('requestDialog').scrollTop = 0;
+  $('requestTitle').focus();
+}
+
 function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {}) {
   if (!meetsBookingLeadTime(slot.date, slot.start)) {
     if ($('requestDialog').open) $('requestDialog').close();
@@ -1018,6 +1119,7 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
     );
     return;
   }
+  resetRequestDialogMode();
   state.activeSlot = slot;
   $('requestForm').reset();
   if (initialPurpose) {
@@ -1427,15 +1529,27 @@ async function signInWithGoogle() {
 
 $('googleLoginBtn').addEventListener('click', signInWithGoogle);
 
-$('myBookingsLink').addEventListener('click', (event) => {
-  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  if (state.showingBookings) return;
+function openMyBookingsView({ resetFilters = false } = {}) {
+  if (resetFilters) {
+    $('bookingsPeriod').value = 'upcoming';
+    $('bookingsState').value = '';
+  }
+  if (state.showingBookings) {
+    loadMyBookings();
+    return;
+  }
   state.showingBookings = true;
   syncUrlState({ push: true });
   setStatus('');
   renderActiveView({ focusHeading: true });
   loadMyBookings();
+}
+
+$('myBookingsLink').addEventListener('click', (event) => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (state.showingBookings) return;
+  openMyBookingsView();
 });
 $('newBookingBtn').addEventListener('click', () => showSpacePicker());
 $('bookingsPeriod').addEventListener('change', () => loadMyBookings());
@@ -1515,7 +1629,8 @@ window.addEventListener('popstate', () => {
 $('purpose').addEventListener('input', updatePurposeCounter);
 
 window.addEventListener('beforeunload', (e) => {
-  if ($('requestDialog').open && $('purpose').value.trim().length > 0) {
+  const showingComposer = $('requestComposer') && !$('requestComposer').hidden;
+  if ($('requestDialog').open && showingComposer && $('purpose').value.trim().length > 0) {
     e.preventDefault();
   }
 });
@@ -1558,10 +1673,13 @@ $('requestForm').addEventListener('submit', async (event) => {
   submitBtn.setAttribute('aria-busy', 'true');
   submitBtn.textContent = 'Enviando…';
 
+  const hours = Number($('duration').value);
+  const seatCount =
+    isPooledRoom(slot.room) && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
+  const wholeRoom = isTeachingResourceId(state.selectedResource);
+  let created;
+
   try {
-    const hours = Number($('duration').value);
-    const seatCount =
-      isPooledRoom(slot.room) && state.canRequestWholeRoom ? state.selectedSeatCount : 1;
     const payload = {
       p_name: state.userName || state.userEmail.split('@')[0] || '',
       p_email: state.userEmail,
@@ -1571,11 +1689,10 @@ $('requestForm').addEventListener('submit', async (event) => {
       p_hours: hours,
       p_purpose: trimmedPurpose,
     };
-    if (seatCount > 1 && !isTeachingResourceId(state.selectedResource)) {
+    if (seatCount > 1 && !wholeRoom) {
       payload.p_seat_count = seatCount;
     }
 
-    let created;
     if (demoMode) {
       const endHour = Number(slot.start.slice(0, 2)) + hours;
       const end = String(endHour).padStart(2, '0') + ':00';
@@ -1615,40 +1732,47 @@ $('requestForm').addEventListener('submit', async (event) => {
       created = data;
       pendingCounter.refresh();
     }
-
-    $('requestDialog').close();
-    const notifyPromise = demoMode
-      ? Promise.resolve()
-      : supabase.functions
-          .invoke('notify-new-request', { body: { bookingId: created.id } })
-          .catch((notifyErr) => {
-            console.warn('No se pudo enviar el aviso al personal:', notifyErr);
-          });
-
-    const targetEmail = created.requester_email || state.userEmail;
-    await Promise.all([
-      loadDay(
-        slot.date,
-        `Solicitud enviada para ${created.resource_label} (${formatDateShortEs(created.date)}, ${created.start}–${created.end}). Pendiente de confirmación: espera el correo en ${targetEmail} antes de acudir al laboratorio.`,
-        'ok'
-      ),
-      notifyPromise,
-    ]);
   } catch (err) {
     errBox.textContent = `${err?.message || 'No se pudo enviar la solicitud.'} Revisa los datos o vuelve a intentarlo.`;
     errBox.hidden = false;
+    return;
   } finally {
     submitBtn.disabled = false;
     cancelBtn.disabled = false;
     submitBtn.removeAttribute('aria-busy');
     submitBtn.textContent = prevLabel;
   }
+
+  showRequestReceipt({
+    slot,
+    created,
+    hours,
+    seatCount,
+    wholeRoom,
+    purpose: trimmedPurpose,
+  });
+
+  const notifyPromise = demoMode
+    ? Promise.resolve()
+    : supabase.functions
+        .invoke('notify-new-request', { body: { bookingId: created.id } })
+        .catch((notifyErr) => {
+          console.warn('No se pudo enviar el aviso al personal:', notifyErr);
+        });
+
+  await Promise.all([loadDay(slot.date), notifyPromise]);
 });
 
 $('requestDialog').addEventListener('close', () => {
   $('requestDialog').returnValue = '';
+  resetRequestDialogMode();
 });
 $('cancelRequest').addEventListener('click', () => $('requestDialog').close());
+$('receiptDoneBtn')?.addEventListener('click', () => $('requestDialog').close());
+$('receiptMyBookingsBtn')?.addEventListener('click', () => {
+  $('requestDialog').close();
+  openMyBookingsView({ resetFilters: true });
+});
 $('prev').addEventListener('click', () => loadDay(clampDate(addDays(state.date, -7))));
 $('next').addEventListener('click', () => loadDay(clampDate(addDays(state.date, 7))));
 $('today').addEventListener('click', () => loadDay(state.today));

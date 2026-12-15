@@ -507,7 +507,10 @@
   <!-- Diálogo modal nativo de solicitud -->
   <dialog id="requestDialog" class="request-dialog" closedby="any" aria-labelledby="requestTitle">
     <div class="dialog-head request-dialog-head">
-      <h2 id="requestTitle">Solicitar reserva</h2>
+      <div class="request-dialog-title-group">
+        <h2 id="requestTitle" tabindex="-1">Solicitar reserva</h2>
+        <span id="requestTitleState" class="status-tag" data-state="PENDIENTE" hidden>Pendiente</span>
+      </div>
       <button id="closeRequestBtn" type="button" class="dialog-close" aria-label="Cerrar ventana de solicitud">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
           <line x1="6" y1="6" x2="18" y2="18"/>
@@ -516,7 +519,8 @@
       </button>
     </div>
 
-    <section class="dialog-space" aria-label="Resumen del espacio y horario">
+    <div id="requestComposer" class="request-composer">
+      <section class="dialog-space" aria-label="Resumen del espacio y horario">
       <div class="dialog-space-top">
         <img id="requestSpaceImg" class="dialog-space-thumb" src="assets/space-radio.webp" width="958" height="1128" alt="">
         <div class="dialog-space-copy">
@@ -643,6 +647,53 @@
         <button id="submitRequest" type="submit" class="primary">Solicitar</button>
       </div>
     </form>
+    </div>
+
+    <section id="requestReceipt" class="request-receipt" aria-label="Estado de la solicitud enviada" hidden>
+      <div class="receipt-status-box" role="status" aria-live="polite">
+        <span class="receipt-status-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <polyline points="12 7 12 12 15.5 14"/>
+          </svg>
+        </span>
+        <div class="receipt-status-copy">
+          <strong id="receiptStatusTitle">Tu reserva aún no está confirmada</strong>
+          <p id="receiptStatusBody"></p>
+        </div>
+      </div>
+
+      <dl class="receipt-ledger">
+        <div class="receipt-row">
+          <dt>Espacio</dt>
+          <dd>
+            <strong id="receiptSpaceName"></strong>
+            <span id="receiptSpaceLocation" class="receipt-sub"></span>
+          </dd>
+        </div>
+        <div class="receipt-row">
+          <dt>Fecha</dt>
+          <dd id="receiptDate" class="receipt-strong"></dd>
+        </div>
+        <div class="receipt-row">
+          <dt>Horario</dt>
+          <dd id="receiptHours" class="receipt-tabular"></dd>
+        </div>
+        <div id="receiptSeatsRow" class="receipt-row" hidden>
+          <dt>Plazas</dt>
+          <dd id="receiptSeats" class="receipt-tabular"></dd>
+        </div>
+        <div id="receiptPurposeRow" class="receipt-row">
+          <dt>Motivo</dt>
+          <dd id="receiptPurpose"></dd>
+        </div>
+      </dl>
+
+      <div class="receipt-actions">
+        <button id="receiptDoneBtn" type="button">Volver a horarios</button>
+        <button id="receiptMyBookingsBtn" type="button" class="primary">Ver mis reservas</button>
+      </div>
+    </section>
   </dialog>
 
   <script type="module" src="app.js"></script>

@@ -1397,3 +1397,36 @@ test('edición flexible para personal (migración 025, editor compartido y calen
   assert.doesNotMatch(editorJs, /\.innerHTML\s*=/);
   assert.doesNotMatch(editorJs, /window\.prompt|window\.confirm/);
 });
+
+test('pantalla posterior al envío de solicitud: estado pendiente claro, sin verde engañoso ni duplicación', async () => {
+  const { getAlternativeUgrEmail } = await import('../web/shared.js');
+  assert.equal(getAlternativeUgrEmail('e.ana@go.ugr.es'), 'ana@correo.ugr.es');
+  assert.equal(getAlternativeUgrEmail('godoy@go.ugr.es'), 'godoy@ugr.es');
+  assert.equal(getAlternativeUgrEmail('E.Carlos_1@go.ugr.es'), 'carlos_1@correo.ugr.es');
+  assert.equal(getAlternativeUgrEmail('externo@gmail.com'), '');
+
+  const indexHtml = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  const stylesCss = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
+
+  // Estructura de recibo dentro del diálogo nativo con badge Pendiente en ámbar
+  assert.match(indexHtml, /id="requestTitleState"[^>]*data-state="PENDIENTE"/);
+  assert.match(indexHtml, /id="requestComposer"/);
+  assert.match(indexHtml, /id="requestReceipt"[^>]*hidden/);
+  assert.match(indexHtml, /Tu reserva aún no está confirmada/);
+  assert.match(indexHtml, /id="receiptDoneBtn"/);
+  assert.match(indexHtml, /id="receiptMyBookingsBtn"/);
+
+  // El envío muestra el recibo en el propio modal y no dispara un banner verde ('ok') engañoso
+  assert.match(appJs, /function showRequestReceipt\(/);
+  assert.match(appJs, /function resetRequestDialogMode\(/);
+  assert.match(appJs, /showRequestReceipt\(\{/);
+  assert.doesNotMatch(appJs, /Pendiente de confirmación: espera el correo en[\s\S]{0,80}'ok'/);
+  assert.doesNotMatch(appJs, /\.innerHTML\s*=/);
+
+  // El aviso de estado pendiente usa borde completo en ámbar (sin franja lateral tipo AI slop)
+  const receiptBoxCss = stylesCss.split('.receipt-status-box {')[1]?.split('}')[0] || '';
+  assert.match(receiptBoxCss, /border:\s*1px solid var\(--warn-line\)/);
+  assert.match(receiptBoxCss, /background:\s*var\(--warn-bg\)/);
+  assert.doesNotMatch(receiptBoxCss, /border-left/);
+});

@@ -57,6 +57,18 @@ export function isValidGoUgrEmail(value) {
   return GO_UGR_EMAIL_REGEX.test(String(value || '').trim());
 }
 
+export function getAlternativeUgrEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const match = clean.match(/^([a-z0-9][a-z0-9._+-]{0,63})@go\.ugr\.es$/);
+  if (!match) return '';
+  const local = match[1];
+  if (local.startsWith('e.')) {
+    const studentUser = local.slice(2);
+    return /^[a-z0-9][a-z0-9._+-]{0,63}$/.test(studentUser) ? `${studentUser}@correo.ugr.es` : '';
+  }
+  return `${local}@ugr.es`;
+}
+
 function getGoogleIdentityData(user) {
   const identities = Array.isArray(user?.identities) ? user.identities : [];
   const google = identities.find((i) => i?.provider === 'google');
