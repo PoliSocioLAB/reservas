@@ -11,9 +11,12 @@ import {
   sanitizeGoogleAvatarUrl,
   renderUserAvatar,
   parseUtcDate,
+  addDays,
   formatDateShortEs,
   formatBookingResourceLabel,
   formatMadridToday,
+  expandBlockRecurrence,
+  MAX_RECURRING_BLOCK_DATES,
   detectSpaceMismatch,
   getBookingRoomKey,
   getBookingSeatCount,
@@ -112,6 +115,7 @@ let pendingBookings = [];
 let historyBookings = [];
 let lastFilteredHistory = [];
 let activeBlocksCount = 0;
+let activeHolidaysMap = {};
 let currentUserEmail = '';
 let staffDirectory = {};
 let requesterAvatars = {};
@@ -508,20 +512,34 @@ function openCancelDialog(booking, { mode = 'cancel', initialNote = '' } = {}) {
   });
 }
 
-function openConfirmDeleteDialog({ title, entries, body, keepLabel, confirmLabel }) {
+function openConfirmDeleteDialog({ title, entries, body, keepLabel, confirmLabel, seriesLabel = '' }) {
   const dialog = $('deleteBlockDialog');
   dialog.returnValue = '';
   $('deleteBlockTitle').textContent = title;
   $('deleteBlockMeta').replaceChildren(createSummaryList(entries));
   $('deleteBlockBody').textContent = body;
   $('deleteBlockKeepBtn').textContent = keepLabel;
-  $('deleteBlockConfirmBtn').textContent = confirmLabel;
+  const confirmBtn = $('deleteBlockConfirmBtn');
+  const seriesBtn = $('deleteBlockSeriesBtn');
+  confirmBtn.textContent = confirmLabel;
+  if (seriesBtn) {
+    if (seriesLabel) {
+      seriesBtn.textContent = seriesLabel;
+      seriesBtn.hidden = false;
+      confirmBtn.className = 'danger';
+    } else {
+      seriesBtn.hidden = true;
+      confirmBtn.className = 'danger-solid';
+    }
+  }
 
   return new Promise((resolve) => {
     const onClose = () => {
       const choice = dialog.returnValue;
       dialog.returnValue = '';
-      resolve(choice === 'confirm');
+      if (choice === 'series' && seriesLabel) resolve('series');
+      else if (choice === 'confirm') resolve('confirm');
+      else resolve(false);
     };
     dialog.addEventListener('close', onClose, { once: true });
     dialog.showModal();
@@ -1286,6 +1304,13 @@ async function renderBlocks() {
     return;
   }
 
+  const seriesCounts = new Map();
+  for (const bl of data) {
+    if (bl.series_id) {
+      seriesCounts.set(bl.series_id, (seriesCounts.get(bl.series_id) || 0) + 1);
+    }
+  }
+
   for (const bl of data) {
     const row = document.createElement('div');
     row.className = 'block-row';
@@ -1300,6 +1325,13 @@ async function renderBlocks() {
     schedule.className = 'admin-row-schedule';
     schedule.textContent = `${formatDateShortEs(bl.block_date)}, ${shortTime(bl.start_time)}–${shortTime(bl.end_time)}`;
     head.append(title, schedule);
+    const seriesTotal = bl.series_id ? seriesCounts.get(bl.series_id) || 0 : 0;
+    if (seriesTotal > 1) {
+      const seriesTag = document.createElement('span');
+      seriesTag.className = 'block-series-tag';
+      seriesTag.textContent = `Serie (${seriesTotal})`;
+      head.appendChild(seriesTag);
+    }
 
     const sub = document.createElement('span');
     sub.className = 'muted';
@@ -1311,22 +1343,41 @@ async function renderBlocks() {
     delBtn.className = 'danger';
     delBtn.textContent = 'Eliminar';
     delBtn.addEventListener('click', async () => {
-      const confirmed = await openConfirmDeleteDialog({
-        title: 'Eliminar bloqueo de horario',
+      const remainingInSeries =
+        bl.series_id && seriesTotal > 1
+          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date).length
+          : 0;
+      const isMultiSeries = remainingInSeries > 1;
+      const choice = await openConfirmDeleteDialog({
+        title: isMultiSeries ? 'Eliminar bloqueo recurrente' : 'Eliminar bloqueo de horario',
         entries: [
           ['Espacio', getBlockTargetText(bl)],
           ['Fecha y horario', `${formatDateShortEs(bl.block_date)}, ${shortTime(bl.start_time)}–${shortTime(bl.end_time)}`],
           ['Motivo', bl.reason || 'Sin motivo especificado'],
         ],
-        body: 'El horario volverá a quedar disponible para reservas.',
+        body: isMultiSeries
+          ? 'Puedes eliminar solo esta fecha o retirar también las repeticiones siguientes de esta serie.'
+          : 'El horario volverá a quedar disponible para reservas.',
         keepLabel: 'Mantener bloqueo',
-        confirmLabel: 'Eliminar bloqueo',
+        confirmLabel: isMultiSeries ? 'Solo este día' : 'Eliminar bloqueo',
+        seriesLabel: isMultiSeries
+          ? remainingInSeries === seriesTotal
+            ? `Toda la serie (${seriesTotal})`
+            : `Este y siguientes (${remainingInSeries})`
+          : '',
       });
-      if (!confirmed) return;
+      if (!choice) return;
       delBtn.disabled = true;
       delBtn.setAttribute('aria-busy', 'true');
       delBtn.textContent = 'Eliminando…';
-      const { error: delErr } = await supabase.from('blocks').delete().eq('id', bl.id);
+      const { error: delErr } =
+        choice === 'series'
+          ? await supabase
+              .from('blocks')
+              .delete()
+              .eq('series_id', bl.series_id)
+              .gte('block_date', bl.block_date)
+          : await supabase.from('blocks').delete().eq('id', bl.id);
       if (delErr) {
         setStatus(`No se pudo eliminar el bloqueo (${delErr.message}). Actualiza e inténtalo de nuevo.`, 'error');
         delBtn.disabled = false;
@@ -1335,7 +1386,12 @@ async function renderBlocks() {
         return;
       }
       await renderBlocks();
-      setStatus('Bloqueo eliminado.', 'ok');
+      setStatus(
+        choice === 'series'
+          ? `Eliminados ${remainingInSeries} bloqueos de la serie.`
+          : 'Bloqueo eliminado.',
+        'ok'
+      );
     });
 
     row.append(copy, delBtn);
@@ -1363,6 +1419,14 @@ async function renderHolidays() {
     );
     return;
   }
+
+  activeHolidaysMap = {};
+  for (const h of data || []) {
+    if (h.active !== false && h.holiday_date) {
+      activeHolidaysMap[h.holiday_date] = h.name || 'Festivo';
+    }
+  }
+  updateBlockRepeatUi();
 
   const count = (data || []).length;
   $('holidaysListSummary').textContent =
@@ -1600,6 +1664,8 @@ async function checkSession() {
   });
   $('blockDate').value = formatMadridToday();
   blockDatePicker.sync();
+  syncRepeatWeekdayWithStartDate({ force: true });
+  updateBlockRepeatUi();
   if ($('holidayDate')) {
     $('holidayDate').value = formatMadridToday();
     holidayDatePicker.sync();
@@ -1688,9 +1754,152 @@ function updateBlockSeatsField() {
 $('blockTarget').addEventListener('change', updateBlockSeatsField);
 updateBlockSeatsField();
 
+let userCustomizedRepeatWeekdays = false;
+
+function getSelectedRepeatWeekdays() {
+  return [...document.querySelectorAll('#blockWeekdaysGroup .weekday-pill[aria-pressed="true"]')]
+    .map((btn) => Number(btn.dataset.weekday))
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 5);
+}
+
+function setSelectedRepeatWeekdays(days) {
+  const set = new Set(days);
+  for (const btn of document.querySelectorAll('#blockWeekdaysGroup .weekday-pill')) {
+    btn.setAttribute('aria-pressed', set.has(Number(btn.dataset.weekday)) ? 'true' : 'false');
+  }
+}
+
+function syncRepeatWeekdayWithStartDate({ force = false } = {}) {
+  if (!force && userCustomizedRepeatWeekdays) return;
+  const startDate = $('blockDate')?.value || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return;
+  const isoDay = parseUtcDate(startDate).getUTCDay() || 7;
+  setSelectedRepeatWeekdays(isoDay >= 1 && isoDay <= 5 ? [isoDay] : [1]);
+}
+
+function computeCurrentBlockRecurrence() {
+  const startDate = $('blockDate')?.value || '';
+  const frequency = $('blockRepeat')?.value || 'none';
+  const untilDate = $('blockRepeatUntil')?.value || '';
+  const weekdays = getSelectedRepeatWeekdays();
+  return expandBlockRecurrence({
+    startDate,
+    frequency,
+    untilDate,
+    weekdays,
+    holidays: activeHolidaysMap,
+    maxOccurrences: MAX_RECURRING_BLOCK_DATES,
+  });
+}
+
+function updateBlockRepeatUi({ autoFillUntil = false } = {}) {
+  const repeatSelect = $('blockRepeat');
+  const optionsBox = $('blockRepeatOptions');
+  const untilInput = $('blockRepeatUntil');
+  const weekdaysField = $('blockWeekdaysField');
+  const summaryEl = $('blockRepeatSummary');
+  const submitBtn = $('addBlockBtn');
+  if (!repeatSelect || !optionsBox || !untilInput || !summaryEl || !submitBtn) return;
+
+  const frequency = repeatSelect.value || 'none';
+  const isRepeating = frequency !== 'none';
+  const startDate = $('blockDate')?.value || '';
+
+  optionsBox.hidden = !isRepeating;
+  untilInput.disabled = !isRepeating;
+  untilInput.required = isRepeating;
+  if (weekdaysField) weekdaysField.hidden = frequency !== 'weekly';
+
+  if (!isRepeating) {
+    untilInput.setCustomValidity('');
+    summaryEl.textContent = '';
+    delete summaryEl.dataset.empty;
+    if (!submitBtn.disabled) submitBtn.textContent = 'Guardar bloqueo';
+    return;
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    untilInput.min = startDate;
+    if (autoFillUntil || !untilInput.value || untilInput.value < startDate) {
+      untilInput.value = addDays(startDate, frequency === 'weekdays' ? 4 : 28);
+      blockRepeatUntilPicker?.sync();
+    }
+  }
+
+  if (frequency === 'weekly' && getSelectedRepeatWeekdays().length === 0) {
+    syncRepeatWeekdayWithStartDate({ force: true });
+  }
+
+  const untilDate = untilInput.value;
+  if (!untilDate || (startDate && untilDate < startDate)) {
+    untilInput.setCustomValidity('La fecha final debe ser igual o posterior a la fecha de inicio.');
+    summaryEl.textContent = 'La fecha final debe ser igual o posterior a la fecha de inicio.';
+    summaryEl.dataset.empty = 'true';
+    if (!submitBtn.disabled) submitBtn.textContent = 'Guardar bloqueo';
+    return;
+  }
+
+  const plan = computeCurrentBlockRecurrence();
+  if (!plan.dates.length) {
+    untilInput.setCustomValidity('No hay días laborables disponibles en ese rango.');
+    summaryEl.textContent = plan.skippedHolidays.length
+      ? 'No hay días laborables disponibles en ese rango (todas las fechas coinciden con festivos).'
+      : 'No hay días laborables disponibles en ese rango.';
+    summaryEl.dataset.empty = 'true';
+    if (!submitBtn.disabled) submitBtn.textContent = 'Guardar bloqueo';
+    return;
+  }
+
+  untilInput.setCustomValidity('');
+  delete summaryEl.dataset.empty;
+  const count = plan.dates.length;
+  const firstStr = formatDateShortEs(plan.dates[0]);
+  const lastStr = formatDateShortEs(plan.dates[count - 1]);
+  const skipped = plan.skippedHolidays.length;
+  const skippedNote = skipped
+    ? `, ${skipped} ${skipped === 1 ? 'festivo omitido' : 'festivos omitidos'}`
+    : '';
+  const rangeNote = count === 1 ? firstStr : `${firstStr} al ${lastStr}`;
+  summaryEl.textContent = plan.truncated
+    ? `Máximo ${MAX_RECURRING_BLOCK_DATES} bloqueos por serie: se crearán los primeros ${count} (${rangeNote}${skippedNote}).`
+    : `Se crearán ${count} ${count === 1 ? 'bloqueo' : 'bloqueos'} (${rangeNote}${skippedNote}).`;
+  if (!submitBtn.disabled) {
+    submitBtn.textContent = count > 1 ? `Guardar ${count} bloqueos` : 'Guardar bloqueo';
+  }
+}
+
+$('blockRepeat')?.addEventListener('change', () => {
+  if ($('blockRepeat').value === 'weekly') {
+    userCustomizedRepeatWeekdays = false;
+    syncRepeatWeekdayWithStartDate({ force: true });
+  }
+  updateBlockRepeatUi({ autoFillUntil: true });
+});
+
+$('blockDate')?.addEventListener('change', () => {
+  syncRepeatWeekdayWithStartDate();
+  updateBlockRepeatUi();
+});
+
+$('blockRepeatUntil')?.addEventListener('change', () => {
+  updateBlockRepeatUi();
+});
+
+for (const pill of document.querySelectorAll('#blockWeekdaysGroup .weekday-pill')) {
+  pill.addEventListener('click', () => {
+    const isPressed = pill.getAttribute('aria-pressed') === 'true';
+    const activeCount = getSelectedRepeatWeekdays().length;
+    if (isPressed && activeCount <= 1) return;
+    userCustomizedRepeatWeekdays = true;
+    pill.setAttribute('aria-pressed', isPressed ? 'false' : 'true');
+    updateBlockRepeatUi();
+  });
+}
+
 $('blockForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   validateBlockTimes();
+  updateBlockRepeatUi();
   const form = e.currentTarget;
   if (!form.checkValidity()) {
     const firstInvalid = form.querySelector(':invalid');
@@ -1705,7 +1914,6 @@ $('blockForm').addEventListener('submit', async (e) => {
   if (btn.disabled) return;
   btn.disabled = true;
   btn.setAttribute('aria-busy', 'true');
-  const prevText = btn.textContent;
   btn.textContent = 'Guardando…';
   const payload = {
     target: $('blockTarget').value,
@@ -1716,26 +1924,62 @@ $('blockForm').addEventListener('submit', async (e) => {
     created_by: currentUserEmail,
   };
   const seatCount = Number($('blockSeats').value);
-  const { error } = isPooledRoom(payload.target) && seatCount < 10
-    ? await supabase.rpc('create_room_seat_block', {
-        p_room: payload.target,
-        p_count: seatCount,
-        p_date: payload.block_date,
-        p_start: payload.start_time,
-        p_end: payload.end_time,
-        p_reason: payload.reason,
-      })
-    : await supabase.from('blocks').insert(payload);
+  const frequency = $('blockRepeat')?.value || 'none';
+  let error = null;
+  let createdCount = 1;
+  let skippedHolidaysCount = 0;
+
+  if (frequency !== 'none') {
+    const plan = computeCurrentBlockRecurrence();
+    const res = await supabase.rpc('create_recurring_blocks', {
+      p_target: payload.target,
+      p_seat_count: isPooledRoom(payload.target) ? seatCount : 10,
+      p_dates: plan.dates,
+      p_start: payload.start_time,
+      p_end: payload.end_time,
+      p_reason: payload.reason,
+    });
+    error = res.error;
+    if (!error && res.data) {
+      createdCount = Number(res.data.created_count) || plan.dates.length;
+      const serverSkipped = Array.isArray(res.data.skipped_holidays) ? res.data.skipped_holidays.length : 0;
+      skippedHolidaysCount = plan.skippedHolidays.length + serverSkipped;
+    }
+  } else {
+    const res =
+      isPooledRoom(payload.target) && seatCount < 10
+        ? await supabase.rpc('create_room_seat_block', {
+            p_room: payload.target,
+            p_count: seatCount,
+            p_date: payload.block_date,
+            p_start: payload.start_time,
+            p_end: payload.end_time,
+            p_reason: payload.reason,
+          })
+        : await supabase.from('blocks').insert(payload);
+    error = res.error;
+  }
+
   btn.disabled = false;
   btn.removeAttribute('aria-busy');
-  btn.textContent = prevText;
   if (error) {
+    updateBlockRepeatUi();
     setStatus(`No se pudo crear el bloqueo (${error.message}). Revisa el horario e inténtalo de nuevo.`, 'error');
     return;
   }
   $('blockReason').value = '';
+  if ($('blockRepeat')) $('blockRepeat').value = 'none';
+  userCustomizedRepeatWeekdays = false;
+  updateBlockRepeatUi();
   await renderBlocks();
-  setStatus('Bloqueo guardado correctamente.', 'ok');
+  if (frequency !== 'none' && createdCount > 1) {
+    const skipNote = skippedHolidaysCount
+      ? ` (${skippedHolidaysCount} ${skippedHolidaysCount === 1 ? 'festivo omitido' : 'festivos omitidos'})`
+      : '';
+    setStatus(`${createdCount} bloqueos guardados correctamente${skipNote}.`, 'ok');
+  } else {
+    setStatus('Bloqueo guardado correctamente.', 'ok');
+  }
 });
 
 const staffAccountMenu = $('staffAccountMenu');
@@ -1862,6 +2106,14 @@ const blockDatePicker = enhanceDateInput($('blockDate'), {
   markWeekends: true,
   fullWidth: true,
   footerNote: 'Fecha del bloqueo',
+  getHolidays: () => activeHolidaysMap,
+});
+
+const blockRepeatUntilPicker = enhanceDateInput($('blockRepeatUntil'), {
+  markWeekends: true,
+  fullWidth: true,
+  footerNote: 'Última fecha de la serie',
+  getHolidays: () => activeHolidaysMap,
 });
 
 const holidayDatePicker = enhanceDateInput($('holidayDate'), {
@@ -1869,6 +2121,8 @@ const holidayDatePicker = enhanceDateInput($('holidayDate'), {
   fullWidth: true,
   footerNote: 'Fecha del festivo',
 });
+
+updateBlockRepeatUi();
 
 $('syncHolidaysBtn')?.addEventListener('click', async () => {
   const btn = $('syncHolidaysBtn');

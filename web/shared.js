@@ -897,3 +897,81 @@ export function buildBookingCancelMailto(booking, { requesterName = '', requeste
   const body = lines.join('\r\n');
   return `mailto:${CANCEL_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+
+export const MAX_RECURRING_BLOCK_DATES = 60;
+
+export function expandBlockRecurrence({
+  startDate = '',
+  frequency = 'none',
+  untilDate = '',
+  weekdays = [],
+  holidays = {},
+  maxOccurrences = MAX_RECURRING_BLOCK_DATES,
+} = {}) {
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (!isoRe.test(startDate)) {
+    return { dates: [], skippedHolidays: [], truncated: false };
+  }
+  if (frequency === 'none') {
+    return { dates: [startDate], skippedHolidays: [], truncated: false };
+  }
+  if (!isoRe.test(untilDate) || untilDate < startDate) {
+    return { dates: [], skippedHolidays: [], truncated: false };
+  }
+
+  const cap = Math.max(1, Math.min(MAX_RECURRING_BLOCK_DATES, Number(maxOccurrences) || MAX_RECURRING_BLOCK_DATES));
+  const holidayMap = holidays && typeof holidays === 'object' ? holidays : {};
+  const isoDayOf = (iso) => parseUtcDate(iso).getUTCDay() || 7;
+  const dates = [];
+  const skippedHolidays = [];
+  let truncated = false;
+
+  const tryPush = (iso) => {
+    const holidayName = holidayMap[iso];
+    if (holidayName) {
+      skippedHolidays.push({ date: iso, name: String(holidayName) });
+      return true;
+    }
+    if (dates.length >= cap) {
+      truncated = true;
+      return false;
+    }
+    dates.push(iso);
+    return true;
+  };
+
+  if (frequency === 'biweekly') {
+    let cursor = startDate;
+    while (cursor <= untilDate) {
+      if (isoDayOf(cursor) <= 5) {
+        if (!tryPush(cursor)) break;
+      }
+      cursor = addDays(cursor, 14);
+    }
+    return { dates, skippedHolidays, truncated };
+  }
+
+  let daySet;
+  if (frequency === 'weekdays') {
+    daySet = new Set([1, 2, 3, 4, 5]);
+  } else {
+    const validDays = (Array.isArray(weekdays) ? weekdays : [])
+      .map((d) => Number(d))
+      .filter((d) => Number.isInteger(d) && d >= 1 && d <= 5);
+    if (validDays.length) {
+      daySet = new Set(validDays);
+    } else {
+      const startDay = isoDayOf(startDate);
+      daySet = startDay <= 5 ? new Set([startDay]) : new Set();
+    }
+  }
+
+  let cursor = startDate;
+  while (cursor <= untilDate) {
+    if (daySet.has(isoDayOf(cursor))) {
+      if (!tryPush(cursor)) break;
+    }
+    cursor = addDays(cursor, 1);
+  }
+  return { dates, skippedHolidays, truncated };
+}

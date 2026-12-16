@@ -3322,6 +3322,90 @@ main {
   gap: 0.9rem;
 }
 
+.block-repeat-panel {
+  margin-bottom: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+}
+
+.block-repeat-panel[hidden] {
+  display: none;
+}
+
+.block-repeat-panel .field {
+  margin-bottom: 0;
+}
+
+.field-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 0.35rem;
+}
+
+.weekday-pills {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.weekday-pill {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.25rem;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.weekday-pill:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--surface);
+}
+
+.weekday-pill[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-ink);
+}
+
+.weekday-pill[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: var(--on-ink);
+}
+
+.block-repeat-summary {
+  margin: 0.75rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.block-repeat-summary[data-empty="true"] {
+  color: var(--err-ink);
+  font-weight: 600;
+}
+
+.block-series-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-tint);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .block-row {
   display: flex;
   flex-wrap: wrap;
@@ -4289,6 +4373,15 @@ dialog.request-dialog {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
     gap: 0.6rem;
+  }
+
+  .delete-block-actions {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  .delete-block-actions button {
+    width: 100%;
   }
 
   .request-dialog .dialog-actions {

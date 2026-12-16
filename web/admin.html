@@ -399,6 +399,44 @@
                 </div>
 
                 <div class="field">
+                  <label for="blockRepeat">Repetición</label>
+                  <select id="blockRepeat" name="repeat" autocomplete="off">
+                    <option value="none">No se repite</option>
+                    <option value="weekly">Cada semana</option>
+                    <option value="biweekly">Cada 2 semanas</option>
+                    <option value="weekdays">Todos los días laborables (L–V)</option>
+                  </select>
+                </div>
+
+                <div id="blockRepeatOptions" class="block-repeat-panel" hidden>
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label for="blockRepeatUntil">Repetir hasta</label>
+                      <input id="blockRepeatUntil" name="repeat_until" type="date" autocomplete="off" data-error="blockRepeatUntilError" disabled>
+                      <div id="blockRepeatUntilError" class="error-msg">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10"/>
+                          <line x1="12" y1="8" x2="12" y2="12"/>
+                          <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                        <span>Indica una fecha final válida con días laborables disponibles.</span>
+                      </div>
+                    </div>
+                    <div id="blockWeekdaysField" class="field" hidden>
+                      <span id="blockWeekdaysLabel" class="field-label">Días de la semana</span>
+                      <div id="blockWeekdaysGroup" class="weekday-pills" role="group" aria-labelledby="blockWeekdaysLabel">
+                        <button type="button" class="weekday-pill" data-weekday="1" aria-pressed="false" aria-label="Lunes">L</button>
+                        <button type="button" class="weekday-pill" data-weekday="2" aria-pressed="false" aria-label="Martes">M</button>
+                        <button type="button" class="weekday-pill" data-weekday="3" aria-pressed="false" aria-label="Miércoles">X</button>
+                        <button type="button" class="weekday-pill" data-weekday="4" aria-pressed="false" aria-label="Jueves">J</button>
+                        <button type="button" class="weekday-pill" data-weekday="5" aria-pressed="false" aria-label="Viernes">V</button>
+                      </div>
+                    </div>
+                  </div>
+                  <p id="blockRepeatSummary" class="block-repeat-summary" role="status"></p>
+                </div>
+
+                <div class="field">
                   <label for="blockReason">Motivo interno</label>
                   <input
                     id="blockReason"
@@ -550,9 +588,10 @@
     <div id="deleteBlockMeta" class="dialog-space admin-dialog-summary"></div>
     <form class="request-dialog-form" method="dialog">
       <p id="deleteBlockBody" class="muted">El horario volverá a quedar disponible para reservas.</p>
-      <div class="dialog-actions">
+      <div class="dialog-actions delete-block-actions">
         <button id="deleteBlockKeepBtn" type="submit" value="keep" autofocus>Mantener bloqueo</button>
         <button id="deleteBlockConfirmBtn" type="submit" value="confirm" class="danger-solid">Eliminar bloqueo</button>
+        <button id="deleteBlockSeriesBtn" type="submit" value="series" class="danger-solid" hidden>Eliminar toda la serie</button>
       </div>
     </form>
   </dialog>

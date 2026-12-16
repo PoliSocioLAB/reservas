@@ -1520,3 +1520,84 @@ test('migración 028 permite bloqueos de Laboratorio cuantitativo y puestos Q01.
     assert.ok(sql028.includes(`'${id}'`), `Falta ${id} en blocks_target_valid`);
   }
 });
+
+test('bloqueos recurrentes: expansión semanal/quincenal/laborables, omisión de festivos y migración 029', async () => {
+  const { expandBlockRecurrence, MAX_RECURRING_BLOCK_DATES } = await import('../web/shared.js');
+
+  // Sin repetición
+  const single = expandBlockRecurrence({ startDate: '2026-12-18', frequency: 'none' });
+  assert.deepEqual(single.dates, ['2026-12-18']);
+  assert.equal(single.truncated, false);
+
+  // Semanal (martes y jueves) omitiendo Navidad (24 y 25 dic)
+  const weekly = expandBlockRecurrence({
+    startDate: '2026-12-15',
+    frequency: 'weekly',
+    untilDate: '2026-12-31',
+    weekdays: [2, 4],
+    holidays: { '2026-12-24': 'Vacaciones de Navidad', '2026-12-31': 'Vacaciones de Navidad' },
+  });
+  assert.deepEqual(weekly.dates, ['2026-12-15', '2026-12-17', '2026-12-22', '2026-12-29']);
+  assert.equal(weekly.skippedHolidays.length, 2);
+
+  // Quincenal cada 14 días
+  const biweekly = expandBlockRecurrence({
+    startDate: '2026-12-18',
+    frequency: 'biweekly',
+    untilDate: '2027-01-29',
+    holidays: { '2027-01-01': 'Año Nuevo' },
+  });
+  assert.deepEqual(biweekly.dates, ['2026-12-18', '2027-01-15', '2027-01-29']);
+  assert.equal(biweekly.skippedHolidays.length, 1);
+
+  // Laborables L-V omitiendo fin de semana y festivo
+  const weekdays = expandBlockRecurrence({
+    startDate: '2026-12-17',
+    frequency: 'weekdays',
+    untilDate: '2026-12-22',
+    holidays: { '2026-12-18': 'Festivo prueba' },
+  });
+  assert.deepEqual(weekdays.dates, ['2026-12-17', '2026-12-21', '2026-12-22']);
+  assert.equal(weekdays.skippedHolidays.length, 1);
+
+  // Tope máximo de 60 ocurrencias
+  const capped = expandBlockRecurrence({
+    startDate: '2026-01-05',
+    frequency: 'weekdays',
+    untilDate: '2026-12-31',
+  });
+  assert.equal(capped.dates.length, MAX_RECURRING_BLOCK_DATES);
+  assert.equal(capped.truncated, true);
+
+  // Rango invertido devuelve vacío
+  const inverted = expandBlockRecurrence({
+    startDate: '2026-12-22',
+    frequency: 'weekly',
+    untilDate: '2026-12-18',
+  });
+  assert.deepEqual(inverted.dates, []);
+
+  // Contrato SQL de migración 029
+  const sql029 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/029_recurring_blocks.sql'),
+    'utf8'
+  );
+  assert.match(sql029, /add column if not exists series_id uuid/i);
+  assert.match(sql029, /create or replace function public\.create_recurring_blocks/i);
+  assert.match(sql029, /if not public\.is_staff\(\) then/i);
+  assert.match(sql029, /public\.get_active_holiday\(/i);
+  assert.match(sql029, /revoke all on function public\.create_recurring_blocks[\s\S]*?from public, anon/i);
+  assert.match(sql029, /grant execute on function public\.create_recurring_blocks[\s\S]*?to authenticated/i);
+
+  // Contrato UI en admin.html y admin.js
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminHtml, /id="blockRepeat"/);
+  assert.match(adminHtml, /id="blockRepeatOptions"/);
+  assert.match(adminHtml, /id="blockRepeatUntil"/);
+  assert.match(adminHtml, /id="blockWeekdaysGroup"/);
+  assert.match(adminHtml, /id="deleteBlockSeriesBtn"/);
+  assert.match(adminJs, /create_recurring_blocks/);
+  assert.match(adminJs, /expandBlockRecurrence\(/);
+  assert.doesNotMatch(adminJs, /\.innerHTML\s*=/);
+});
