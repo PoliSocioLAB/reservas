@@ -1601,3 +1601,23 @@ test('bloqueos recurrentes: expansión semanal/quincenal/laborables, omisión de
   assert.match(adminJs, /expandBlockRecurrence\(/);
   assert.doesNotMatch(adminJs, /\.innerHTML\s*=/);
 });
+
+test('edición de bloqueos individuales y por serie: migración 030 y modal en admin', () => {
+  const sql030 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/030_staff_update_block.sql'),
+    'utf8'
+  );
+  assert.match(sql030, /create or replace function public\.staff_update_block/i);
+  assert.match(sql030, /if not public\.is_staff\(\) then/i);
+  assert.match(sql030, /other_bl\.id <> v_bl\.id/i);
+  assert.match(sql030, /revoke all on function public\.staff_update_block[\s\S]*?from public, anon/i);
+  assert.match(sql030, /grant execute on function public\.staff_update_block[\s\S]*?to authenticated/i);
+
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminHtml, /id="editBlockDialog"/);
+  assert.match(adminHtml, /id="editBlockScopeField"/);
+  assert.match(adminHtml, /id="editBlockForm"/);
+  assert.match(adminJs, /function openEditBlockDialog\(/);
+  assert.match(adminJs, /supabase\.rpc\('staff_update_block'/);
+});

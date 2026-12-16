@@ -596,6 +596,102 @@
     </form>
   </dialog>
 
+  <!-- Diálogo modal nativo para editar un bloqueo individual o una serie -->
+  <dialog id="editBlockDialog" class="request-dialog" closedby="any" aria-labelledby="editBlockTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="editBlockTitle">Editar bloqueo</h2>
+      <button id="closeEditBlockBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <form id="editBlockForm" class="request-dialog-form" novalidate>
+      <fieldset id="editBlockScopeField" class="block-edit-scope" hidden>
+        <legend class="field-label">Cambios a aplicar</legend>
+        <div class="block-scope-options">
+          <label class="block-scope-option">
+            <input id="editBlockScopeSingle" type="radio" name="edit_scope" value="single" checked>
+            <span id="editBlockScopeSingleLabel">Solo este día</span>
+          </label>
+          <label class="block-scope-option">
+            <input id="editBlockScopeFollowing" type="radio" name="edit_scope" value="following">
+            <span id="editBlockScopeFollowingLabel">Toda la serie</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="editBlockTarget">Laboratorio</label>
+          <select id="editBlockTarget" name="target" autocomplete="off" required>
+            <option value="RADIO">Laboratorio de radio</option>
+            <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
+            <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
+            <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
+          </select>
+        </div>
+        <div id="editBlockDateField" class="field">
+          <label for="editBlockDate">Fecha</label>
+          <input id="editBlockDate" name="block_date" type="date" autocomplete="off" required>
+          <p id="editBlockDateHint" class="hint hint-below" hidden>Se mantiene la fecha de cada repetición de la serie.</p>
+        </div>
+        <div class="field">
+          <label for="editBlockStart">Desde</label>
+          <input id="editBlockStart" name="start_time" type="time" autocomplete="off" required>
+        </div>
+        <div class="field">
+          <label for="editBlockEnd">Hasta</label>
+          <input id="editBlockEnd" name="end_time" type="time" autocomplete="off" required data-error="editBlockTimeError">
+          <div id="editBlockTimeError" class="error-msg">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <span>La hora de fin debe ser posterior a la hora de inicio.</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="editBlockSeatsField" class="field" hidden>
+        <label for="editBlockSeats">Plazas que quieres bloquear</label>
+        <select id="editBlockSeats" name="seat_count" autocomplete="off" disabled>
+          <option value="10">10 plazas (sala completa)</option>
+          <option value="1">1 plaza</option>
+          <option value="2">2 plazas</option>
+          <option value="3">3 plazas</option>
+          <option value="4">4 plazas</option>
+          <option value="5">5 plazas</option>
+          <option value="6">6 plazas</option>
+          <option value="7">7 plazas</option>
+          <option value="8">8 plazas</option>
+          <option value="9">9 plazas</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="editBlockReason">Motivo interno</label>
+        <input
+          id="editBlockReason"
+          name="reason"
+          type="text"
+          maxlength="200"
+          autocomplete="off"
+          placeholder="Ej.: mantenimiento de micrófonos, seminario reservado…"
+        >
+      </div>
+
+      <p id="editBlockError" class="notice" role="alert" data-kind="error" hidden></p>
+
+      <div class="dialog-actions">
+        <button id="cancelEditBlockBtn" type="button">Cancelar</button>
+        <button id="saveEditBlockBtn" type="submit" class="primary">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>
+
   <script type="module" src="admin.js"></script>
 </body>
 </html>

@@ -3406,6 +3406,62 @@ main {
   white-space: nowrap;
 }
 
+.block-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.block-edit-scope {
+  margin: 0 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+}
+
+.block-edit-scope[hidden] {
+  display: none;
+}
+
+.block-edit-scope legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.5rem;
+}
+
+.block-scope-options {
+  clear: left;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.25rem;
+}
+
+.block-scope-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.block-scope-option input[type="radio"] {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+#editBlockDateField.is-series-locked .cal-control {
+  display: none;
+}
+
 .block-row {
   display: flex;
   flex-wrap: wrap;

@@ -567,6 +567,7 @@ function renderEmpty(container, heading, copy, actionLabel = '', onAction = null
 function hasUnsavedAdminInput() {
   if ($('blockReason').value.trim().length > 0) return true;
   if ($('cancelDialog').open && $('cancelReason').value.trim().length > 0) return true;
+  if ($('editBlockDialog')?.open) return true;
   if (bookingEditor?.hasUnsavedChanges()) return true;
   for (const input of document.querySelectorAll('#pendingList input[name="review_note"]')) {
     if (input.value.trim().length > 0) return true;
@@ -1338,6 +1339,20 @@ async function renderBlocks() {
     sub.textContent = bl.reason || 'Sin motivo especificado';
     copy.append(head, sub);
 
+    const rowActions = document.createElement('div');
+    rowActions.className = 'block-row-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.textContent = 'Editar';
+    editBtn.addEventListener('click', () => {
+      const remainingInSeries =
+        bl.series_id && seriesTotal > 1
+          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date).length
+          : 0;
+      openEditBlockDialog(bl, { seriesTotal, remainingInSeries });
+    });
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'danger';
@@ -1394,7 +1409,8 @@ async function renderBlocks() {
       );
     });
 
-    row.append(copy, delBtn);
+    rowActions.append(editBtn, delBtn);
+    row.append(copy, rowActions);
     box.appendChild(row);
   }
 }
@@ -2015,6 +2031,173 @@ $('logoutBtn').addEventListener('click', async () => {
 
 $('closeCancelDialogBtn')?.addEventListener('click', () => $('cancelDialog').close());
 $('closeDeleteDialogBtn')?.addEventListener('click', () => $('deleteBlockDialog').close());
+$('closeEditBlockBtn')?.addEventListener('click', () => $('editBlockDialog').close());
+$('cancelEditBlockBtn')?.addEventListener('click', () => $('editBlockDialog').close());
+
+let editingBlockState = null;
+
+function resolveBlockRoomAndSeats(bl) {
+  const target = String(bl?.target || '').toUpperCase();
+  if (/^C(0[1-9]|10)$/.test(target)) {
+    return { room: 'CUALITATIVO2', seats: 1 };
+  }
+  if (/^Q(0[1-9]|10)$/.test(target)) {
+    return { room: 'CUANTITATIVO', seats: 1 };
+  }
+  const seatCount = Array.isArray(bl?.seat_ids) && bl.seat_ids.length ? bl.seat_ids.length : 10;
+  return { room: target || 'RADIO', seats: isPooledRoom(target) ? seatCount : 10 };
+}
+
+function validateEditBlockTimes() {
+  const start = $('editBlockStart')?.value || '';
+  const endInput = $('editBlockEnd');
+  if (!endInput) return;
+  if (start && endInput.value && endInput.value <= start) {
+    endInput.setCustomValidity('La hora de fin debe ser posterior a la hora de inicio.');
+  } else {
+    endInput.setCustomValidity('');
+  }
+}
+
+function syncEditBlockUi() {
+  const target = $('editBlockTarget')?.value || 'RADIO';
+  const pooled = isPooledRoom(target);
+  const seatsField = $('editBlockSeatsField');
+  const seatsSelect = $('editBlockSeats');
+  if (seatsField) seatsField.hidden = !pooled;
+  if (seatsSelect) seatsSelect.disabled = !pooled;
+
+  const isFollowing = Boolean($('editBlockScopeFollowing')?.checked) && Boolean(editingBlockState?.isMultiSeries);
+  const dateField = $('editBlockDateField');
+  const dateInput = $('editBlockDate');
+  const dateHint = $('editBlockDateHint');
+  if (dateField) dateField.classList.toggle('is-series-locked', isFollowing);
+  if (dateInput) {
+    dateInput.disabled = isFollowing;
+    dateInput.required = !isFollowing;
+  }
+  if (dateHint) dateHint.hidden = !isFollowing;
+
+  const saveBtn = $('saveEditBlockBtn');
+  if (saveBtn && !saveBtn.disabled) {
+    saveBtn.textContent = isFollowing
+      ? `Guardar en ${editingBlockState.remainingInSeries} fechas`
+      : 'Guardar cambios';
+  }
+}
+
+function openEditBlockDialog(bl, { seriesTotal = 0, remainingInSeries = 0 } = {}) {
+  const dialog = $('editBlockDialog');
+  if (!dialog) return;
+  const { room, seats } = resolveBlockRoomAndSeats(bl);
+  const isMultiSeries = Boolean(bl.series_id) && remainingInSeries > 1;
+  editingBlockState = { block: bl, seriesTotal, remainingInSeries, isMultiSeries };
+
+  $('editBlockTitle').textContent = isMultiSeries ? 'Editar bloqueo recurrente' : 'Editar bloqueo';
+  $('editBlockTarget').value = room;
+  $('editBlockDate').value = bl.block_date;
+  editBlockDatePicker.sync();
+  $('editBlockStart').value = shortTime(bl.start_time);
+  $('editBlockEnd').value = shortTime(bl.end_time);
+  $('editBlockSeats').value = String(seats);
+  $('editBlockReason').value = bl.reason || '';
+
+  const errBox = $('editBlockError');
+  if (errBox) {
+    errBox.hidden = true;
+    errBox.textContent = '';
+  }
+
+  const scopeField = $('editBlockScopeField');
+  if (scopeField) {
+    scopeField.hidden = !isMultiSeries;
+    $('editBlockScopeSingle').checked = true;
+    $('editBlockScopeFollowing').checked = false;
+    $('editBlockScopeSingleLabel').textContent = `Solo este día (${formatDateShortEs(bl.block_date)})`;
+    $('editBlockScopeFollowingLabel').textContent =
+      remainingInSeries === seriesTotal
+        ? `Toda la serie (${seriesTotal} fechas)`
+        : `Este y siguientes (${remainingInSeries} fechas)`;
+  }
+
+  validateEditBlockTimes();
+  syncEditBlockUi();
+  dialog.showModal();
+  $('editBlockStart').focus();
+}
+
+$('editBlockTarget')?.addEventListener('change', syncEditBlockUi);
+$('editBlockScopeSingle')?.addEventListener('change', syncEditBlockUi);
+$('editBlockScopeFollowing')?.addEventListener('change', syncEditBlockUi);
+$('editBlockStart')?.addEventListener('change', validateEditBlockTimes);
+$('editBlockEnd')?.addEventListener('change', validateEditBlockTimes);
+$('editBlockEnd')?.addEventListener('input', () => $('editBlockEnd').setCustomValidity(''));
+
+$('editBlockForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!editingBlockState?.block) return;
+  validateEditBlockTimes();
+  const form = e.currentTarget;
+  const errBox = $('editBlockError');
+  if (errBox) errBox.hidden = true;
+
+  if (!form.checkValidity()) {
+    const firstInvalid = form.querySelector(':invalid');
+    if (firstInvalid) {
+      firstInvalid.dispatchEvent(new Event('invalid', { cancelable: true }));
+      firstInvalid.focus();
+    }
+    return;
+  }
+
+  const saveBtn = $('saveEditBlockBtn');
+  const cancelBtn = $('cancelEditBlockBtn');
+  if (saveBtn.disabled) return;
+  saveBtn.disabled = true;
+  cancelBtn.disabled = true;
+  saveBtn.setAttribute('aria-busy', 'true');
+  saveBtn.textContent = 'Guardando…';
+
+  const target = $('editBlockTarget').value;
+  const seatCount = isPooledRoom(target) ? Number($('editBlockSeats').value) : 10;
+  const scope =
+    editingBlockState.isMultiSeries && $('editBlockScopeFollowing').checked ? 'following' : 'single';
+
+  const { data, error } = await supabase.rpc('staff_update_block', {
+    p_block_id: editingBlockState.block.id,
+    p_target: target,
+    p_seat_count: seatCount,
+    p_block_date: scope === 'single' ? $('editBlockDate').value : null,
+    p_start: $('editBlockStart').value,
+    p_end: $('editBlockEnd').value,
+    p_reason: $('editBlockReason').value.trim(),
+    p_scope: scope,
+  });
+
+  saveBtn.disabled = false;
+  cancelBtn.disabled = false;
+  saveBtn.removeAttribute('aria-busy');
+
+  if (error) {
+    syncEditBlockUi();
+    if (errBox) {
+      errBox.textContent = `No se pudo actualizar el bloqueo (${error.message}).`;
+      errBox.hidden = false;
+    }
+    return;
+  }
+
+  const updatedCount = Number(data?.updated_count) || 1;
+  $('editBlockDialog').close();
+  editingBlockState = null;
+  await renderBlocks();
+  setStatus(
+    updatedCount > 1
+      ? `Actualizados ${updatedCount} bloqueos de la serie.`
+      : 'Bloqueo actualizado correctamente.',
+    'ok'
+  );
+});
 $('adminNewBookingBtn')?.addEventListener('click', () => {
   const editor = ensureBookingEditor();
   if (!editor) return;
@@ -2113,6 +2296,13 @@ const blockRepeatUntilPicker = enhanceDateInput($('blockRepeatUntil'), {
   markWeekends: true,
   fullWidth: true,
   footerNote: 'Última fecha de la serie',
+  getHolidays: () => activeHolidaysMap,
+});
+
+const editBlockDatePicker = enhanceDateInput($('editBlockDate'), {
+  markWeekends: true,
+  fullWidth: true,
+  footerNote: 'Fecha del bloqueo',
   getHolidays: () => activeHolidaysMap,
 });
 
