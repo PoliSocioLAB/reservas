@@ -1506,3 +1506,17 @@ test('Mis reservas ofrece enlace mailto a vcalero@ugr.es para solicitar cancelac
   assert.match(appJs, /\(booking\.status === 'PENDIENTE' \|\| booking\.status === 'APROBADA'\) &&\s*isBookingUpcoming\(booking\)/);
   assert.match(appJs, /Solicitar cancelación/);
 });
+
+test('migración 028 permite bloqueos de Laboratorio cuantitativo y puestos Q01..Q10 en blocks_target_valid', () => {
+  const sql028 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/028_fix_blocks_target_cuantitativo.sql'),
+    'utf8'
+  );
+  assert.match(sql028, /drop constraint if exists blocks_target_valid/i);
+  assert.match(sql028, /add constraint blocks_target_valid/i);
+  assert.match(sql028, /'CUANTITATIVO'/);
+  for (let i = 1; i <= 10; i++) {
+    const id = `Q${String(i).padStart(2, '0')}`;
+    assert.ok(sql028.includes(`'${id}'`), `Falta ${id} en blocks_target_valid`);
+  }
+});
