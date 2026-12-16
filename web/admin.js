@@ -1346,11 +1346,16 @@ async function renderBlocks() {
     editBtn.type = 'button';
     editBtn.textContent = 'Editar';
     editBtn.addEventListener('click', () => {
-      const remainingInSeries =
+      const seriesItems =
         bl.series_id && seriesTotal > 1
-          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date).length
-          : 0;
-      openEditBlockDialog(bl, { seriesTotal, remainingInSeries });
+          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date)
+          : [];
+      const seriesLastDate = seriesItems.length ? seriesItems[seriesItems.length - 1].block_date : '';
+      openEditBlockDialog(bl, {
+        seriesTotal,
+        remainingInSeries: seriesItems.length,
+        seriesLastDate,
+      });
     });
 
     const delBtn = document.createElement('button');
@@ -2035,6 +2040,46 @@ $('closeEditBlockBtn')?.addEventListener('click', () => $('editBlockDialog').clo
 $('cancelEditBlockBtn')?.addEventListener('click', () => $('editBlockDialog').close());
 
 let editingBlockState = null;
+let userCustomizedEditWeekdays = false;
+
+function getSelectedEditWeekdays() {
+  return [...document.querySelectorAll('#editBlockWeekdaysGroup .weekday-pill[aria-pressed="true"]')]
+    .map((btn) => Number(btn.dataset.editWeekday))
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 5);
+}
+
+function setSelectedEditWeekdays(days) {
+  const set = new Set(days);
+  for (const btn of document.querySelectorAll('#editBlockWeekdaysGroup .weekday-pill')) {
+    btn.setAttribute('aria-pressed', set.has(Number(btn.dataset.editWeekday)) ? 'true' : 'false');
+  }
+}
+
+function syncEditWeekdayWithDate({ force = false } = {}) {
+  if (!force && userCustomizedEditWeekdays) return;
+  const startDate = $('editBlockDate')?.value || editingBlockState?.block?.block_date || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return;
+  const isoDay = parseUtcDate(startDate).getUTCDay() || 7;
+  setSelectedEditWeekdays(isoDay >= 1 && isoDay <= 5 ? [isoDay] : [1]);
+}
+
+function computeEditBlockRecurrence() {
+  const isFollowing = Boolean($('editBlockScopeFollowing')?.checked) && Boolean(editingBlockState?.isMultiSeries);
+  const startDate = isFollowing
+    ? editingBlockState?.block?.block_date || ''
+    : $('editBlockDate')?.value || editingBlockState?.block?.block_date || '';
+  const frequency = $('editBlockRepeat')?.value || 'none';
+  const untilDate = $('editBlockRepeatUntil')?.value || '';
+  const weekdays = getSelectedEditWeekdays();
+  return expandBlockRecurrence({
+    startDate,
+    frequency,
+    untilDate,
+    weekdays,
+    holidays: activeHolidaysMap,
+    maxOccurrences: MAX_RECURRING_BLOCK_DATES,
+  });
+}
 
 function resolveBlockRoomAndSeats(bl) {
   const target = String(bl?.target || '').toUpperCase();
@@ -2059,7 +2104,7 @@ function validateEditBlockTimes() {
   }
 }
 
-function syncEditBlockUi() {
+function syncEditBlockUi({ autoFillUntil = false, resetRepeat = false } = {}) {
   const target = $('editBlockTarget')?.value || 'RADIO';
   const pooled = isPooledRoom(target);
   const seatsField = $('editBlockSeatsField');
@@ -2067,7 +2112,8 @@ function syncEditBlockUi() {
   if (seatsField) seatsField.hidden = !pooled;
   if (seatsSelect) seatsSelect.disabled = !pooled;
 
-  const isFollowing = Boolean($('editBlockScopeFollowing')?.checked) && Boolean(editingBlockState?.isMultiSeries);
+  const isMultiSeries = Boolean(editingBlockState?.isMultiSeries);
+  const isFollowing = Boolean($('editBlockScopeFollowing')?.checked) && isMultiSeries;
   const dateField = $('editBlockDateField');
   const dateInput = $('editBlockDate');
   const dateHint = $('editBlockDateHint');
@@ -2078,20 +2124,146 @@ function syncEditBlockUi() {
   }
   if (dateHint) dateHint.hidden = !isFollowing;
 
+  const repeatField = $('editBlockRepeatField');
+  const repeatSelect = $('editBlockRepeat');
+  const keepOpt = $('editBlockRepeatKeepOpt');
+  const noneOpt = repeatSelect?.querySelector('option[value="none"]');
+  const repeatOptions = $('editBlockRepeatOptions');
+  const untilInput = $('editBlockRepeatUntil');
+  const weekdaysField = $('editBlockWeekdaysField');
+  const summaryEl = $('editBlockRepeatSummary');
+  const noteEl = $('editBlockRepeatNote');
   const saveBtn = $('saveEditBlockBtn');
+
+  // En una serie, el selector de repetición solo se muestra al editar "Toda la serie / Este y siguientes".
+  // En un bloqueo puntual (sin serie), siempre se muestra para poder convertirlo en repetitivo.
+  const showRepeatField = !isMultiSeries || isFollowing;
+  if (repeatField) repeatField.hidden = !showRepeatField;
+  if (keepOpt) {
+    keepOpt.hidden = !isFollowing;
+    keepOpt.disabled = !isFollowing;
+    if (isFollowing) {
+      keepOpt.textContent = `Mantener fechas actuales (${editingBlockState.remainingInSeries})`;
+    }
+  }
+  if (noneOpt) {
+    noneOpt.textContent = isFollowing ? 'No se repite (dejar solo este día)' : 'No se repite';
+  }
+  if (repeatSelect && (resetRepeat || (!isFollowing && repeatSelect.value === 'keep'))) {
+    repeatSelect.value = isFollowing ? 'keep' : 'none';
+  }
+
+  const repeatVal = showRepeatField && repeatSelect ? repeatSelect.value : 'none';
+  const isExpanding = showRepeatField && ['weekly', 'biweekly', 'weekdays'].includes(repeatVal);
+  const isCollapsingSeries = isFollowing && repeatVal === 'none';
+
+  if (repeatOptions) repeatOptions.hidden = !isExpanding;
+  if (untilInput) {
+    untilInput.disabled = !isExpanding;
+    untilInput.required = isExpanding;
+  }
+  if (weekdaysField) weekdaysField.hidden = repeatVal !== 'weekly';
+
+  if (noteEl) {
+    if (isCollapsingSeries && editingBlockState?.block) {
+      const removed = Math.max(0, editingBlockState.remainingInSeries - 1);
+      noteEl.textContent = `Se mantendrá solo el ${formatDateShortEs(editingBlockState.block.block_date)} y se eliminarán las otras ${removed} ${removed === 1 ? 'fecha siguiente' : 'fechas siguientes'}.`;
+      noteEl.hidden = false;
+    } else {
+      noteEl.textContent = '';
+      noteEl.hidden = true;
+    }
+  }
+
+  if (!isExpanding) {
+    if (untilInput) untilInput.setCustomValidity('');
+    if (summaryEl) {
+      summaryEl.textContent = '';
+      delete summaryEl.dataset.empty;
+    }
+    if (saveBtn && !saveBtn.disabled) {
+      if (isCollapsingSeries) {
+        saveBtn.textContent = 'Dejar solo este día';
+      } else if (isFollowing) {
+        saveBtn.textContent = `Guardar en ${editingBlockState.remainingInSeries} fechas`;
+      } else {
+        saveBtn.textContent = 'Guardar cambios';
+      }
+    }
+    return;
+  }
+
+  const startDate = isFollowing
+    ? editingBlockState?.block?.block_date || ''
+    : dateInput?.value || editingBlockState?.block?.block_date || '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(startDate) && untilInput) {
+    untilInput.min = startDate;
+    if (autoFillUntil || !untilInput.value || untilInput.value < startDate) {
+      const suggestedEnd =
+        isFollowing && editingBlockState?.seriesLastDate && editingBlockState.seriesLastDate >= startDate
+          ? editingBlockState.seriesLastDate
+          : addDays(startDate, repeatVal === 'weekdays' ? 4 : 28);
+      untilInput.value = suggestedEnd;
+    }
+    editBlockRepeatUntilPicker?.sync();
+  }
+
+  if (repeatVal === 'weekly' && getSelectedEditWeekdays().length === 0) {
+    syncEditWeekdayWithDate({ force: true });
+  }
+
+  const untilDate = untilInput?.value || '';
+  if (!untilDate || (startDate && untilDate < startDate)) {
+    untilInput?.setCustomValidity('La fecha final debe ser igual o posterior a la fecha de inicio.');
+    if (summaryEl) {
+      summaryEl.textContent = 'La fecha final debe ser igual o posterior a la fecha de inicio.';
+      summaryEl.dataset.empty = 'true';
+    }
+    if (saveBtn && !saveBtn.disabled) saveBtn.textContent = 'Guardar cambios';
+    return;
+  }
+
+  const plan = computeEditBlockRecurrence();
+  if (!plan.dates.length) {
+    untilInput?.setCustomValidity('No hay días laborables disponibles en ese rango.');
+    if (summaryEl) {
+      summaryEl.textContent = plan.skippedHolidays.length
+        ? 'No hay días laborables disponibles en ese rango (todas las fechas coinciden con festivos).'
+        : 'No hay días laborables disponibles en ese rango.';
+      summaryEl.dataset.empty = 'true';
+    }
+    if (saveBtn && !saveBtn.disabled) saveBtn.textContent = 'Guardar cambios';
+    return;
+  }
+
+  untilInput?.setCustomValidity('');
+  if (summaryEl) {
+    delete summaryEl.dataset.empty;
+    const count = plan.dates.length;
+    const firstStr = formatDateShortEs(plan.dates[0]);
+    const lastStr = formatDateShortEs(plan.dates[count - 1]);
+    const skipped = plan.skippedHolidays.length;
+    const skippedNote = skipped
+      ? `, ${skipped} ${skipped === 1 ? 'festivo omitido' : 'festivos omitidos'}`
+      : '';
+    const rangeNote = count === 1 ? firstStr : `${firstStr} al ${lastStr}`;
+    summaryEl.textContent = plan.truncated
+      ? `Máximo ${MAX_RECURRING_BLOCK_DATES} bloqueos por serie: quedarán los primeros ${count} (${rangeNote}${skippedNote}).`
+      : `Quedarán ${count} ${count === 1 ? 'bloqueo' : 'bloqueos'} (${rangeNote}${skippedNote}).`;
+  }
   if (saveBtn && !saveBtn.disabled) {
-    saveBtn.textContent = isFollowing
-      ? `Guardar en ${editingBlockState.remainingInSeries} fechas`
-      : 'Guardar cambios';
+    saveBtn.textContent =
+      plan.dates.length > 1 ? `Guardar en ${plan.dates.length} fechas` : 'Guardar cambios';
   }
 }
 
-function openEditBlockDialog(bl, { seriesTotal = 0, remainingInSeries = 0 } = {}) {
+function openEditBlockDialog(bl, { seriesTotal = 0, remainingInSeries = 0, seriesLastDate = '' } = {}) {
   const dialog = $('editBlockDialog');
   if (!dialog) return;
   const { room, seats } = resolveBlockRoomAndSeats(bl);
   const isMultiSeries = Boolean(bl.series_id) && remainingInSeries > 1;
-  editingBlockState = { block: bl, seriesTotal, remainingInSeries, isMultiSeries };
+  editingBlockState = { block: bl, seriesTotal, remainingInSeries, seriesLastDate, isMultiSeries };
+  userCustomizedEditWeekdays = false;
 
   $('editBlockTitle').textContent = isMultiSeries ? 'Editar bloqueo recurrente' : 'Editar bloqueo';
   $('editBlockTarget').value = room;
@@ -2101,6 +2273,10 @@ function openEditBlockDialog(bl, { seriesTotal = 0, remainingInSeries = 0 } = {}
   $('editBlockEnd').value = shortTime(bl.end_time);
   $('editBlockSeats').value = String(seats);
   $('editBlockReason').value = bl.reason || '';
+  if ($('editBlockRepeatUntil')) {
+    $('editBlockRepeatUntil').value = '';
+    editBlockRepeatUntilPicker?.sync();
+  }
 
   const errBox = $('editBlockError');
   if (errBox) {
@@ -2120,15 +2296,37 @@ function openEditBlockDialog(bl, { seriesTotal = 0, remainingInSeries = 0 } = {}
         : `Este y siguientes (${remainingInSeries} fechas)`;
   }
 
+  syncEditWeekdayWithDate({ force: true });
   validateEditBlockTimes();
-  syncEditBlockUi();
+  syncEditBlockUi({ resetRepeat: true });
   dialog.showModal();
   $('editBlockStart').focus();
 }
 
-$('editBlockTarget')?.addEventListener('change', syncEditBlockUi);
-$('editBlockScopeSingle')?.addEventListener('change', syncEditBlockUi);
-$('editBlockScopeFollowing')?.addEventListener('change', syncEditBlockUi);
+$('editBlockTarget')?.addEventListener('change', () => syncEditBlockUi());
+$('editBlockDate')?.addEventListener('change', () => {
+  syncEditWeekdayWithDate();
+  syncEditBlockUi();
+});
+$('editBlockScopeSingle')?.addEventListener('change', () => syncEditBlockUi({ resetRepeat: true }));
+$('editBlockScopeFollowing')?.addEventListener('change', () => syncEditBlockUi({ resetRepeat: true }));
+$('editBlockRepeat')?.addEventListener('change', () => {
+  if ($('editBlockRepeat').value === 'weekly') {
+    userCustomizedEditWeekdays = false;
+    syncEditWeekdayWithDate({ force: true });
+  }
+  syncEditBlockUi({ autoFillUntil: true });
+});
+$('editBlockRepeatUntil')?.addEventListener('change', () => syncEditBlockUi());
+for (const pill of document.querySelectorAll('#editBlockWeekdaysGroup .weekday-pill')) {
+  pill.addEventListener('click', () => {
+    const isPressed = pill.getAttribute('aria-pressed') === 'true';
+    if (isPressed && getSelectedEditWeekdays().length <= 1) return;
+    userCustomizedEditWeekdays = true;
+    pill.setAttribute('aria-pressed', isPressed ? 'false' : 'true');
+    syncEditBlockUi();
+  });
+}
 $('editBlockStart')?.addEventListener('change', validateEditBlockTimes);
 $('editBlockEnd')?.addEventListener('change', validateEditBlockTimes);
 $('editBlockEnd')?.addEventListener('input', () => $('editBlockEnd').setCustomValidity(''));
@@ -2137,6 +2335,7 @@ $('editBlockForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!editingBlockState?.block) return;
   validateEditBlockTimes();
+  syncEditBlockUi();
   const form = e.currentTarget;
   const errBox = $('editBlockError');
   if (errBox) errBox.hidden = true;
@@ -2162,6 +2361,18 @@ $('editBlockForm')?.addEventListener('submit', async (e) => {
   const seatCount = isPooledRoom(target) ? Number($('editBlockSeats').value) : 10;
   const scope =
     editingBlockState.isMultiSeries && $('editBlockScopeFollowing').checked ? 'following' : 'single';
+  const showRepeatField = !editingBlockState.isMultiSeries || scope === 'following';
+  const repeatVal = showRepeatField ? $('editBlockRepeat')?.value || 'none' : 'none';
+
+  let replaceDates = null;
+  let clientSkippedHolidays = 0;
+  if (showRepeatField && ['weekly', 'biweekly', 'weekdays'].includes(repeatVal)) {
+    const plan = computeEditBlockRecurrence();
+    replaceDates = plan.dates;
+    clientSkippedHolidays = plan.skippedHolidays.length;
+  } else if (scope === 'following' && repeatVal === 'none') {
+    replaceDates = [editingBlockState.block.block_date];
+  }
 
   const { data, error } = await supabase.rpc('staff_update_block', {
     p_block_id: editingBlockState.block.id,
@@ -2172,6 +2383,7 @@ $('editBlockForm')?.addEventListener('submit', async (e) => {
     p_end: $('editBlockEnd').value,
     p_reason: $('editBlockReason').value.trim(),
     p_scope: scope,
+    p_replace_dates: replaceDates,
   });
 
   saveBtn.disabled = false;
@@ -2188,13 +2400,20 @@ $('editBlockForm')?.addEventListener('submit', async (e) => {
   }
 
   const updatedCount = Number(data?.updated_count) || 1;
+  const serverSkipped = Array.isArray(data?.skipped_holidays) ? data.skipped_holidays.length : 0;
+  const totalSkipped = clientSkippedHolidays + serverSkipped;
   $('editBlockDialog').close();
   editingBlockState = null;
   await renderBlocks();
+  const skipNote = totalSkipped
+    ? ` (${totalSkipped} ${totalSkipped === 1 ? 'festivo omitido' : 'festivos omitidos'})`
+    : '';
   setStatus(
     updatedCount > 1
-      ? `Actualizados ${updatedCount} bloqueos de la serie.`
-      : 'Bloqueo actualizado correctamente.',
+      ? `Actualizados ${updatedCount} bloqueos de la serie${skipNote}.`
+      : scope === 'following' && repeatVal === 'none'
+        ? 'Serie reducida a este único bloqueo.'
+        : 'Bloqueo actualizado correctamente.',
     'ok'
   );
 });
@@ -2303,6 +2522,13 @@ const editBlockDatePicker = enhanceDateInput($('editBlockDate'), {
   markWeekends: true,
   fullWidth: true,
   footerNote: 'Fecha del bloqueo',
+  getHolidays: () => activeHolidaysMap,
+});
+
+const editBlockRepeatUntilPicker = enhanceDateInput($('editBlockRepeatUntil'), {
+  markWeekends: true,
+  fullWidth: true,
+  footerNote: 'Última fecha de la serie',
   getHolidays: () => activeHolidaysMap,
 });
 

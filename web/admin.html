@@ -671,6 +671,46 @@
         </select>
       </div>
 
+      <div id="editBlockRepeatField" class="field">
+        <label for="editBlockRepeat">Repetición</label>
+        <select id="editBlockRepeat" name="edit_repeat" autocomplete="off">
+          <option id="editBlockRepeatKeepOpt" value="keep" hidden>Mantener fechas actuales</option>
+          <option value="none">No se repite</option>
+          <option value="weekly">Cada semana</option>
+          <option value="biweekly">Cada 2 semanas</option>
+          <option value="weekdays">Todos los días laborables (L–V)</option>
+        </select>
+      </div>
+
+      <div id="editBlockRepeatOptions" class="block-repeat-panel" hidden>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="editBlockRepeatUntil">Repetir hasta</label>
+            <input id="editBlockRepeatUntil" name="edit_repeat_until" type="date" autocomplete="off" data-error="editBlockRepeatUntilError" disabled>
+            <div id="editBlockRepeatUntilError" class="error-msg">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+              <span>Indica una fecha final válida con días laborables disponibles.</span>
+            </div>
+          </div>
+          <div id="editBlockWeekdaysField" class="field" hidden>
+            <span id="editBlockWeekdaysLabel" class="field-label">Días de la semana</span>
+            <div id="editBlockWeekdaysGroup" class="weekday-pills" role="group" aria-labelledby="editBlockWeekdaysLabel">
+              <button type="button" class="weekday-pill" data-edit-weekday="1" aria-pressed="false" aria-label="Lunes">L</button>
+              <button type="button" class="weekday-pill" data-edit-weekday="2" aria-pressed="false" aria-label="Martes">M</button>
+              <button type="button" class="weekday-pill" data-edit-weekday="3" aria-pressed="false" aria-label="Miércoles">X</button>
+              <button type="button" class="weekday-pill" data-edit-weekday="4" aria-pressed="false" aria-label="Jueves">J</button>
+              <button type="button" class="weekday-pill" data-edit-weekday="5" aria-pressed="false" aria-label="Viernes">V</button>
+            </div>
+          </div>
+        </div>
+        <p id="editBlockRepeatSummary" class="block-repeat-summary" role="status"></p>
+      </div>
+      <p id="editBlockRepeatNote" class="block-repeat-summary" role="status" hidden></p>
+
       <div class="field">
         <label for="editBlockReason">Motivo interno</label>
         <input

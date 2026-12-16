@@ -1617,7 +1617,18 @@ test('edición de bloqueos individuales y por serie: migración 030 y modal en a
   const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
   assert.match(adminHtml, /id="editBlockDialog"/);
   assert.match(adminHtml, /id="editBlockScopeField"/);
+  assert.match(adminHtml, /id="editBlockRepeat"/);
+  assert.match(adminHtml, /id="editBlockRepeatOptions"/);
   assert.match(adminHtml, /id="editBlockForm"/);
   assert.match(adminJs, /function openEditBlockDialog\(/);
   assert.match(adminJs, /supabase\.rpc\('staff_update_block'/);
+  assert.match(adminJs, /p_replace_dates:\s*replaceDates/);
+
+  const sql031 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/031_staff_update_block_recurrence.sql'),
+    'utf8'
+  );
+  assert.match(sql031, /p_replace_dates date\[\] default null/i);
+  assert.match(sql031, /public\.get_active_holiday\(/i);
+  assert.match(sql031, /revoke all on function public\.staff_update_block[\s\S]*?from public, anon/i);
 });
