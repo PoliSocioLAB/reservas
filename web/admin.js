@@ -1365,18 +1365,21 @@ function createCompactFlag(text, tone = 'warn', title = '') {
 }
 
 function syncKpiActiveState() {
-  const isPending = activeTab === 'pending';
-  const exactDate = $('historyDateFilter')?.value || '';
-  const isToday =
-    activeTab === 'history' &&
-    $('statusFilter').value === 'APROBADA' &&
-    !exactDate &&
-    historyPeriodFilter === 'TODAY';
-  const isMailErr = activeTab === 'history' && $('statusFilter').value === 'MAIL_ERROR';
-
-  $('kpiPendingBtn').setAttribute('aria-pressed', isPending ? 'true' : 'false');
-  $('kpiTodayBtn').setAttribute('aria-pressed', isToday ? 'true' : 'false');
-  $('kpiMailErrBtn').setAttribute('aria-pressed', isMailErr ? 'true' : 'false');
+  const alertEl = $('mailErrorsAlert');
+  if (!alertEl) return;
+  const mailErrors = historyBookings.filter((b) => b.mail_status === 'ERROR').length;
+  const viewingMailErrors = activeTab === 'history' && $('statusFilter').value === 'MAIL_ERROR';
+  const showAlert =
+    mailErrors > 0 &&
+    !viewingMailErrors &&
+    (activeTab === 'pending' || activeTab === 'history');
+  alertEl.hidden = !showAlert;
+  if (showAlert && $('mailErrorsAlertText')) {
+    $('mailErrorsAlertText').textContent =
+      mailErrors === 1
+        ? '1 correo de confirmación no se pudo enviar.'
+        : `${mailErrors} correos de confirmación no se pudieron enviar.`;
+  }
 }
 
 function selectTab(active, { focusTab = false } = {}) {
@@ -1397,7 +1400,6 @@ function selectTab(active, { focusTab = false } = {}) {
   }
   $('adminSectionTitle').textContent = SECTION_COPY[active].title;
   $('adminSectionSub').textContent = SECTION_COPY[active].sub;
-  $('bookingKpis').hidden = active === 'system' || active === 'blocks';
   const newBookingBtn = $('adminNewBookingBtn');
   if (newBookingBtn) {
     const onBookingTab = active === 'pending' || active === 'history';
@@ -1567,22 +1569,9 @@ function openRecentWithdrawnInHistory() {
 }
 
 function updateKpis({ animate = false } = {}) {
-  const today = formatMadridToday();
-  const approvedToday = historyBookings.filter(
-    (b) => b.status === 'APROBADA' && b.booking_date === today
-  ).length;
-  const mailErrors = historyBookings.filter((b) => b.mail_status === 'ERROR').length;
-
   setCounterText($('pendingCount'), pendingBookings.length, { animate });
   setCounterText($('blocksCount'), activeBlocksCount, { animate });
 
-  setCounterText($('kpiPending'), pendingBookings.length, { animate });
-  setCounterText($('kpiApprovedToday'), approvedToday, { animate });
-  setCounterText($('kpiMailErrors'), mailErrors, { animate });
-
-  $('kpiPendingBtn').dataset.tone = pendingBookings.length > 0 ? 'warn' : 'calm';
-  $('kpiTodayBtn').dataset.tone = approvedToday > 0 ? 'ok' : 'calm';
-  $('kpiMailErrBtn').dataset.tone = mailErrors > 0 ? 'error' : 'calm';
   syncKpiActiveState();
   renderRecentExpiredNotice();
   renderRecentWithdrawnNotice();
@@ -4794,18 +4783,7 @@ for (let i = 0; i < tabElements.length; i++) {
   });
 }
 
-$('kpiPendingBtn').addEventListener('click', () => selectTab('pending'));
-$('kpiTodayBtn').addEventListener('click', () => {
-  $('statusFilter').value = 'APROBADA';
-  setHistoryPeriod('TODAY');
-  $('historyRoomFilter').value = 'ALL';
-  $('historySearch').value = '';
-  if ($('historySortFilter')) $('historySortFilter').value = 'AGENDA';
-  historyVisibleLimit = HISTORY_PAGE_SIZE;
-  selectTab('history');
-  renderHistory();
-});
-$('kpiMailErrBtn').addEventListener('click', () => {
+$('mailErrorsAlertBtn')?.addEventListener('click', () => {
   openHistoryMailErrors();
 });
 

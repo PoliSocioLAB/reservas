@@ -75,6 +75,13 @@
                 <strong id="staffMenuName"></strong>
                 <small id="staffMenuAccount" translate="no"></small>
               </div>
+              <div class="user-menu-pref" role="group" aria-label="Formato de correo a mostrar y copiar">
+                <span class="user-menu-pref-label">Correo mostrado</span>
+                <div class="admin-email-mode-switch rail-email-switch">
+                  <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
+                  <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
+                </div>
+              </div>
               <button id="logoutBtn" type="button" class="danger">Cerrar sesión</button>
             </div>
           </details>
@@ -208,6 +215,13 @@
         </div>
 
         <div class="rail-footer-help">
+          <div class="rail-pref-group" role="group" aria-label="Formato de correo a mostrar y copiar">
+            <span class="rail-pref-label">Correo mostrado</span>
+            <div class="admin-email-mode-switch rail-email-switch">
+              <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
+              <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
+            </div>
+          </div>
           <button id="railHelpBtn" type="button" class="rail-help-btn">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9"/>
@@ -235,20 +249,17 @@
             </div>
           </div>
 
-          <section id="bookingKpis" class="kpi-strip admin-kpi-bar" aria-label="Resumen operativo">
-            <button id="kpiPendingBtn" type="button" class="kpi-btn">
-              <strong id="kpiPending">0</strong>
-              <span>Pendientes</span>
-            </button>
-            <button id="kpiTodayBtn" type="button" class="kpi-btn">
-              <strong id="kpiApprovedToday">0</strong>
-              <span>Reservas hoy</span>
-            </button>
-            <button id="kpiMailErrBtn" type="button" class="kpi-btn">
-              <strong id="kpiMailErrors">0</strong>
-              <span>Errores de correo</span>
-            </button>
-          </section>
+          <aside id="mailErrorsAlert" class="admin-mail-alert" role="status" aria-live="polite" hidden>
+            <span class="admin-mail-alert-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/>
+                <line x1="12" y1="8" x2="12" y2="12"/>
+                <line x1="12" y1="16" x2="12.01" y2="16"/>
+              </svg>
+            </span>
+            <span id="mailErrorsAlertText" class="admin-mail-alert-text"></span>
+            <button id="mailErrorsAlertBtn" type="button">Revisar errores</button>
+          </aside>
 
           <section id="panelPending" role="tabpanel" aria-labelledby="tabPending">
             <aside id="pendingExpiredNotice" class="admin-expired-notice" aria-live="polite" hidden>
@@ -287,8 +298,8 @@
             </aside>
 
             <div id="pendingToolbar" class="admin-pending-toolbar" hidden>
-              <div class="admin-history-strip">
-                <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
+              <div class="admin-history-strip admin-view-tabs">
+                <div id="pendingRoomFilters" class="admin-tab-strip" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
                   <button type="button" class="filter-pill" data-pending-room="ALL" aria-pressed="true">Todos</button>
                   <button type="button" class="filter-pill" data-pending-room="RADIO" aria-pressed="false">Radio</button>
                   <button type="button" class="filter-pill" data-pending-room="CUALITATIVO1" aria-pressed="false">Cualitativo 1</button>
@@ -307,13 +318,6 @@
               </div>
               <div class="admin-pending-summary-row">
                 <span id="pendingSummary" class="admin-results-count" aria-live="polite"></span>
-                <div class="admin-email-mode" role="group" aria-label="Formato de correo a mostrar y copiar">
-                  <span class="admin-email-mode-label">Correo</span>
-                  <div class="admin-email-mode-switch">
-                    <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
-                    <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -328,8 +332,8 @@
 
           <section id="panelHistory" role="tabpanel" aria-labelledby="tabHistory" hidden>
             <search aria-label="Filtrar y ordenar agenda e historial">
-              <div class="admin-history-strip">
-                <div id="historyPeriodFilters" class="filter-pills" role="group" aria-label="Filtrar por periodo">
+              <div class="admin-history-strip admin-view-tabs">
+                <div id="historyPeriodFilters" class="admin-tab-strip" role="group" aria-label="Filtrar por periodo">
                   <button type="button" class="filter-pill" data-history-period="ALL" aria-pressed="true">Todas</button>
                   <button type="button" class="filter-pill" data-history-period="TODAY" aria-pressed="false">Hoy</button>
                   <button type="button" class="filter-pill" data-history-period="NEXT_7" aria-pressed="false">7 días</button>
@@ -349,21 +353,26 @@
               </div>
 
               <div class="admin-filters">
-                <div class="filter-field">
-                  <label for="historySearch">Buscar</label>
+                <div class="filter-field admin-search-field">
+                  <label class="visually-hidden" for="historySearch">Buscar</label>
+                  <svg class="admin-search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                  </svg>
                   <input
                     id="historySearch"
                     name="q"
                     type="search"
                     autocomplete="off"
                     spellcheck="false"
-                    placeholder="Nombre, correo, actividad o revisor… (/)"
+                    placeholder="Buscar nombre, correo, actividad o revisor…"
                   >
+                  <kbd class="admin-search-kbd" aria-hidden="true">/</kbd>
                 </div>
                 <div class="filter-field narrow">
-                  <label for="historyRoomFilter">Laboratorio</label>
+                  <label class="visually-hidden" for="historyRoomFilter">Laboratorio</label>
                   <select id="historyRoomFilter" name="room" autocomplete="off">
-                    <option value="ALL">Todos</option>
+                    <option value="ALL">Todos los laboratorios</option>
                     <option value="RADIO">Radio</option>
                     <option value="CUALITATIVO1">Cualitativo 1</option>
                     <option value="CUALITATIVO2">Cualitativo 2</option>
@@ -371,9 +380,9 @@
                   </select>
                 </div>
                 <div class="filter-field narrow">
-                  <label for="statusFilter">Estado</label>
+                  <label class="visually-hidden" for="statusFilter">Estado</label>
                   <select id="statusFilter" name="status" autocomplete="off">
-                    <option value="ALL">Todos</option>
+                    <option value="ALL">Todos los estados</option>
                     <option value="APROBADA">Aprobadas</option>
                     <option value="RECHAZADA">Rechazadas</option>
                     <option value="CANCELADA">Canceladas</option>
@@ -382,30 +391,24 @@
                   </select>
                 </div>
                 <div class="filter-field narrow">
-                  <label for="historyDateFilter">Día concreto</label>
+                  <label class="visually-hidden" for="historyDateFilter">Día concreto</label>
                   <input id="historyDateFilter" name="date" type="date" autocomplete="off">
                 </div>
               </div>
             </search>
 
-            <div id="historyActiveFilters" class="admin-active-filters" role="region" aria-label="Filtros activos" hidden></div>
-
             <div class="admin-subbar">
-              <span id="historySummary" class="admin-results-count" aria-live="polite"></span>
+              <div class="admin-subbar-lead">
+                <span id="historySummary" class="admin-results-count" aria-live="polite"></span>
+                <div id="historyActiveFilters" class="admin-active-filters" role="region" aria-label="Filtros activos" hidden></div>
+                <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn admin-subbar-clear" hidden>Limpiar</button>
+              </div>
               <div class="admin-subbar-actions">
-                <div class="admin-email-mode" role="group" aria-label="Formato de correo a mostrar y copiar">
-                  <span class="admin-email-mode-label">Correo</span>
-                  <div class="admin-email-mode-switch">
-                    <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
-                    <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
-                  </div>
-                </div>
                 <button id="historyRecentExpiredBtn" type="button" class="filter-pill admin-expired-pill" aria-pressed="false" hidden>Caducadas recientes</button>
                 <button id="historyMailErrorOnlyBtn" type="button" class="filter-pill" aria-pressed="false" hidden>Solo errores de correo</button>
                 <button id="resendAllFailedBtn" type="button" class="primary" hidden>Reenviar todos</button>
-                <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn" hidden>Limpiar filtros</button>
-                <button id="exportHistoryBtn" type="button">
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <button id="exportHistoryBtn" type="button" class="admin-subbar-export">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
                     <polyline points="7 10 12 15 17 10"/>
                     <line x1="12" y1="15" x2="12" y2="3"/>
