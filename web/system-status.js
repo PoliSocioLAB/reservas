@@ -25,7 +25,7 @@ const LIMIT_GROUPS = [
       ['Solicitudes por cuenta', 'Hasta 20 en 24 horas'],
       ['Antelación y duración', 'Hasta 60 días; entre 1 y 6 horas consecutivas'],
       ['Aforo compartido', '10 puestos en Cualitativo 2 y 10 en Cuantitativo'],
-      ['Caducidad automática', '30 min antes del turno si no se ha resuelto'],
+      ['Caducidad automática', '30 min antes del inicio si no se ha resuelto'],
     ],
   },
   {

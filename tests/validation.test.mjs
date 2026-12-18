@@ -33,6 +33,7 @@ import {
   formatPendingExpiryTime,
   isBookingUpcoming,
   isBlockActive,
+  buildBookingIcs,
   normalizeSearchText,
   matchesHistorySearch,
   matchesHistoryPeriod,
@@ -2065,4 +2066,89 @@ test('destacado temporal y respetuoso de solicitudes caducadas recientes y limpi
   assert.match(editorJs, /Esa fecha ya ha pasado/);
   assert.match(editorJs, /Fin de semana: los laboratorios abren de lunes a viernes/);
   assert.match(editorJs, /ui\.dateInput\.min = todayIso/);
+});
+
+test('mejoras transversales UX: ICS, búsqueda por fecha de resolución, sin "turno", migración 032 y calendario', () => {
+  // Generación .ics válida con zona Europe/Madrid y escape RFC 5545
+  const ics = buildBookingIcs(
+    {
+      id: 'bk-42',
+      resource_id: 'RADIO',
+      booking_date: '2026-12-21',
+      start_time: '13:00:00',
+      end_time: '15:00:00',
+      purpose: 'Grabación; entrevista, práctica',
+      review_note: 'Recoger llaves en conserjería',
+    },
+    { location: 'Planta 1, ala B' }
+  );
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /TZID:Europe\/Madrid/);
+  assert.match(ics, /DTSTART;TZID=Europe\/Madrid:20261221T130000/);
+  assert.match(ics, /DTEND;TZID=Europe\/Madrid:20261221T150000/);
+  assert.match(ics, /SUMMARY:PoliSocioLAB: Laboratorio de radio/);
+  assert.match(ics, /LOCATION:Planta 1\\, ala B\\, Facultad/);
+  assert.match(ics, /Grabación\\; entrevista\\, práctica/);
+  assert.match(ics, /END:VCALENDAR\r\n$/);
+  assert.equal(buildBookingIcs({ booking_date: 'bad', start_time: '10:00', end_time: '11:00' }), '');
+
+  // Búsqueda por fecha de resolución (reviewed_at en Madrid)
+  const resolvedBooking = {
+    resource_id: 'RADIO',
+    booking_date: '2026-12-21',
+    requester_name: 'Anna Melnikova',
+    requester_email: 'annamelnikova@correo.ugr.es',
+    reviewed_by: 'vcalero@ugr.es',
+    reviewed_at: '2026-12-17T17:25:00Z',
+    status: 'APROBADA',
+  };
+  assert.equal(
+    matchesHistorySearch(resolvedBooking, 'virginia 17/12', {
+      staffDirectory: { 'vcalero@ugr.es': 'Virginia Santofimia Calero' },
+    }),
+    true
+  );
+  assert.equal(matchesHistorySearch(resolvedBooking, '2026-12-17'), true);
+
+  // Prohibición explícita del término «turno» en toda la interfaz web
+  for (const name of fs.readdirSync(path.join(root, 'web'))) {
+    if (!/\.(html|js)$/.test(name)) continue;
+    const content = fs.readFileSync(path.join(root, 'web', name), 'utf8');
+    assert.doesNotMatch(content, /\bturnos?\b/i, `web/${name} no debe usar la palabra «turno»`);
+  }
+
+  // Migración 032: detalles en Mis reservas y retirada segura de solicitudes pendientes
+  const sql032 = fs.readFileSync(
+    path.join(root, 'supabase/migrations/032_my_bookings_details_and_withdraw.sql'),
+    'utf8'
+  );
+  assert.match(sql032, /create function public\.get_my_bookings\(\)/i);
+  assert.match(sql032, /purpose text,/i);
+  assert.match(sql032, /review_note text/i);
+  assert.match(sql032, /create or replace function public\.cancel_my_pending_booking\(p_booking_id uuid\)/i);
+  assert.match(sql032, /v_booking\.status <> 'PENDIENTE'/i);
+  assert.match(sql032, /revoke all on function public\.cancel_my_pending_booking\(uuid\) from public, anon/i);
+  assert.match(sql032, /grant execute on function public\.cancel_my_pending_booking\(uuid\) to authenticated/i);
+
+  // Contratos UI en index.html, app.js, calendario.html, calendario.js y admin.js
+  const indexHtml = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+  const appJs = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  const calHtml = fs.readFileSync(path.join(root, 'web/calendario.html'), 'utf8');
+  const calJs = fs.readFileSync(path.join(root, 'web/calendario.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+
+  assert.match(indexHtml, /id="withdrawBookingDialog"/);
+  assert.match(indexHtml, /id="receiptAnotherBtn"/);
+  assert.match(appJs, /function downloadBookingIcs\(/);
+  assert.match(appJs, /cancel_my_pending_booking/);
+  assert.match(appJs, /initOfflineBanner\(/);
+  assert.match(calHtml, /id="calPrintSheet"/);
+  assert.match(calHtml, /id="detailMailtoLink"/);
+  assert.match(calJs, /normalizeSearchText\(/);
+  assert.match(calJs, /renderPrintSheet\(/);
+  assert.match(calJs, /scrollNowLineIntoView\(/);
+  assert.match(calJs, /getHolidays:\s*getHolidaysRecord/);
+  assert.match(calJs, /initOfflineBanner\(/);
+  assert.match(adminJs, /admin-when-link/);
+  assert.match(adminJs, /initOfflineBanner\(/);
 });

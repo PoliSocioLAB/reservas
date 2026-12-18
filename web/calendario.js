@@ -3,6 +3,11 @@ import { CONFIG, isConfigured } from './config.js';
 import {
   isValidUgrEmail,
   isValidGoUgrEmail,
+  getUgrEmailPair,
+  resolvePreferredUgrEmail,
+  buildStaffBookingMailto,
+  normalizeSearchText,
+  initOfflineBanner,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
   renderUserAvatar,
@@ -105,6 +110,7 @@ const state = {
   pendingMove: null,
   pendingCancelEvent: null,
   suppressNextClickUntil: 0,
+  shouldScrollToNow: true,
 };
 
 let staffEditor = null;
@@ -113,11 +119,24 @@ function isStaffMode() {
   return state.authMode === 'staff' && Boolean(supabase);
 }
 
+function getHolidaysRecord() {
+  const out = {};
+  for (const [iso, item] of state.holidays.entries()) {
+    if (item?.name) out[iso] = item.name;
+  }
+  return out;
+}
+
 function ensureStaffEditor() {
   if (!isStaffMode()) return null;
   if (!staffEditor) {
     staffEditor = createStaffBookingEditor({
       supabase,
+      getBookings: () =>
+        state.events.filter((ev) => ev.kind === 'booking' && ev.raw).map((ev) => ev.raw),
+      getBlocks: () =>
+        state.events.filter((ev) => ev.kind === 'block' && ev.raw).map((ev) => ev.raw),
+      getHolidays: getHolidaysRecord,
       onSaved: async ({ message, kind }) => {
         setBanner(message, kind);
         announceLive(message);
@@ -233,14 +252,16 @@ async function callConciergeApi(payload, token = '') {
 }
 
 function createCopyEmailButton(email) {
+  const pair = getUgrEmailPair(email);
+  let activeMode = pair.institutional ? 'institutional' : 'google';
+  let currentEmail = resolvePreferredUgrEmail(email, activeMode);
+
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'admin-email-copy';
-  btn.title = 'Haz clic para copiar el correo';
-  btn.setAttribute('aria-label', `Copiar correo ${email}`);
 
   const label = document.createElement('span');
-  label.textContent = email;
+  label.className = 'admin-email-address';
 
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   icon.setAttribute('viewBox', '0 0 24 24');
@@ -263,25 +284,74 @@ function createCopyEmailButton(email) {
   icon.append(rect, path);
 
   btn.append(label, icon);
+
+  const syncBtn = () => {
+    currentEmail = resolvePreferredUgrEmail(email, activeMode);
+    label.textContent = currentEmail;
+    const modeLabel = activeMode === 'google' ? 'de Google' : 'institucional';
+    btn.title = `Haz clic para copiar el correo ${modeLabel}`;
+    btn.setAttribute('aria-label', `Copiar correo ${modeLabel} ${currentEmail}`);
+  };
+  syncBtn();
+
+  let resetTimer;
   btn.addEventListener('click', async (event) => {
     event.stopPropagation();
     try {
-      await navigator.clipboard.writeText(email);
+      await navigator.clipboard.writeText(currentEmail);
+      window.clearTimeout(resetTimer);
       btn.dataset.copied = 'true';
       label.textContent = 'Correo copiado';
-      window.setTimeout(() => {
+      resetTimer = window.setTimeout(() => {
         delete btn.dataset.copied;
-        label.textContent = email;
+        label.textContent = currentEmail;
       }, 1500);
     } catch {
       setBanner('No se pudo copiar el correo al portapapeles.', 'error');
     }
   });
-  return btn;
+
+  if (!pair.hasPair) return btn;
+
+  const group = document.createElement('span');
+  group.className = 'admin-email-group';
+
+  const switchBtn = document.createElement('button');
+  switchBtn.type = 'button';
+  switchBtn.className = 'admin-email-switch';
+  const syncSwitch = () => {
+    const showingGoogle = activeMode === 'google';
+    const nextEmail = showingGoogle ? pair.institutional : pair.google;
+    const instShort = pair.institutional.endsWith('@correo.ugr.es') ? '@correo' : '@ugr';
+    switchBtn.textContent = showingGoogle ? instShort : '@go';
+    switchBtn.title = showingGoogle
+      ? `Cambiar a institucional: ${nextEmail}`
+      : `Cambiar a Google: ${nextEmail}`;
+    switchBtn.setAttribute(
+      'aria-label',
+      showingGoogle
+        ? `Cambiar a correo institucional ${nextEmail}`
+        : `Cambiar a correo de Google ${nextEmail}`
+    );
+  };
+  syncSwitch();
+
+  switchBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    activeMode = activeMode === 'google' ? 'institutional' : 'google';
+    window.clearTimeout(resetTimer);
+    delete btn.dataset.copied;
+    syncBtn();
+    syncSwitch();
+  });
+
+  group.append(btn, switchBtn);
+  return group;
 }
 
 function getFilteredEvents() {
-  const q = state.searchQuery.trim().toLowerCase();
+  const normQuery = normalizeSearchText(state.searchQuery);
+  const tokens = normQuery ? normQuery.split(/\s+/).filter(Boolean) : [];
   return state.events.filter((ev) => {
     if (!state.visibleRooms.has(ev.room)) return false;
     if (ev.kind === 'block' && !state.showBlocks) return false;
@@ -289,8 +359,10 @@ function getFilteredEvents() {
       if (ev.status === 'APROBADA' && !state.showApproved) return false;
       if (ev.status === 'PENDIENTE' && !state.showPending) return false;
     }
-    if (q && !ev.searchBlob.includes(q)) return false;
-    return true;
+    if (!tokens.length) return true;
+    const pair = ev.requesterEmail ? getUgrEmailPair(ev.requesterEmail) : { institutional: '', google: '' };
+    const blob = normalizeSearchText(`${ev.searchBlob || ''} ${pair.institutional} ${pair.google}`);
+    return tokens.every((t) => blob.includes(t));
   });
 }
 
@@ -1583,6 +1655,92 @@ function renderSearchBanner(filteredEvents) {
   bar.replaceChildren(text, clearBtn);
 }
 
+function renderPrintSheet(filteredEvents) {
+  const sheet = $('calPrintSheet');
+  if (!sheet) return;
+  const range = getViewDateRange(state.view, state.anchorDate);
+  const periodEvents = (filteredEvents || [])
+    .filter((ev) => ev.date >= range.visibleFrom && ev.date <= range.visibleTo)
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.startTime.localeCompare(b.startTime) ||
+        a.room.localeCompare(b.room)
+    );
+
+  if (!periodEvents.length) {
+    const empty = document.createElement('p');
+    empty.className = 'cal-print-empty';
+    empty.textContent = 'No hay reservas ni bloqueos registrados en este periodo.';
+    sheet.replaceChildren(empty);
+    return;
+  }
+
+  const table = document.createElement('table');
+  table.className = 'cal-print-table';
+  const thead = document.createElement('thead');
+  const headTr = document.createElement('tr');
+  const cols = state.view === 'day'
+    ? ['Horario', 'Espacio y aula', 'Solicitante / motivo', 'Plazas', 'Estado']
+    : ['Fecha', 'Horario', 'Espacio y aula', 'Solicitante / motivo', 'Plazas', 'Estado'];
+  for (const label of cols) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    headTr.appendChild(th);
+  }
+  thead.appendChild(headTr);
+
+  const tbody = document.createElement('tbody');
+  for (const ev of periodEvents) {
+    const tr = document.createElement('tr');
+    const room = ROOM_BY_KEY[ev.room];
+    const who =
+      ev.kind === 'block'
+        ? ev.purpose || 'Bloqueo de mantenimiento o docencia'
+        : ev.purpose
+          ? `${ev.requesterName} — ${ev.purpose}`
+          : ev.requesterName;
+    const statusText =
+      ev.kind === 'block'
+        ? 'Bloqueo'
+        : ev.status === 'PENDIENTE'
+          ? 'Pendiente'
+          : 'Aprobada';
+    const values = [
+      ...(state.view === 'day' ? [] : [formatDateShortEs(ev.date)]),
+      `${ev.startTime}–${ev.endTime}`,
+      room ? `${room.shortLabel} (${room.location})` : ev.room,
+      who,
+      ev.seatTag || 'Sala',
+      statusText,
+    ];
+    for (const val of values) {
+      const td = document.createElement('td');
+      td.textContent = val;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+
+  table.append(thead, tbody);
+  sheet.replaceChildren(table);
+}
+
+function scrollNowLineIntoView() {
+  if (!state.shouldScrollToNow) return;
+  const line = $('calCanvas')?.querySelector('.cal-now-line');
+  if (!line || typeof line.scrollIntoView !== 'function') return;
+  state.shouldScrollToNow = false;
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  window.requestAnimationFrame(() => {
+    line.scrollIntoView({
+      block: 'center',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
+  });
+}
+
 function renderCalendar() {
   updateToolbarPeriodTitle();
   updateViewButtons();
@@ -1592,11 +1750,14 @@ function renderCalendar() {
 
   const filtered = getFilteredEvents();
   renderSearchBanner(filtered);
+  renderPrintSheet(filtered);
 
   if (state.view === 'day') {
     renderDayView(filtered);
+    scrollNowLineIntoView();
   } else if (state.view === 'week') {
     renderWeekView(filtered);
+    scrollNowLineIntoView();
   } else if (state.view === 'month') {
     renderMonthView(filtered);
   } else {
@@ -1683,6 +1844,7 @@ function openEventDetail(ev) {
   body.replaceChildren(frag);
 
   const staffLink = $('detailOpenAdminLink');
+  const mailtoLink = $('detailMailtoLink');
   const editBtn = $('detailEditBookingBtn');
   const approveBtn = $('detailApproveBookingBtn');
   const cancelBookingBtn = $('detailCancelBookingBtn');
@@ -1690,9 +1852,27 @@ function openEventDetail(ev) {
   if (isStaffMode() && ev.kind === 'booking' && ev.raw) {
     const tab = ev.status === 'PENDIENTE' ? 'pending' : 'history';
     const params = new URLSearchParams({ tab });
-    if (tab === 'history' && ev.requesterEmail) params.set('q', ev.requesterEmail);
+    if (tab === 'history') {
+      if (ev.date) params.set('date', ev.date);
+      if (ev.room) params.set('room', ev.room);
+      if (ev.requesterEmail) params.set('q', resolvePreferredUgrEmail(ev.requesterEmail, 'institutional'));
+    }
     staffLink.href = `admin.html?${params.toString()}`;
     staffLink.hidden = false;
+
+    if (mailtoLink) {
+      const href = buildStaffBookingMailto(ev.raw);
+      if (href) {
+        const pair = getUgrEmailPair(ev.raw.requester_email);
+        mailtoLink.href = href;
+        mailtoLink.title = pair.hasPair
+          ? `Escribir a ambos correos: ${pair.institutional} y ${pair.google}`
+          : `Escribir a ${pair.all[0]}`;
+        mailtoLink.hidden = false;
+      } else {
+        mailtoLink.hidden = true;
+      }
+    }
 
     const notEnded = isBookingNotEnded(ev.raw);
     const upcoming = isBookingUpcoming(ev.raw);
@@ -1701,6 +1881,7 @@ function openEventDetail(ev) {
     cancelBookingBtn.hidden = !(ev.status === 'APROBADA' && upcoming);
   } else {
     staffLink.hidden = true;
+    if (mailtoLink) mailtoLink.hidden = true;
     editBtn.hidden = true;
     approveBtn.hidden = true;
     cancelBookingBtn.hidden = true;
@@ -2003,6 +2184,7 @@ function jumpToToday() {
   const today = getMadridNowParts().isoDate;
   state.anchorDate = today;
   state.miniMonthDate = today;
+  state.shouldScrollToNow = true;
   syncUrlParams();
   ensureRangeAndRender();
 }
@@ -2010,6 +2192,9 @@ function jumpToToday() {
 function switchView(nextView) {
   if (!VALID_VIEWS.includes(nextView) || state.view === nextView) return;
   state.view = nextView;
+  if (nextView === 'day' || nextView === 'week') {
+    state.shouldScrollToNow = true;
+  }
   syncUrlParams();
   updateViewButtons();
   ensureRangeAndRender();
@@ -2205,8 +2390,6 @@ function wireEvents() {
     editor.openCreate({
       room: defaultRoom,
       date: state.anchorDate,
-      startTime: '09:00',
-      endTime: '10:00',
     });
   });
 
@@ -2392,6 +2575,15 @@ function wireEvents() {
     if (Date.now() - state.lastFetchAt > 2 * 60 * 1000) {
       fetchScheduleRange({ force: true });
     }
+  });
+
+  initOfflineBanner({
+    onOffline: () =>
+      setBanner('Sin conexión a internet. Los datos mostrados pueden no estar actualizados.', 'error'),
+    onOnline: () => {
+      setBanner('Conexión recuperada. Actualizando calendario…', 'info');
+      if (state.authMode) fetchScheduleRange({ force: true });
+    },
   });
 }
 

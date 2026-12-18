@@ -19,6 +19,10 @@ import {
   classifyShortNoticeBooking,
   isBookingUpcoming,
   buildBookingCancelMailto,
+  buildBookingIcs,
+  getBookingRoomKey,
+  sortHistoryBookings,
+  initOfflineBanner,
   formatMadridToday,
   formatDateLongEs,
   formatWeekdayShortEs,
@@ -338,6 +342,9 @@ const state = {
   activeSlot: null,
   selectedResource: '',
   selectedSeatCount: 1,
+  lastSubmittedPurpose: '',
+  reuseLastPurposeOnce: false,
+  withdrawTarget: null,
   canRequestWholeRoom: false,
   loadSeq: 0,
   userEmail: '',
@@ -780,6 +787,23 @@ function renderSelectedRoomSlots() {
   }
 
   box.appendChild(ul);
+
+  const allSlotsFull = list.every((s) => !(Array.isArray(s.available) && s.available.length > 0));
+  if (allSlotsFull && state.date && state.lastDate && state.date < state.lastDate) {
+    const nextDate = nextWeekdayAfter(state.date);
+    if (nextDate !== state.date) {
+      const fullBar = document.createElement('div');
+      fullBar.className = 'slot-full-footer';
+      const note = document.createElement('span');
+      note.textContent = 'Todas las franjas de este día están ocupadas.';
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.textContent = `Ir al próximo día laborable (${formatDateShortEs(nextDate)})`;
+      jumpBtn.addEventListener('click', () => loadDay(nextDate));
+      fullBar.append(note, jumpBtn);
+      box.appendChild(fullBar);
+    }
+  }
 }
 
 function scrollStripChildIntoView(container, child) {
@@ -963,7 +987,7 @@ function setSelectedSeatCount(rawCount) {
     $('seatStepperHint').textContent =
       next === 10 && slot.whole_room_available
         ? 'Sala completa para docencia (10 de 10 plazas).'
-        : `Hasta ${maxSeats} plazas disponibles en este turno.`;
+        : `Hasta ${maxSeats} plazas disponibles en esta franja.`;
   }
 
   updateRequestMode();
@@ -1117,8 +1141,10 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
   resetRequestDialogMode();
   state.activeSlot = slot;
   $('requestForm').reset();
-  if (initialPurpose) {
-    $('purpose').value = initialPurpose;
+  const reusedPurpose = !initialPurpose && state.reuseLastPurposeOnce ? state.lastSubmittedPurpose : '';
+  state.reuseLastPurposeOnce = false;
+  if (initialPurpose || reusedPurpose) {
+    $('purpose').value = initialPurpose || reusedPurpose;
   }
   const requestModeField = $('requestModeField');
   const canPickSeats =
@@ -1259,14 +1285,64 @@ const MY_BOOKING_STATUS_LABELS = {
 
 const MY_BOOKING_STATUS_HINTS = {
   PENDIENTE: 'Espera el correo de confirmación',
-  CADUCADA: 'Sin confirmar antes del turno',
+  CADUCADA: 'Sin confirmar antes del inicio',
 };
+
+function downloadBookingIcs(booking) {
+  const roomKey = getBookingRoomKey(booking);
+  const location = SPACE_META[roomKey]?.location || '';
+  const ics = buildBookingIcs(booking, { location });
+  if (!ics) return;
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `reserva-polisociolab-${booking.booking_date}.ics`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function openWithdrawBookingDialog(booking) {
+  const dialog = $('withdrawBookingDialog');
+  if (!dialog) return;
+  state.withdrawTarget = booking;
+  const label = formatBookingResourceLabel(booking);
+  const start = String(booking.start_time || '').slice(0, 5);
+  const end = String(booking.end_time || '').slice(0, 5);
+  $('withdrawSummary').textContent = `¿Seguro que quieres retirar tu solicitud pendiente para ${label} el ${formatDateShortEs(booking.booking_date)} (${start}–${end})?`;
+  $('withdrawError').hidden = true;
+  $('withdrawError').textContent = '';
+  $('withdrawFallbackWrap').hidden = true;
+  $('confirmWithdrawBtn').hidden = false;
+  $('confirmWithdrawBtn').disabled = false;
+  $('confirmWithdrawBtn').textContent = 'Retirar solicitud';
+  dialog.showModal();
+  $('cancelWithdrawBtn')?.focus();
+}
 
 function renderMyBooking(booking) {
   const row = document.createElement('li');
   row.className = 'bookings-grid';
+  const primaryCell = document.createElement('div');
+  primaryCell.className = 'booking-primary-cell';
   const room = document.createElement('strong');
   room.textContent = formatBookingResourceLabel(booking);
+  primaryCell.appendChild(room);
+  if (booking.purpose) {
+    const purpose = document.createElement('p');
+    purpose.className = 'booking-purpose';
+    purpose.textContent = booking.purpose;
+    primaryCell.appendChild(purpose);
+  }
+  if (booking.review_note) {
+    const note = document.createElement('p');
+    note.className = 'booking-review-note';
+    note.textContent = `Comentario: ${booking.review_note}`;
+    primaryCell.appendChild(note);
+  }
+
   const schedule = document.createElement('div');
   const date = document.createElement('time');
   date.className = 'booking-date';
@@ -1304,45 +1380,102 @@ function renderMyBooking(booking) {
     const label = formatBookingResourceLabel(booking);
     const start = String(booking.start_time || '').slice(0, 5);
     const end = String(booking.end_time || '').slice(0, 5);
-    const link = document.createElement('a');
-    link.className = 'booking-cancel-link';
-    link.href = buildBookingCancelMailto(booking, {
-      requesterName: state.userName,
-      requesterEmail: state.userEmail,
-    });
-    link.setAttribute(
-      'aria-label',
-      `Solicitar cancelación por correo para ${label} (${formatDateShortEs(booking.booking_date)}, ${start}–${end})`
-    );
     const svgNS = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(svgNS, 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('width', '14');
-    icon.setAttribute('height', '14');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '2');
-    icon.setAttribute('stroke-linecap', 'round');
-    icon.setAttribute('stroke-linejoin', 'round');
-    icon.setAttribute('aria-hidden', 'true');
-    const rect = document.createElementNS(svgNS, 'rect');
-    rect.setAttribute('x', '2');
-    rect.setAttribute('y', '4');
-    rect.setAttribute('width', '20');
-    rect.setAttribute('height', '16');
-    rect.setAttribute('rx', '2');
-    const path = document.createElementNS(svgNS, 'path');
-    path.setAttribute('d', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7');
-    icon.append(rect, path);
-    const text = document.createElement('span');
-    text.textContent = 'Solicitar cancelación';
-    link.append(icon, text);
-    actionsCell.appendChild(link);
+
+    if (booking.status === 'APROBADA') {
+      const icsBtn = document.createElement('button');
+      icsBtn.type = 'button';
+      icsBtn.className = 'booking-ics-btn';
+      icsBtn.setAttribute(
+        'aria-label',
+        `Añadir al calendario ${label} (${formatDateShortEs(booking.booking_date)}, ${start}–${end})`
+      );
+      const calIcon = document.createElementNS(svgNS, 'svg');
+      calIcon.setAttribute('viewBox', '0 0 24 24');
+      calIcon.setAttribute('width', '14');
+      calIcon.setAttribute('height', '14');
+      calIcon.setAttribute('fill', 'none');
+      calIcon.setAttribute('stroke', 'currentColor');
+      calIcon.setAttribute('stroke-width', '2');
+      calIcon.setAttribute('stroke-linecap', 'round');
+      calIcon.setAttribute('stroke-linejoin', 'round');
+      calIcon.setAttribute('aria-hidden', 'true');
+      const calRect = document.createElementNS(svgNS, 'rect');
+      calRect.setAttribute('x', '3');
+      calRect.setAttribute('y', '4');
+      calRect.setAttribute('width', '18');
+      calRect.setAttribute('height', '18');
+      calRect.setAttribute('rx', '2');
+      const l1 = document.createElementNS(svgNS, 'line');
+      l1.setAttribute('x1', '16');
+      l1.setAttribute('y1', '2');
+      l1.setAttribute('x2', '16');
+      l1.setAttribute('y2', '6');
+      const l2 = document.createElementNS(svgNS, 'line');
+      l2.setAttribute('x1', '8');
+      l2.setAttribute('y1', '2');
+      l2.setAttribute('x2', '8');
+      l2.setAttribute('y2', '6');
+      const l3 = document.createElementNS(svgNS, 'line');
+      l3.setAttribute('x1', '3');
+      l3.setAttribute('y1', '10');
+      l3.setAttribute('x2', '21');
+      l3.setAttribute('y2', '10');
+      calIcon.append(calRect, l1, l2, l3);
+      const icsText = document.createElement('span');
+      icsText.textContent = 'Añadir al calendario';
+      icsBtn.append(calIcon, icsText);
+      icsBtn.addEventListener('click', () => downloadBookingIcs(booking));
+      actionsCell.appendChild(icsBtn);
+    }
+
+    if (booking.status === 'PENDIENTE') {
+      const withdrawBtn = document.createElement('button');
+      withdrawBtn.type = 'button';
+      withdrawBtn.className = 'booking-withdraw-btn';
+      withdrawBtn.textContent = 'Retirar solicitud';
+      withdrawBtn.addEventListener('click', () => openWithdrawBookingDialog(booking));
+      actionsCell.appendChild(withdrawBtn);
+    } else {
+      const link = document.createElement('a');
+      link.className = 'booking-cancel-link';
+      link.href = buildBookingCancelMailto(booking, {
+        requesterName: state.userName,
+        requesterEmail: state.userEmail,
+      });
+      link.setAttribute(
+        'aria-label',
+        `Solicitar cancelación por correo para ${label} (${formatDateShortEs(booking.booking_date)}, ${start}–${end})`
+      );
+      const icon = document.createElementNS(svgNS, 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('width', '14');
+      icon.setAttribute('height', '14');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '2');
+      icon.setAttribute('stroke-linecap', 'round');
+      icon.setAttribute('stroke-linejoin', 'round');
+      icon.setAttribute('aria-hidden', 'true');
+      const rect = document.createElementNS(svgNS, 'rect');
+      rect.setAttribute('x', '2');
+      rect.setAttribute('y', '4');
+      rect.setAttribute('width', '20');
+      rect.setAttribute('height', '16');
+      rect.setAttribute('rx', '2');
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('d', 'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7');
+      icon.append(rect, path);
+      const text = document.createElement('span');
+      text.textContent = 'Solicitar cancelación';
+      link.append(icon, text);
+      actionsCell.appendChild(link);
+    }
   } else {
     actionsCell.classList.add('is-empty');
   }
 
-  row.append(room, schedule, statusCell, actionsCell);
+  row.append(primaryCell, schedule, statusCell, actionsCell);
   return row;
 }
 
@@ -1385,22 +1518,26 @@ async function loadMyBookings({ append = false } = {}) {
     let bookings;
     let count;
     if (demoMode) {
-      const matching = demoState.bookings
+      const mappedDemo = demoState.bookings
         .filter((booking) => booking.ownRequest)
         .filter((booking) => !status || booking.status === status)
         .filter((booking) => !period || (ascending ? booking.date >= today : booking.date < today))
-        .sort((a, b) => (ascending ? 1 : -1) * (a.date.localeCompare(b.date) || a.start.localeCompare(b.start)));
-      count = matching.length;
-      bookings = matching.slice(offset, offset + BOOKINGS_PAGE_SIZE)
-        .map(({ id, resource_id, seat_ids, date, start, end, status }) => ({
+        .map(({ id, resource_id, seat_ids, date, start, end, status: st, purpose, review_note }) => ({
           id,
           resource_id,
           seat_count: Array.isArray(seat_ids) ? seat_ids.length : isTeachingResourceId(resource_id) ? 10 : 1,
           booking_date: date,
           start_time: start,
           end_time: end,
-          status,
+          status: st,
+          purpose: purpose || '',
+          review_note: review_note || '',
         }));
+      const matching = period
+        ? mappedDemo.sort((a, b) => (ascending ? 1 : -1) * (a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time)))
+        : sortHistoryBookings(mappedDemo, 'AGENDA', today);
+      count = matching.length;
+      bookings = matching.slice(offset, offset + BOOKINGS_PAGE_SIZE);
     } else {
       let query = supabase.rpc('get_my_bookings', {}, { get: true, count: 'exact' });
       if (status) query = query.eq('status', status);
@@ -1412,7 +1549,9 @@ async function loadMyBookings({ append = false } = {}) {
         .order('id')
         .range(offset, offset + BOOKINGS_PAGE_SIZE - 1);
       if (result.error) throw result.error;
-      bookings = result.data;
+      bookings = !period && !append
+        ? sortHistoryBookings(result.data || [], 'AGENDA', today)
+        : result.data || [];
       count = result.count;
     }
     if (!isCurrent()) return;
@@ -1768,6 +1907,8 @@ $('requestForm').addEventListener('submit', async (event) => {
         start: slot.start,
         end,
         status: 'PENDIENTE',
+        purpose: trimmedPurpose,
+        review_note: '',
       });
     } else {
       const { data, error } = await supabase.rpc('submit_booking_request', payload);
@@ -1786,6 +1927,7 @@ $('requestForm').addEventListener('submit', async (event) => {
     submitBtn.textContent = prevLabel;
   }
 
+  state.lastSubmittedPurpose = trimmedPurpose;
   showRequestReceipt({
     slot,
     created,
@@ -1812,9 +1954,71 @@ $('requestDialog').addEventListener('close', () => {
 });
 $('cancelRequest').addEventListener('click', () => $('requestDialog').close());
 $('receiptDoneBtn')?.addEventListener('click', () => $('requestDialog').close());
+$('receiptAnotherBtn')?.addEventListener('click', () => {
+  state.reuseLastPurposeOnce = Boolean(state.lastSubmittedPurpose);
+  $('requestDialog').close();
+  setStatus('Elige otro día u horario: hemos guardado el mismo motivo para agilizar la siguiente reserva.', 'info');
+  $('date')?.parentElement?.querySelector('.cal-trigger')?.focus();
+});
 $('receiptMyBookingsBtn')?.addEventListener('click', () => {
   $('requestDialog').close();
   openMyBookingsView({ resetFilters: true });
+});
+
+$('closeWithdrawBtn')?.addEventListener('click', () => $('withdrawBookingDialog')?.close());
+$('cancelWithdrawBtn')?.addEventListener('click', () => $('withdrawBookingDialog')?.close());
+$('confirmWithdrawBtn')?.addEventListener('click', async () => {
+  const booking = state.withdrawTarget;
+  if (!booking) return;
+  const confirmBtn = $('confirmWithdrawBtn');
+  const errBox = $('withdrawError');
+  const fallbackWrap = $('withdrawFallbackWrap');
+  const fallbackLink = $('withdrawFallbackMailto');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Retirando…';
+  errBox.hidden = true;
+  fallbackWrap.hidden = true;
+
+  try {
+    if (demoMode) {
+      const found = demoState.bookings.find((item) => item.id === booking.id);
+      if (found) {
+        found.status = 'CANCELADA';
+        found.review_note = 'Retirada por la persona solicitante';
+      }
+    } else {
+      const { error } = await supabase.rpc('cancel_my_pending_booking', {
+        p_booking_id: booking.id,
+      });
+      if (error) {
+        const msg = String(error.message || '');
+        if (/cancel_my_pending_booking|PGRST202|could not find the function/i.test(msg)) {
+          fallbackLink.href = buildBookingCancelMailto(booking, {
+            requesterName: state.userName,
+            requesterEmail: state.userEmail,
+          });
+          errBox.textContent =
+            'La retirada directa aún no está activada en el servidor. Puedes solicitar la cancelación por correo desde aquí:';
+          errBox.hidden = false;
+          fallbackWrap.hidden = false;
+          confirmBtn.hidden = true;
+          return;
+        }
+        throw new Error(msg || 'No se pudo retirar la solicitud.');
+      }
+      pendingCounter.refresh();
+    }
+    state.withdrawTarget = null;
+    $('withdrawBookingDialog')?.close();
+    setStatus('Solicitud pendiente retirada correctamente.', 'ok');
+    await loadMyBookings();
+  } catch (err) {
+    errBox.textContent = String(err?.message || err || 'No se pudo retirar la solicitud.');
+    errBox.hidden = false;
+  } finally {
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = 'Retirar solicitud';
+  }
 });
 $('prev').addEventListener('click', () => loadDay(clampDate(addDays(state.date, -7))));
 $('next').addEventListener('click', () => loadDay(clampDate(addDays(state.date, 7))));
@@ -1837,6 +2041,15 @@ if (demoMode) {
 initDialogLightDismissFallback();
 initAccessibleValidation();
 initDecemberEasterEgg();
+initOfflineBanner({
+  onOffline: () =>
+    setStatus('Sin conexión a internet. Comprueba tu red antes de consultar o enviar reservas.', 'error'),
+  onOnline: () => {
+    setStatus('Conexión recuperada.', 'info');
+    if (state.showingBookings) loadMyBookings();
+    else if (state.selectedRoom && state.date) loadDay(state.date);
+  },
+});
 
 if (demoMode) {
   syncAuthSession(null);

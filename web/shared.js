@@ -1151,6 +1151,20 @@ export function matchesHistorySearch(booking, query, { staffDirectory = {}, stat
   const dateIso = String(booking?.booking_date || '');
   const dateShort = /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatDateShortEs(dateIso) : '';
   const statusLabel = statusLabels[booking?.status] || booking?.status || '';
+  let reviewedDateIso = '';
+  let reviewedDateShort = '';
+  if (booking?.reviewed_at) {
+    const parsedRev = new Date(booking.reviewed_at);
+    if (!Number.isNaN(parsedRev.getTime())) {
+      reviewedDateIso = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(parsedRev);
+      reviewedDateShort = formatDateShortEs(reviewedDateIso);
+    }
+  }
 
   const emailPair = getUgrEmailPair(booking?.requester_email);
   const haystack = normalizeSearchText(
@@ -1166,6 +1180,8 @@ export function matchesHistorySearch(booking, query, { staffDirectory = {}, stat
       formatBookingResourceLabel(booking),
       dateIso,
       dateShort,
+      reviewedDateIso,
+      reviewedDateShort,
       statusLabel,
     ]
       .filter(Boolean)
@@ -1305,4 +1321,89 @@ export function getRecentExpiredBookings(
       const tb = Date.parse(b?.reviewed_at || b?.created_at || '') || 0;
       return tb - ta || cmpBookingSlotDesc(a, b);
     });
+}
+
+function escapeIcsText(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+
+export function buildBookingIcs(booking, { location = '' } = {}) {
+  const dateIso = String(booking?.booking_date || '');
+  const startHm = String(booking?.start_time || '').slice(0, 5);
+  const endHm = String(booking?.end_time || '').slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !/^\d{2}:\d{2}$/.test(startHm) || !/^\d{2}:\d{2}$/.test(endHm)) {
+    return '';
+  }
+  const ymd = dateIso.replaceAll('-', '');
+  const dtStart = `${ymd}T${startHm.replace(':', '')}00`;
+  const dtEnd = `${ymd}T${endHm.replace(':', '')}00`;
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const safeId = String(booking?.id || `${ymd}-${startHm.replace(':', '')}`).replace(/[^a-zA-Z0-9._-]/g, '');
+  const label = formatBookingResourceLabel(booking) || 'Reserva PoliSocioLAB';
+  const loc = [location, 'Facultad de Ciencias Políticas y Sociología (UGR)'].filter(Boolean).join(', ');
+  const descParts = [
+    booking?.purpose ? `Actividad: ${String(booking.purpose).trim()}` : '',
+    booking?.review_note ? `Nota del personal: ${String(booking.review_note).trim()}` : '',
+    'Reserva confirmada en PoliSocioLAB (Universidad de Granada).',
+  ].filter(Boolean);
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//PoliSocioLAB UGR//Reservas//ES',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VTIMEZONE',
+    'TZID:Europe/Madrid',
+    'BEGIN:STANDARD',
+    'DTSTART:19701025T030000',
+    'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
+    'TZOFFSETFROM:+0200',
+    'TZOFFSETTO:+0100',
+    'TZNAME:CET',
+    'END:STANDARD',
+    'BEGIN:DAYLIGHT',
+    'DTSTART:19700329T020000',
+    'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
+    'TZOFFSETFROM:+0100',
+    'TZOFFSETTO:+0200',
+    'TZNAME:CEST',
+    'END:DAYLIGHT',
+    'END:VTIMEZONE',
+    'BEGIN:VEVENT',
+    `UID:${safeId}@polisociolab.ugr.es`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;TZID=Europe/Madrid:${dtStart}`,
+    `DTEND;TZID=Europe/Madrid:${dtEnd}`,
+    `SUMMARY:${escapeIcsText(`PoliSocioLAB: ${label}`)}`,
+    `LOCATION:${escapeIcsText(loc)}`,
+    `DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`,
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
+}
+
+export function initOfflineBanner({ onOffline, onOnline } = {}) {
+  if (typeof window === 'undefined') return () => {};
+  const handleOffline = () => {
+    if (typeof onOffline === 'function') onOffline();
+  };
+  const handleOnline = () => {
+    if (typeof onOnline === 'function') onOnline();
+  };
+  window.addEventListener('offline', handleOffline);
+  window.addEventListener('online', handleOnline);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    handleOffline();
+  }
+  return () => {
+    window.removeEventListener('offline', handleOffline);
+    window.removeEventListener('online', handleOnline);
+  };
 }

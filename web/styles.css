@@ -2399,8 +2399,10 @@ main {
 
 .booking-actions-cell {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
+  gap: 0.4rem;
 }
 
 .booking-cancel-link {
@@ -2432,6 +2434,85 @@ main {
 .booking-cancel-link:focus-visible {
   outline: 3px solid var(--brand);
   outline-offset: 2px;
+}
+
+.booking-primary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.booking-purpose {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.booking-review-note {
+  margin: 0.15rem 0 0;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-tint);
+  border: 1px solid var(--line-soft);
+  font-size: 0.78125rem;
+  line-height: 1.4;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.booking-ics-btn,
+.booking-withdraw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.15rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.booking-ics-btn:hover:not(:disabled) {
+  border-color: var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+}
+
+.booking-withdraw-btn {
+  color: var(--muted);
+}
+
+.booking-withdraw-btn:hover:not(:disabled) {
+  border-color: var(--err-line);
+  background: var(--err-bg);
+  color: var(--err-ink);
+}
+
+.slot-full-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-tint);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.slot-full-footer button {
+  min-height: 2.25rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8125rem;
 }
 
 .bookings-columns {
@@ -2551,9 +2632,11 @@ main {
     display: none;
   }
 
-  .my-bookings-list .booking-cancel-link {
-    width: 100%;
-    min-height: 2.6rem;
+  .my-bookings-list .booking-cancel-link,
+  .my-bookings-list .booking-ics-btn,
+  .my-bookings-list .booking-withdraw-btn {
+    flex: 1 1 auto;
+    min-height: 2.75rem;
   }
 
   .bookings-grid > strong {
@@ -3111,6 +3194,18 @@ main {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.admin-when-link {
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.admin-when-link:hover,
+.admin-when-link:focus-visible {
+  color: var(--brand-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 
 .admin-when-time {
@@ -7748,6 +7843,32 @@ body.calendar-page {
   width: min(36rem, calc(100vw - 1.5rem));
 }
 
+dialog.request-dialog.staff-editor-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.staff-editor-dialog .request-dialog-head {
+  flex-shrink: 0;
+}
+
+.staff-editor-dialog .request-dialog-form {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+.staff-editor-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  padding-block: 0.75rem 1rem;
+  margin-top: 0.65rem;
+}
+
 .staff-editor-schedule-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
@@ -8528,6 +8649,10 @@ body.calendar-page {
   }
 }
 
+.cal-print-sheet {
+  display: none;
+}
+
 /* Modo impresión limpio para hoja diaria/semanal de conserjería */
 @media print {
   .toast-stack,
@@ -8550,8 +8675,43 @@ body.calendar-page {
   body.calendar-page .cal-topbar-strip,
   body.calendar-page .cal-sidebar,
   body.calendar-page .cal-now-strip,
-  body.calendar-page .cal-search-status {
+  body.calendar-page .cal-search-status,
+  body.calendar-page .cal-canvas {
     display: none !important;
+  }
+
+  .cal-print-sheet {
+    display: block !important;
+  }
+
+  .cal-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    color: #171B20;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-print-table th,
+  .cal-print-table td {
+    padding: 0.4rem 0.5rem;
+    border-bottom: 1px solid #D4D8E0;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .cal-print-table th {
+    border-bottom: 1.5px solid #171B20;
+    font-weight: 700;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .cal-print-empty {
+    margin: 0.5rem 0;
+    font-size: 0.875rem;
+    color: #4C525C;
   }
 
   .cal-print-stamp {

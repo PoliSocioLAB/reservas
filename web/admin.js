@@ -37,6 +37,7 @@ import {
   sortPendingBookings,
   isRecentExpiredBooking,
   getRecentExpiredBookings,
+  initOfflineBanner,
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js';
@@ -1399,8 +1400,8 @@ function renderRecentExpiredNotice() {
       : `${count} solicitudes caducadas recientemente`;
   $('pendingExpiredDetail').textContent =
     count === 1
-      ? 'Expiró automáticamente antes del turno. Puedes revisarla o reabrirla si conviene ofrecer otro horario.'
-      : 'Expiraron automáticamente antes del turno. Puedes revisarlas o reabrirlas si conviene ofrecer otro horario.';
+      ? 'Expiró automáticamente antes del inicio de la reserva. Puedes revisarla o reabrirla si conviene ofrecer otro horario.'
+      : 'Expiraron automáticamente antes del inicio de la reserva. Puedes revisarlas o reabrirlas si conviene ofrecer otro horario.';
   notice.hidden = false;
 }
 
@@ -1683,17 +1684,31 @@ function buildBookingRowWhen(booking, today) {
   const when = document.createElement('div');
   when.className = 'admin-row-when';
 
-  const dateEl = document.createElement('time');
-  dateEl.className = 'admin-when-date';
-  dateEl.dateTime = booking.booking_date || '';
-  dateEl.title = formatDateShortEs(booking.booking_date);
-  dateEl.textContent = formatCompactScheduleDate(booking.booking_date, today);
+  const dateText = formatCompactScheduleDate(booking.booking_date, today);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(booking.booking_date || ''))) {
+    const dateLink = document.createElement('a');
+    dateLink.className = 'admin-when-date admin-when-link';
+    dateLink.href = `calendario.html?view=day&date=${encodeURIComponent(booking.booking_date)}`;
+    dateLink.title = `${formatDateShortEs(booking.booking_date)} — Ver este día en el calendario`;
+    const dateEl = document.createElement('time');
+    dateEl.dateTime = booking.booking_date;
+    dateEl.textContent = dateText;
+    dateLink.appendChild(dateEl);
+    when.appendChild(dateLink);
+  } else {
+    const dateEl = document.createElement('time');
+    dateEl.className = 'admin-when-date';
+    dateEl.dateTime = booking.booking_date || '';
+    dateEl.title = formatDateShortEs(booking.booking_date);
+    dateEl.textContent = dateText;
+    when.appendChild(dateEl);
+  }
 
   const timeEl = document.createElement('span');
   timeEl.className = 'admin-when-time';
   timeEl.textContent = `${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
 
-  when.append(dateEl, timeEl);
+  when.appendChild(timeEl);
 
   const rel = classifyRelativeDate(booking.booking_date, today);
   if (rel.label && (booking.status === 'PENDIENTE' || (booking.status === 'APROBADA' && rel.kind !== 'past'))) {
@@ -2400,7 +2415,7 @@ function clearHistoryFilters() {
   renderHistory();
 }
 
-// Retirar las acciones al empezar el primer turno visible y refrescar pestañas fijadas inactivas.
+// Retirar las acciones al empezar la primera reserva visible y refrescar pestañas fijadas inactivas.
 let nextHistoryBooking = null;
 let historyTimer;
 
@@ -2432,8 +2447,8 @@ document.addEventListener('visibilitychange', () => {
 function cancellationExpired(booking) {
   if (isBookingUpcoming(booking)) return false;
   renderHistory();
-  showToast('Turno ya iniciado', {
-    detail: 'El turno ya ha comenzado y no se puede cancelar.',
+  showToast('Reserva ya iniciada', {
+    detail: 'La reserva ya ha comenzado y no se puede cancelar.',
     kind: 'error',
     duration: 4500,
   });
@@ -4678,6 +4693,22 @@ $('holidayName')?.addEventListener('input', (event) => {
 readInitialAdminParams();
 initDialogLightDismissFallback();
 initAccessibleValidation();
+initOfflineBanner({
+  onOffline: () =>
+    setStatus('Sin conexión a internet. Espera a recuperar la red antes de aprobar o editar reservas.', 'error'),
+  onOnline: () => {
+    setStatus('Conexión recuperada.', 'info');
+    if (
+      currentUserEmail &&
+      inFlightBookings.size === 0 &&
+      pendingUndoCommits.size === 0 &&
+      !hasUnsavedAdminInput() &&
+      !document.querySelector('dialog[open]')
+    ) {
+      refreshData();
+    }
+  },
+});
 
 if (supabase) {
   supabase.auth.onAuthStateChange((event) => {

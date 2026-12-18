@@ -119,7 +119,7 @@
         <section class="gate-primary" aria-labelledby="authGateTitle">
           <h1 id="authGateTitle">Reserva tu laboratorio en <span translate="no">PoliSocioLAB</span></h1>
           <p class="lead">
-            Inicia sesión para elegir laboratorio, consultar los horarios disponibles y solicitar turno.
+            Inicia sesión para elegir laboratorio, consultar los horarios disponibles y solicitar reserva.
           </p>
           <p>
             Acceso exclusivo para la comunidad UGR con cuenta de Google <code translate="no">@go.ugr.es</code>.
@@ -307,7 +307,7 @@
       <div class="bookings-sheet">
         <div class="bookings-toolbar">
           <div class="bookings-filter">
-            <label for="bookingsPeriod">Fecha del turno</label>
+            <label for="bookingsPeriod">Fecha de la reserva</label>
             <select id="bookingsPeriod" autocomplete="off">
               <option value="">Todas las fechas</option>
               <option value="upcoming">Desde hoy</option>
@@ -687,9 +687,33 @@
 
       <div class="receipt-actions">
         <button id="receiptDoneBtn" type="button">Volver a horarios</button>
+        <button id="receiptAnotherBtn" type="button">Reservar otra fecha</button>
         <button id="receiptMyBookingsBtn" type="button" class="primary">Ver mis reservas</button>
       </div>
     </section>
+  </dialog>
+
+  <dialog id="withdrawBookingDialog" class="request-dialog" closedby="any" aria-labelledby="withdrawTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="withdrawTitle">Retirar solicitud pendiente</h2>
+      <button id="closeWithdrawBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="request-dialog-form">
+      <p id="withdrawSummary" class="muted"></p>
+      <p id="withdrawError" class="notice" role="alert" data-kind="error" hidden></p>
+      <div id="withdrawFallbackWrap" hidden>
+        <a id="withdrawFallbackMailto" class="btn" href="#">Solicitar cancelación por correo</a>
+      </div>
+      <div class="dialog-actions">
+        <button id="cancelWithdrawBtn" type="button">Mantener</button>
+        <button id="confirmWithdrawBtn" type="button" class="danger">Retirar solicitud</button>
+      </div>
+    </div>
   </dialog>
 
   <script type="module" src="app.js"></script>
