@@ -38,6 +38,9 @@ import {
   matchesHistoryPeriod,
   sortHistoryBookings,
   sortPendingBookings,
+  RECENT_EXPIRED_WINDOW_DAYS,
+  isRecentExpiredBooking,
+  getRecentExpiredBookings,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -2017,4 +2020,41 @@ test('correos UGR institucional/Google por defecto, conmutación y mailto a ambo
   assert.match(adminJs, /resolvePreferredUgrEmail\(/);
   assert.match(adminJs, /buildStaffBookingMailto\(/);
   assert.match(adminJs, /function createBookingMailtoLink\(/);
+});
+
+test('destacado temporal y respetuoso de solicitudes caducadas recientes y limpieza del contador de historial', () => {
+  const today = '2026-12-18';
+  assert.equal(RECENT_EXPIRED_WINDOW_DAYS, 7);
+
+  // Ventana temporal exacta de 7 días (inclusive hoy y -7 días; excluye -8 días y otros estados)
+  assert.equal(isRecentExpiredBooking({ status: 'CADUCADA', booking_date: '2026-12-18' }, today), true);
+  assert.equal(isRecentExpiredBooking({ status: 'CADUCADA', booking_date: '2026-12-11' }, today), true);
+  assert.equal(isRecentExpiredBooking({ status: 'CADUCADA', booking_date: '2026-12-10' }, today), false);
+  assert.equal(isRecentExpiredBooking({ status: 'CADUCADA', booking_date: '2026-12-19' }, today), false);
+  assert.equal(isRecentExpiredBooking({ status: 'APROBADA', booking_date: '2026-12-18' }, today), false);
+  assert.equal(isRecentExpiredBooking({ status: 'RECHAZADA', booking_date: '2026-12-18' }, today), false);
+
+  const mixed = [
+    { id: 'exp-old', status: 'CADUCADA', booking_date: '2026-12-09', reviewed_at: '2026-12-09T08:30:00Z' },
+    { id: 'exp-1', status: 'CADUCADA', booking_date: '2026-12-15', reviewed_at: '2026-12-15T09:30:00Z' },
+    { id: 'ok-1', status: 'APROBADA', booking_date: '2026-12-18', reviewed_at: '2026-12-18T11:00:00Z' },
+    { id: 'exp-2', status: 'CADUCADA', booking_date: '2026-12-18', reviewed_at: '2026-12-18T10:30:00Z' },
+  ];
+  assert.deepEqual(
+    getRecentExpiredBookings(mixed, today).map((b) => b.id),
+    ['exp-2', 'exp-1']
+  );
+
+  // Contratos DOM/JS y ausencia de contador ruidoso en Agenda e historial
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.doesNotMatch(adminHtml, /id="historyCount"/);
+  assert.match(adminHtml, /id="pendingExpiredNotice"/);
+  assert.match(adminHtml, /id="pendingExpiredOpenBtn"/);
+  assert.match(adminHtml, /id="pendingExpiredDismissBtn"/);
+  assert.match(adminHtml, /id="historyRecentExpiredBtn"/);
+  assert.match(adminJs, /getRecentExpiredBookings\(/);
+  assert.match(adminJs, /isRecentExpiredBooking\(/);
+  assert.match(adminJs, /SEEN_EXPIRED_STORAGE_KEY/);
+  assert.match(adminJs, /Caducada reciente/);
 });

@@ -176,7 +176,6 @@
                 </svg>
                 <span>Agenda e historial</span>
               </span>
-              <span id="historyCount" class="room-tab-count">0</span>
             </span>
             <span class="room-tab-meta">Historial y avisos de correo</span>
           </button>
@@ -252,6 +251,23 @@
           </section>
 
           <section id="panelPending" role="tabpanel" aria-labelledby="tabPending">
+            <aside id="pendingExpiredNotice" class="admin-expired-notice" aria-live="polite" hidden>
+              <span class="admin-expired-notice-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <polyline points="12 7 12 12 15.5 14"/>
+                </svg>
+              </span>
+              <div class="admin-expired-notice-copy">
+                <strong id="pendingExpiredTitle"></strong>
+                <p id="pendingExpiredDetail"></p>
+              </div>
+              <div class="admin-expired-notice-actions">
+                <button id="pendingExpiredOpenBtn" type="button">Ver caducadas</button>
+                <button id="pendingExpiredDismissBtn" type="button" class="admin-ghost-btn">Ocultar</button>
+              </div>
+            </aside>
+
             <div id="pendingToolbar" class="admin-pending-toolbar" hidden>
               <div class="admin-history-strip">
                 <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
@@ -366,6 +382,7 @@
                     <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
                   </div>
                 </div>
+                <button id="historyRecentExpiredBtn" type="button" class="filter-pill admin-expired-pill" aria-pressed="false" hidden>Caducadas recientes</button>
                 <button id="historyMailErrorOnlyBtn" type="button" class="filter-pill" aria-pressed="false" hidden>Solo errores de correo</button>
                 <button id="resendAllFailedBtn" type="button" class="primary" hidden>Reenviar todos</button>
                 <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn" hidden>Limpiar filtros</button>

@@ -1275,3 +1275,34 @@ export function sortPendingBookings(list, sortKey = 'DATE_ASC', { approved = [],
   }
   return items.sort(cmpBookingSlotAsc);
 }
+
+export const RECENT_EXPIRED_WINDOW_DAYS = 7;
+
+export function isRecentExpiredBooking(
+  booking,
+  todayIso,
+  { windowDays = RECENT_EXPIRED_WINDOW_DAYS } = {}
+) {
+  if (booking?.status !== 'CADUCADA') return false;
+  const dateIso = String(booking?.booking_date || '');
+  const cleanToday = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '')) ? String(todayIso) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || !cleanToday) return false;
+  const safeDays = Math.max(0, Number(windowDays) || 0);
+  const cutoffIso = addDays(cleanToday, -safeDays);
+  return dateIso >= cutoffIso && dateIso <= cleanToday;
+}
+
+export function getRecentExpiredBookings(
+  bookings,
+  todayIso,
+  { windowDays = RECENT_EXPIRED_WINDOW_DAYS } = {}
+) {
+  const list = Array.isArray(bookings) ? bookings : [];
+  return list
+    .filter((b) => isRecentExpiredBooking(b, todayIso, { windowDays }))
+    .sort((a, b) => {
+      const ta = Date.parse(a?.reviewed_at || a?.created_at || '') || 0;
+      const tb = Date.parse(b?.reviewed_at || b?.created_at || '') || 0;
+      return tb - ta || cmpBookingSlotDesc(a, b);
+    });
+}

@@ -2313,6 +2313,13 @@ main {
   border-style: dashed;
 }
 
+.status-tag[data-state="CADUCADA"][data-recent="true"] {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border-color: var(--warn-line);
+  border-style: dashed;
+}
+
 .bookings-shell {
   max-width: 68rem;
 }
@@ -2786,6 +2793,88 @@ main {
 
 .admin-pending-toolbar {
   margin-bottom: 0.75rem;
+}
+
+.admin-expired-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.9rem;
+  margin-bottom: 0.85rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+}
+
+.admin-expired-notice[hidden] {
+  display: none;
+}
+
+.admin-expired-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--warn-ink);
+  flex-shrink: 0;
+}
+
+.admin-expired-notice-copy {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.admin-expired-notice-copy strong {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+}
+
+.admin-expired-notice-copy p {
+  margin: 0.15rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.admin-expired-notice-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.admin-expired-notice-actions button {
+  min-height: 2.125rem;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.8125rem;
+}
+
+.admin-expired-notice-actions .admin-ghost-btn {
+  color: var(--muted);
+}
+
+.admin-expired-notice-actions .admin-ghost-btn:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--warn-line);
+  color: var(--ink);
+}
+
+.admin-expired-pill:not([aria-pressed="true"]) {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.admin-expired-pill:not([aria-pressed="true"]):hover:not(:disabled) {
+  border-color: var(--warn-ink);
+}
+
+.admin-row-history[data-recent-expired="true"] {
+  background: light-dark(#FFFBF3, #201B12);
 }
 
 .admin-pending-toolbar[hidden] {
@@ -5355,6 +5444,7 @@ dialog.request-dialog {
   .admin-flag-link,
   .admin-mailto-btn,
   .admin-row-actions .admin-mailto-btn,
+  .admin-expired-notice-actions button,
   .admin-email-mode-btn,
   .admin-row-actions button,
   .admin-decision-bar .admin-actions button,

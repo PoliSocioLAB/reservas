@@ -35,6 +35,8 @@ import {
   matchesHistoryPeriod,
   sortHistoryBookings,
   sortPendingBookings,
+  isRecentExpiredBooking,
+  getRecentExpiredBookings,
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js';
@@ -162,6 +164,7 @@ const SHORT_ROOM_LABELS = {
 };
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_MODE_STORAGE_KEY = 'polisociolab_admin_email_mode';
+const SEEN_EXPIRED_STORAGE_KEY = 'polisociolab_seen_expired_ids';
 const VALID_EMAIL_MODES = ['institutional', 'google'];
 const HISTORY_PAGE_SIZE = 100;
 const APPROVAL_UNDO_MS = 4000;
@@ -1353,6 +1356,68 @@ function selectTab(active, { focusTab = false } = {}) {
   if (active === 'system') systemStatus.refresh();
 }
 
+function readSeenExpiredIds() {
+  try {
+    const raw = window.localStorage?.getItem(SEEN_EXPIRED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((id) => typeof id === 'string' && id)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function markRecentExpiredSeen(recentList) {
+  const activeIds = new Set((recentList || []).map((b) => b?.id).filter(Boolean));
+  const next = new Set();
+  for (const id of readSeenExpiredIds()) {
+    if (activeIds.has(id)) next.add(id);
+  }
+  for (const id of activeIds) next.add(id);
+  try {
+    window.localStorage?.setItem(SEEN_EXPIRED_STORAGE_KEY, JSON.stringify([...next]));
+  } catch {
+    // Almacenamiento bloqueado en navegación privada estricta
+  }
+}
+
+function renderRecentExpiredNotice() {
+  const notice = $('pendingExpiredNotice');
+  if (!notice) return;
+  const today = formatMadridToday();
+  const recent = getRecentExpiredBookings(historyBookings, today);
+  const seen = readSeenExpiredIds();
+  const unseen = recent.filter((b) => b?.id && !seen.has(b.id));
+  if (!unseen.length) {
+    notice.hidden = true;
+    return;
+  }
+  const count = unseen.length;
+  $('pendingExpiredTitle').textContent =
+    count === 1
+      ? '1 solicitud caducada recientemente'
+      : `${count} solicitudes caducadas recientemente`;
+  $('pendingExpiredDetail').textContent =
+    count === 1
+      ? 'Expiró automáticamente antes del turno. Puedes revisarla o reabrirla si conviene ofrecer otro horario.'
+      : 'Expiraron automáticamente antes del turno. Puedes revisarlas o reabrirlas si conviene ofrecer otro horario.';
+  notice.hidden = false;
+}
+
+function openRecentExpiredInHistory() {
+  const recent = getRecentExpiredBookings(historyBookings, formatMadridToday());
+  markRecentExpiredSeen(recent);
+  renderRecentExpiredNotice();
+  $('statusFilter').value = 'CADUCADA';
+  setHistoryPeriod('ALL');
+  $('historyRoomFilter').value = 'ALL';
+  $('historySearch').value = '';
+  if ($('historySortFilter')) $('historySortFilter').value = 'RECENT_REVIEW';
+  historyVisibleLimit = HISTORY_PAGE_SIZE;
+  selectTab('history');
+  renderHistory();
+}
+
 function updateKpis({ animate = false } = {}) {
   const today = formatMadridToday();
   const approvedToday = historyBookings.filter(
@@ -1361,7 +1426,6 @@ function updateKpis({ animate = false } = {}) {
   const mailErrors = historyBookings.filter((b) => b.mail_status === 'ERROR').length;
 
   setCounterText($('pendingCount'), pendingBookings.length, { animate });
-  setCounterText($('historyCount'), historyBookings.length, { animate });
   setCounterText($('blocksCount'), activeBlocksCount, { animate });
 
   setCounterText($('kpiPending'), pendingBookings.length, { animate });
@@ -1372,6 +1436,7 @@ function updateKpis({ animate = false } = {}) {
   $('kpiTodayBtn').dataset.tone = approvedToday > 0 ? 'ok' : 'calm';
   $('kpiMailErrBtn').dataset.tone = mailErrors > 0 ? 'error' : 'calm';
   syncKpiActiveState();
+  renderRecentExpiredNotice();
 }
 
 async function sendNotification(bookingId) {
@@ -1642,7 +1707,7 @@ function buildBookingRowWhen(booking, today) {
   return when;
 }
 
-function buildBookingRowStatus(booking, { showMailException = false } = {}) {
+function buildBookingRowStatus(booking, { showMailException = false, isRecentExpired = false } = {}) {
   const badges = document.createElement('div');
   badges.className = 'admin-row-status admin-badges';
 
@@ -1664,7 +1729,12 @@ function buildBookingRowStatus(booking, { showMailException = false } = {}) {
   const stateTag = document.createElement('span');
   stateTag.className = 'status-tag';
   stateTag.dataset.state = booking.status;
-  stateTag.textContent = STATUS_LABELS[booking.status] || booking.status;
+  if (isRecentExpired) {
+    stateTag.dataset.recent = 'true';
+    stateTag.textContent = 'Caducada reciente';
+  } else {
+    stateTag.textContent = STATUS_LABELS[booking.status] || booking.status;
+  }
   badges.appendChild(stateTag);
 
   return badges;
@@ -2437,6 +2507,22 @@ function renderHistory() {
   lastFilteredHistory = filtered;
   const list = filtered.slice(0, historyVisibleLimit);
   $('exportHistoryBtn').disabled = filtered.length === 0;
+  const recentExpiredList = getRecentExpiredBookings(historyBookings, today);
+  const recentExpiredBtn = $('historyRecentExpiredBtn');
+  if (recentExpiredBtn) {
+    recentExpiredBtn.hidden = recentExpiredList.length === 0 && filter !== 'CADUCADA';
+    recentExpiredBtn.setAttribute('aria-pressed', filter === 'CADUCADA' ? 'true' : 'false');
+    const lbl = document.createElement('span');
+    lbl.textContent = 'Caducadas recientes';
+    if (recentExpiredList.length > 0) {
+      const cnt = document.createElement('span');
+      cnt.className = 'filter-pill-count';
+      cnt.textContent = String(recentExpiredList.length);
+      recentExpiredBtn.replaceChildren(lbl, cnt);
+    } else {
+      recentExpiredBtn.replaceChildren(lbl);
+    }
+  }
   const mailErrorCount = historyBookings.filter((b) => b.mail_status === 'ERROR').length;
   const mailOnlyBtn = $('historyMailErrorOnlyBtn');
   if (mailOnlyBtn) {
@@ -2510,9 +2596,14 @@ function renderHistory() {
     const row = document.createElement('article');
     row.className = 'admin-row admin-row-history';
     row.dataset.bookingId = b.id;
+    const recentExpired = isRecentExpiredBooking(b, today);
+    if (recentExpired) row.dataset.recentExpired = 'true';
 
     const when = buildBookingRowWhen(b, today);
-    const status = buildBookingRowStatus(b, { showMailException: true });
+    const status = buildBookingRowStatus(b, {
+      showMailException: true,
+      isRecentExpired: recentExpired,
+    });
 
     const body = document.createElement('div');
     body.className = 'admin-row-body';
@@ -4188,6 +4279,32 @@ $('historySearch').addEventListener('input', () => {
     syncAdminUrl();
     renderHistory();
   }, 150);
+});
+
+$('pendingExpiredOpenBtn')?.addEventListener('click', () => {
+  openRecentExpiredInHistory();
+});
+
+$('pendingExpiredDismissBtn')?.addEventListener('click', () => {
+  const recent = getRecentExpiredBookings(historyBookings, formatMadridToday());
+  markRecentExpiredSeen(recent);
+  renderRecentExpiredNotice();
+});
+
+$('historyRecentExpiredBtn')?.addEventListener('click', () => {
+  const active = $('statusFilter').value === 'CADUCADA';
+  $('statusFilter').value = active ? 'ALL' : 'CADUCADA';
+  if (!active) {
+    const recent = getRecentExpiredBookings(historyBookings, formatMadridToday());
+    markRecentExpiredSeen(recent);
+    renderRecentExpiredNotice();
+    setHistoryPeriod('ALL');
+    if ($('historySortFilter')) $('historySortFilter').value = 'RECENT_REVIEW';
+  }
+  historyVisibleLimit = HISTORY_PAGE_SIZE;
+  syncKpiActiveState();
+  syncAdminUrl();
+  renderHistory();
 });
 
 $('historyMailErrorOnlyBtn')?.addEventListener('click', () => {
