@@ -2057,4 +2057,12 @@ test('destacado temporal y respetuoso de solicitudes caducadas recientes y limpi
   assert.match(adminJs, /isRecentExpiredBooking\(/);
   assert.match(adminJs, /SEEN_EXPIRED_STORAGE_KEY/);
   assert.match(adminJs, /Caducada reciente/);
+
+  // Regresión: editor de reservas sincroniza el datePicker al abrir y nunca marca fechas pasadas como disponibles
+  const editorJs = fs.readFileSync(path.join(root, 'web/booking-editor.js'), 'utf8');
+  const syncCalls = editorJs.match(/datePicker\?\.sync\(\)/g) || [];
+  assert.ok(syncCalls.length >= 2, 'booking-editor debe sincronizar datePicker en openEdit y openCreate');
+  assert.match(editorJs, /Esa fecha ya ha pasado/);
+  assert.match(editorJs, /Fin de semana: los laboratorios abren de lunes a viernes/);
+  assert.match(editorJs, /ui\.dateInput\.min = todayIso/);
 });

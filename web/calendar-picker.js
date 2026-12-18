@@ -360,7 +360,11 @@ export function enhanceDateInput(
   }
 
   function openCalendar() {
-    const baseIso = ISO_DATE_RE.test(input.value) ? input.value : todayIso();
+    const min = input.min || '';
+    const max = input.max || '';
+    const raw = ISO_DATE_RE.test(input.value) ? input.value : '';
+    const baseIso =
+      raw && !isOutOfRange(raw, min, max) ? raw : clampToBounds(todayIso(), min, max);
     const ym = parseIsoYearMonth(baseIso) || parseIsoYearMonth(todayIso());
     viewYear = ym.year;
     viewMonth = ym.month;

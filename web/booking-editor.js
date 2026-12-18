@@ -12,6 +12,8 @@ import {
   formatBookingResourceLabel,
   formatDateShortEs,
   formatMadridToday,
+  addDays,
+  parseUtcDate,
 } from './shared.js';
 import { enhanceDateInput } from './calendar-picker.js';
 
@@ -572,9 +574,15 @@ export function createStaffBookingEditor({
   let confirmingDiscard = false;
   let notifyPrefChecked = true;
 
-  if (typeof getHolidays === 'function') {
-    enhanceDateInput(ui.dateInput, { markWeekends: true, getHolidays });
-  }
+  const datePicker =
+    typeof getHolidays === 'function'
+      ? enhanceDateInput(ui.dateInput, {
+          markWeekends: true,
+          fullWidth: true,
+          footerNote: 'Fecha de la reserva',
+          getHolidays,
+        })
+      : null;
 
   const resetDiscardGuard = () => {
     confirmingDiscard = false;
@@ -612,10 +620,32 @@ export function createStaffBookingEditor({
       return;
     }
 
+    const todayIso = formatMadridToday();
+    if (dateIso < todayIso) {
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = 'Esa fecha ya ha pasado. Elige un día nuevo para reubicar la reserva.';
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+    if (!isBookingNotEnded({ booking_date: dateIso, end_time: `${endHm}:00` })) {
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = 'Esa franja de hoy ya ha finalizado. Elige otro horario o un día posterior.';
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+
+    const dow = parseUtcDate(dateIso).getUTCDay();
+    if (dow === 0 || dow === 6) {
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = 'Fin de semana: los laboratorios abren de lunes a viernes.';
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+
     const holidayName = typeof getHolidays === 'function' ? getHolidays()?.[dateIso] : '';
     if (holidayName) {
-      ui.availabilityHint.dataset.tone = 'warn';
-      ui.availabilityHint.textContent = `Festivo en el calendario (${holidayName}).`;
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = `Festivo en el calendario (${holidayName}). Elige otro día laborable.`;
       ui.availabilityHint.hidden = false;
       return;
     }
@@ -830,6 +860,8 @@ export function createStaffBookingEditor({
   ui.dateInput.addEventListener('change', () => {
     dirty = true;
     resetDiscardGuard();
+    ui.errBox.hidden = true;
+    setFieldError(ui.dateInput, '');
     updateLiveAvailability();
   });
 
@@ -913,8 +945,18 @@ export function createStaffBookingEditor({
     if (requesterEmail && !ANY_EMAIL_REGEX.test(requesterEmail)) {
       setFieldError(ui.emailInput, 'Introduce un correo válido o déjalo vacío si no se dispone de él.');
     }
+    const todayIso = formatMadridToday();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) {
       setFieldError(ui.dateInput, 'Selecciona una fecha válida.');
+    } else if (bookingDate < todayIso) {
+      setFieldError(ui.dateInput, 'La fecha seleccionada ya ha pasado. Elige un día nuevo.');
+    } else if (parseHmToMinutes(endTime) > parseHmToMinutes(startTime)) {
+      const dow = parseUtcDate(bookingDate).getUTCDay();
+      if (dow === 0 || dow === 6) {
+        setFieldError(ui.dateInput, 'Los laboratorios abren de lunes a viernes.');
+      } else if (!isBookingNotEnded({ booking_date: bookingDate, end_time: `${endTime}:00` })) {
+        setFieldError(ui.endSelect, 'La fecha y hora de fin deben ser posteriores al momento actual.');
+      }
     }
     if (parseHmToMinutes(endTime) <= parseHmToMinutes(startTime)) {
       setFieldError(ui.endSelect, 'La hora de fin debe ser posterior a la hora de inicio.');
@@ -944,7 +986,11 @@ export function createStaffBookingEditor({
       if (firstInvalid) {
         ui.errBox.textContent = firstInvalid.validationMessage || 'Revisa los campos marcados.';
         ui.errBox.hidden = false;
-        firstInvalid.focus();
+        if (firstInvalid === ui.dateInput && ui.dateInput.classList.contains('visually-hidden')) {
+          ui.dateInput.parentElement?.querySelector('.cal-trigger')?.focus();
+        } else {
+          firstInvalid.focus();
+        }
       }
       return;
     }
@@ -1116,11 +1162,14 @@ export function createStaffBookingEditor({
     ui.summary.replaceChildren(wrap);
     ui.summary.hidden = false;
 
+    const todayIso = formatMadridToday();
     ui.nameInput.value = booking.requester_name || '';
     ui.emailInput.value = booking.requester_email || '';
     ui.roomSelect.value = initialRoom;
     ui.seatSelect.value = String(Math.min(10, Math.max(1, currentSeats)));
-    ui.dateInput.value = booking.booking_date || formatMadridToday();
+    ui.dateInput.min = todayIso;
+    ui.dateInput.value = booking.booking_date || todayIso;
+    datePicker?.sync();
 
     const startHm = String(booking.start_time || '09:00').slice(0, 5);
     const endHm = String(booking.end_time || '10:00').slice(0, 5);
@@ -1136,14 +1185,64 @@ export function createStaffBookingEditor({
 
     syncControls();
     ui.dialog.showModal();
-    (isReopen ? ui.noteInput : ui.nameInput).focus();
+    const needsNewDate = !isBookingNotEnded({
+      booking_date: ui.dateInput.value,
+      end_time: `${ui.endSelect.value}:00`,
+    });
+    if (needsNewDate) {
+      const dateTrigger = ui.dateInput.parentElement?.querySelector('.cal-trigger');
+      (dateTrigger || ui.dateInput).focus();
+    } else {
+      (isReopen ? ui.noteInput : ui.nameInput).focus();
+    }
+  }
+
+  function pickNextValidCreateSlot(baseDate) {
+    const todayIso = formatMadridToday();
+    let dateIso = /^\d{4}-\d{2}-\d{2}$/.test(baseDate) ? baseDate : todayIso;
+    const nextWorkday = (iso) => {
+      let cursor = iso;
+      for (let i = 0; i < 7; i++) {
+        const dow = parseUtcDate(cursor).getUTCDay();
+        if (dow !== 0 && dow !== 6) return cursor;
+        cursor = addDays(cursor, 1);
+      }
+      return cursor;
+    };
+
+    if (dateIso < todayIso) dateIso = todayIso;
+    const dow = parseUtcDate(dateIso).getUTCDay();
+    if (dow === 0 || dow === 6) {
+      return { dateIso: nextWorkday(dateIso), startTime: '09:00', endTime: '10:00' };
+    }
+    if (dateIso > todayIso) {
+      return { dateIso, startTime: '09:00', endTime: '10:00' };
+    }
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/Madrid',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    const nowMins = Number(map.hour === '24' ? '0' : map.hour) * 60 + Number(map.minute);
+    const nextHalfHour = Math.max(8 * 60, Math.ceil((nowMins + 1) / 30) * 30);
+    if (nextHalfHour <= 20 * 60) {
+      return {
+        dateIso,
+        startTime: formatMinutesToHm(nextHalfHour),
+        endTime: formatMinutesToHm(Math.min(21 * 60, nextHalfHour + 60)),
+      };
+    }
+    return { dateIso: nextWorkday(addDays(todayIso, 1)), startTime: '09:00', endTime: '10:00' };
   }
 
   function openCreate({
     room = 'RADIO',
     date = '',
-    startTime = '09:00',
-    endTime = '10:00',
+    startTime = '',
+    endTime = '',
     seatCount = 1,
   } = {}) {
     mode = 'create';
@@ -1158,14 +1257,26 @@ export function createStaffBookingEditor({
     ui.summary.replaceChildren();
     ui.summary.hidden = true;
 
+    const todayIso = formatMadridToday();
+    const hasExplicitSlot = /^\d{2}:\d{2}$/.test(startTime) && /^\d{2}:\d{2}$/.test(endTime);
+    const fallbackSlot = hasExplicitSlot
+      ? {
+          dateIso: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : todayIso,
+          startTime,
+          endTime,
+        }
+      : pickNextValidCreateSlot(date);
+
     ui.nameInput.value = '';
     ui.emailInput.value = '';
     ui.roomSelect.value = ROOM_NAMES[room] ? room : 'RADIO';
     ui.seatSelect.value = String(Math.min(10, Math.max(1, Number(seatCount) || 1)));
-    ui.dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : formatMadridToday();
+    ui.dateInput.min = todayIso;
+    ui.dateInput.value = fallbackSlot.dateIso;
+    datePicker?.sync();
 
-    const safeStart = /^\d{2}:\d{2}$/.test(startTime) ? startTime : '09:00';
-    const safeEnd = /^\d{2}:\d{2}$/.test(endTime) ? endTime : '10:00';
+    const safeStart = fallbackSlot.startTime;
+    const safeEnd = fallbackSlot.endTime;
     ensureValidTimeOption(ui.startSelect, safeStart);
     ensureValidTimeOption(ui.endSelect, safeEnd);
     lastDurationMins = Math.max(30, parseHmToMinutes(safeEnd) - parseHmToMinutes(safeStart));
