@@ -28,6 +28,7 @@ import {
   classifyShortNoticeBooking,
   formatPendingExpiryTime,
   isBookingUpcoming,
+  isBlockActive,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -1631,4 +1632,22 @@ test('edición de bloqueos individuales y por serie: migración 030 y modal en a
   assert.match(sql031, /p_replace_dates date\[\] default null/i);
   assert.match(sql031, /public\.get_active_holiday\(/i);
   assert.match(sql031, /revoke all on function public\.staff_update_block[\s\S]*?from public, anon/i);
+});
+
+test('isBlockActive excluye bloqueos de hoy cuya hora de fin ya ha pasado en Madrid', () => {
+  // 2026-12-18 12:23 CET (UTC+1 -> 11:23Z)
+  const now = new Date('2026-12-18T11:23:00Z');
+
+  assert.equal(isBlockActive({ block_date: '2026-12-17', end_time: '21:00:00' }, now), false);
+  assert.equal(isBlockActive({ block_date: '2026-12-18', end_time: '11:30:00' }, now), false);
+  assert.equal(isBlockActive({ block_date: '2026-12-18', end_time: '12:23:00' }, now), false);
+  assert.equal(isBlockActive({ block_date: '2026-12-18', end_time: '12:24:00' }, now), true);
+  assert.equal(isBlockActive({ block_date: '2026-12-18', end_time: '16:00:00' }, now), true);
+  assert.equal(isBlockActive({ block_date: '2026-12-19', end_time: '09:00:00' }, now), true);
+  assert.equal(isBlockActive({ block_date: '', end_time: '12:00' }, now), false);
+  assert.equal(isBlockActive({ block_date: '2026-12-18', end_time: '' }, now), false);
+
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminJs, /isBlockActive/);
+  assert.match(adminJs, /filter\(\(bl\) => isBlockActive\(bl\)\)/);
 });

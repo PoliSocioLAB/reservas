@@ -26,6 +26,7 @@ import {
   formatReviewerAttribution,
   formatPendingExpiryTime,
   isBookingUpcoming,
+  isBlockActive,
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js';
@@ -1289,14 +1290,15 @@ async function renderBlocks() {
     return;
   }
 
-  activeBlocksCount = (data || []).length;
+  const activeBlocks = (data || []).filter((bl) => isBlockActive(bl));
+  activeBlocksCount = activeBlocks.length;
   updateKpis();
   $('blocksListSummary').textContent =
     activeBlocksCount === 0
       ? 'Sin bloqueos activos'
       : `${activeBlocksCount} ${activeBlocksCount === 1 ? 'bloqueo activo' : 'bloqueos activos'}`;
 
-  if (!data || !data.length) {
+  if (!activeBlocks.length) {
     renderEmpty(
       box,
       'No hay bloqueos programados',
@@ -1306,13 +1308,13 @@ async function renderBlocks() {
   }
 
   const seriesCounts = new Map();
-  for (const bl of data) {
+  for (const bl of activeBlocks) {
     if (bl.series_id) {
       seriesCounts.set(bl.series_id, (seriesCounts.get(bl.series_id) || 0) + 1);
     }
   }
 
-  for (const bl of data) {
+  for (const bl of activeBlocks) {
     const row = document.createElement('div');
     row.className = 'block-row';
     const copy = document.createElement('div');
@@ -1348,7 +1350,7 @@ async function renderBlocks() {
     editBtn.addEventListener('click', () => {
       const seriesItems =
         bl.series_id && seriesTotal > 1
-          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date)
+          ? activeBlocks.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date)
           : [];
       const seriesLastDate = seriesItems.length ? seriesItems[seriesItems.length - 1].block_date : '';
       openEditBlockDialog(bl, {
@@ -1365,7 +1367,7 @@ async function renderBlocks() {
     delBtn.addEventListener('click', async () => {
       const remainingInSeries =
         bl.series_id && seriesTotal > 1
-          ? data.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date).length
+          ? activeBlocks.filter((item) => item.series_id === bl.series_id && item.block_date >= bl.block_date).length
           : 0;
       const isMultiSeries = remainingInSeries > 1;
       const choice = await openConfirmDeleteDialog({

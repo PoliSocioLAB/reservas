@@ -857,6 +857,28 @@ export function isBookingUpcoming(booking, now = new Date()) {
   return start > nowHm;
 }
 
+export function isBlockActive(block, now = new Date()) {
+  const date = String(block?.block_date || '').trim();
+  const end = String(block?.end_time || '').slice(0, 5);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(end)) return false;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const todayIso = `${map.year}-${map.month}-${map.day}`;
+  const nowHm = `${map.hour === '24' ? '00' : map.hour}:${map.minute}`;
+  if (date > todayIso) return true;
+  if (date < todayIso) return false;
+  return end > nowHm;
+}
+
 export const CANCEL_CONTACT_EMAIL = 'vcalero@ugr.es';
 
 const CANCEL_STATUS_LABELS = {
