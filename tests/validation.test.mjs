@@ -1307,6 +1307,7 @@ test('ni la web ni los correos usan el separador de punto medio (·)', () => {
     'web/calendario.js',
     'web/booking-editor.js',
     'web/shared.js',
+    'web/toast.js',
     'web/theme.js',
     'web/styles.css',
     'supabase/functions/_shared/email-templates.ts',
@@ -1650,4 +1651,83 @@ test('isBlockActive excluye bloqueos de hoy cuya hora de fin ya ha pasado en Mad
   const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
   assert.match(adminJs, /isBlockActive/);
   assert.match(adminJs, /filter\(\(bl\) => isBlockActive\(bl\)\)/);
+});
+
+test('panel de gestión: cola serializada en segundo plano, toasts accesibles y cumplimiento CSP', async () => {
+  const { createSerialQueue } = await import('../web/toast.js');
+  const events = [];
+  const counts = [];
+  let runningNow = 0;
+  let maxConcurrent = 0;
+
+  const queue = createSerialQueue({
+    onCountChange: (n) => counts.push(n),
+  });
+
+  const makeTask = (label, { fail = false, delayMs = 15 } = {}) => async () => {
+    runningNow += 1;
+    maxConcurrent = Math.max(maxConcurrent, runningNow);
+    events.push(`start:${label}`);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+    runningNow -= 1;
+    events.push(`end:${label}`);
+    if (fail) throw new Error(`boom:${label}`);
+    return `ok:${label}`;
+  };
+
+  const first = queue.enqueue(makeTask('A'), { onStart: () => events.push('hook:A') });
+  const second = queue.enqueue(makeTask('B', { fail: true }), { onStart: () => events.push('hook:B') });
+  const third = queue.enqueue(makeTask('C'), { onStart: () => events.push('hook:C') });
+
+  assert.equal(first.queuedBehind, false);
+  assert.equal(second.queuedBehind, true);
+  assert.equal(third.queuedBehind, true);
+  assert.equal(queue.size(), 3);
+
+  const [r1, r2, r3] = await Promise.allSettled([first.promise, second.promise, third.promise]);
+  assert.equal(r1.status, 'fulfilled');
+  assert.equal(r1.value, 'ok:A');
+  assert.equal(r2.status, 'rejected');
+  assert.match(r2.reason.message, /boom:B/);
+  assert.equal(r3.status, 'fulfilled');
+  assert.equal(r3.value, 'ok:C');
+  assert.equal(maxConcurrent, 1, 'La cola debe ejecutar las notificaciones estrictamente en serie');
+  assert.equal(queue.size(), 0);
+  assert.equal(counts[counts.length - 1], 0);
+  assert.deepEqual(events, [
+    'hook:A',
+    'start:A',
+    'end:A',
+    'hook:B',
+    'start:B',
+    'end:B',
+    'hook:C',
+    'start:C',
+    'end:C',
+  ]);
+
+  // Contrato CSP, accesibilidad y desacoplamiento en admin.html, admin.js, toast.js y booking-editor.js
+  const toastJs = fs.readFileSync(path.join(root, 'web/toast.js'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  const editorJs = fs.readFileSync(path.join(root, 'web/booking-editor.js'), 'utf8');
+  const stylesCss = fs.readFileSync(path.join(root, 'web/styles.css'), 'utf8');
+
+  assert.doesNotMatch(toastJs, /\.innerHTML\s*=/);
+  assert.doesNotMatch(toastJs, /\.style\./);
+  assert.doesNotMatch(toastJs, /https?:\/\/(?!www\.w3\.org\/2000\/svg)/);
+  assert.match(toastJs, /ariaNotify/);
+  assert.match(toastJs, /showPopover/);
+
+  assert.match(adminHtml, /id="toastStack"[^>]*role="region"[^>]*popover="manual"/s);
+  assert.match(adminHtml, /id="toastAnnouncer"[^>]*aria-live="polite"/);
+  assert.match(adminJs, /from '\.\/toast\.js'/);
+  assert.match(adminJs, /deferNotification:\s*true/);
+  assert.match(adminJs, /beforeunload/);
+  assert.match(adminJs, /refreshPendingOverlapsInPlace\(/);
+  assert.match(editorJs, /deferNotification\s*=\s*false/);
+
+  assert.match(stylesCss, /\.toast-stack:is\(:popover-open, \[data-open="true"\]\)/);
+  assert.match(stylesCss, /@starting-style/);
+  assert.match(stylesCss, /@media \(prefers-reduced-motion: reduce\)/);
 });

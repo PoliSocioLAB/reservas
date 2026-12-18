@@ -520,7 +520,7 @@ function buildEditorDialogDom() {
   };
 }
 
-export function createStaffBookingEditor({ supabase, onSaved }) {
+export function createStaffBookingEditor({ supabase, onSaved, deferNotification = false }) {
   const ui = buildEditorDialogDom();
   let mode = 'edit'; // 'edit' | 'create'
   let activeBooking = null;
@@ -771,7 +771,8 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
     ui.submitBtn.disabled = true;
     ui.cancelBtn.disabled = true;
     ui.submitBtn.setAttribute('aria-busy', 'true');
-    ui.submitBtn.textContent = shouldNotifyEmail ? 'Guardando y avisando…' : 'Guardando…';
+    ui.submitBtn.textContent =
+      shouldNotifyEmail && !deferNotification ? 'Guardando y avisando…' : 'Guardando…';
 
     try {
       let resultData = null;
@@ -814,19 +815,8 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
         bookingId = activeBooking.id;
       }
 
+      const previousBooking = activeBooking;
       ui.dialog.close();
-
-      let notifyRes = null;
-      let notifyError = null;
-      if (bookingId && (targetStatus === 'APROBADA' || shouldNotifyEmail)) {
-        try {
-          notifyRes = await invokeNotifyBooking(supabase, bookingId, {
-            syncOnly: !shouldNotifyEmail,
-          });
-        } catch (err) {
-          notifyError = err instanceof Error ? err : new Error(String(err));
-        }
-      }
 
       const actionLabel =
         mode === 'create'
@@ -836,22 +826,65 @@ export function createStaffBookingEditor({ supabase, onSaved }) {
             : isPendingEdit && targetStatus === 'APROBADA'
               ? 'Reserva actualizada y aprobada'
               : 'Reserva actualizada';
+      const resourceLabel = resultData?.resource_label || ROOM_NAMES[targetRoom] || '';
+      const needsNotification = Boolean(bookingId && (targetStatus === 'APROBADA' || shouldNotifyEmail));
 
-      const feedback = formatBookingMutationFeedback({
-        actionLabel,
-        resourceLabel: resultData?.resource_label || ROOM_NAMES[targetRoom] || '',
-        notifyEmail: shouldNotifyEmail,
-        notifyRes,
-        notifyError,
-      });
+      const mergedBooking = {
+        ...(previousBooking || {}),
+        ...(resultData || {}),
+        id: bookingId,
+        review_note: note,
+        mail_error: shouldNotifyEmail ? '' : previousBooking?.mail_error || '',
+        created_at: previousBooking?.created_at || new Date().toISOString(),
+      };
 
-      if (typeof onSaved === 'function') {
-        await onSaved({
-          mode,
-          booking: resultData,
-          message: feedback.message,
-          kind: feedback.kind,
+      const runNotification = async () => {
+        let notifyRes = null;
+        let notifyError = null;
+        if (needsNotification) {
+          try {
+            notifyRes = await invokeNotifyBooking(supabase, bookingId, {
+              syncOnly: !shouldNotifyEmail,
+            });
+          } catch (err) {
+            notifyError = err instanceof Error ? err : new Error(String(err));
+          }
+        }
+        const feedback = formatBookingMutationFeedback({
+          actionLabel,
+          resourceLabel,
+          notifyEmail: shouldNotifyEmail,
+          notifyRes,
+          notifyError,
         });
+        return { notifyRes, notifyError, feedback };
+      };
+
+      if (deferNotification) {
+        if (typeof onSaved === 'function') {
+          await onSaved({
+            mode,
+            previousStatus: previousBooking?.status || '',
+            booking: mergedBooking,
+            bookingId,
+            actionLabel,
+            resourceLabel,
+            targetStatus,
+            shouldNotifyEmail,
+            needsNotification,
+            runNotification,
+          });
+        }
+      } else {
+        const { feedback } = await runNotification();
+        if (typeof onSaved === 'function') {
+          await onSaved({
+            mode,
+            booking: mergedBooking,
+            message: feedback.message,
+            kind: feedback.kind,
+          });
+        }
       }
     } catch (err) {
       ui.errBox.textContent = err?.message || 'No se pudo guardar la reserva.';

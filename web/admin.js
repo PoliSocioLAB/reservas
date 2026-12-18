@@ -42,6 +42,11 @@ import {
   isBookingNotEnded,
   isReopenableBookingStatus,
 } from './booking-editor.js';
+import {
+  createToastManager,
+  createSerialQueue,
+  waitElementAnimations,
+} from './toast.js';
 
 const $ = (id) => document.getElementById(id);
 const configured = isConfigured();
@@ -122,12 +127,395 @@ let staffDirectory = {};
 let requesterAvatars = {};
 let bookingEditor = null;
 
+const toasts = createToastManager({
+  container: $('toastStack'),
+  liveRegion: $('toastAnnouncer'),
+  maxVisible: 4,
+});
+const inFlightBookings = new Set();
+const inFlightMailIds = new Set();
+const notificationQueue = createSerialQueue();
+
+window.addEventListener('beforeunload', (event) => {
+  if (inFlightBookings.size > 0 || notificationQueue.size() > 0) {
+    event.preventDefault();
+  }
+});
+
+function showToast(title, { detail = '', kind = 'ok', duration, action = null } = {}) {
+  setStatus('');
+  const defaultDuration =
+    kind === 'ok' ? 4200 : kind === 'info' ? 3500 : 0;
+  return toasts.show({
+    title,
+    detail,
+    kind,
+    duration: duration !== undefined ? duration : defaultDuration,
+    action,
+  });
+}
+
+function formatBookingToastTitle(verb, booking) {
+  const name = String(booking?.requester_name || '').trim();
+  if (name) return `${verb}: ${name}`;
+  const label = formatBookingResourceLabel(booking);
+  return label ? `${verb}: ${label}` : verb;
+}
+
+function setCounterText(el, nextValue, { animate = false } = {}) {
+  if (!el) return;
+  const text = String(nextValue);
+  const changed = el.textContent !== text;
+  el.textContent = text;
+  if (!animate || !changed) return;
+  delete el.dataset.bump;
+  void el.offsetWidth;
+  el.dataset.bump = 'true';
+  const clear = () => {
+    delete el.dataset.bump;
+  };
+  el.addEventListener('animationend', clear, { once: true });
+  window.setTimeout(clear, 360);
+}
+
+async function animateRowExit(row, outcome = 'deleted') {
+  if (!row || !row.isConnected) return;
+  row.dataset.exitOutcome = outcome;
+  row.dataset.exiting = 'true';
+  await waitElementAnimations(row, 320);
+  row.remove();
+}
+
+function flashRowHighlight(container, selector) {
+  if (!container || !selector) return;
+  const target = container.querySelector(selector);
+  if (!target) return;
+  delete target.dataset.highlight;
+  void target.offsetWidth;
+  target.dataset.highlight = 'true';
+  const clear = () => {
+    delete target.dataset.highlight;
+  };
+  target.addEventListener('animationend', clear, { once: true });
+  window.setTimeout(clear, 1300);
+}
+
+function shakeRowError(row) {
+  if (!row || !row.isConnected) return;
+  delete row.dataset.shake;
+  void row.offsetWidth;
+  row.dataset.shake = 'true';
+  const clear = () => {
+    delete row.dataset.shake;
+  };
+  row.addEventListener('animationend', clear, { once: true });
+  window.setTimeout(clear, 460);
+}
+
+function upsertHistoryBooking(record) {
+  if (!record?.id) return;
+  const idx = historyBookings.findIndex((item) => item.id === record.id);
+  if (idx !== -1) {
+    historyBookings[idx] = { ...historyBookings[idx], ...record };
+  } else {
+    historyBookings.unshift(record);
+  }
+}
+
+function patchBookingMailState(bookingId, patch) {
+  if (!bookingId || !patch) return;
+  let touched = false;
+  const histIdx = historyBookings.findIndex((item) => item.id === bookingId);
+  if (histIdx !== -1) {
+    historyBookings[histIdx] = { ...historyBookings[histIdx], ...patch };
+    touched = true;
+  }
+  const pendIdx = pendingBookings.findIndex((item) => item.id === bookingId);
+  if (pendIdx !== -1) {
+    pendingBookings[pendIdx] = { ...pendingBookings[pendIdx], ...patch };
+    touched = true;
+  }
+  if (touched) {
+    updateKpis();
+    renderHistory();
+  }
+}
+
+function enqueueBookingNotification({
+  booking,
+  title,
+  pendingDetail,
+  queuedDetail,
+  runTask,
+  onSuccess,
+  onFailure,
+  existingToast = null,
+}) {
+  const bookingId = booking?.id;
+  if (!bookingId || inFlightMailIds.has(bookingId)) return;
+
+  inFlightMailIds.add(bookingId);
+  renderHistory();
+
+  let toast = existingToast;
+  const queuedBehind = notificationQueue.size() > 0;
+  const initialKind = queuedBehind ? 'queued' : 'pending';
+  const initialDetail = queuedBehind ? queuedDetail : pendingDetail;
+
+  if (toast) {
+    toast.update({
+      title,
+      detail: initialDetail,
+      kind: initialKind,
+      duration: 0,
+      action: null,
+      shouldAnnounce: false,
+    });
+  } else {
+    toast = showToast(title, {
+      detail: initialDetail,
+      kind: initialKind,
+      duration: 0,
+    });
+  }
+
+  const { promise } = notificationQueue.enqueue(
+    async () => {
+      return await runTask();
+    },
+    {
+      onStart: () => {
+        toast.update({
+          detail: pendingDetail,
+          kind: 'pending',
+          duration: 0,
+          shouldAnnounce: false,
+        });
+      },
+    }
+  );
+
+  promise
+    .then((result) => {
+      inFlightMailIds.delete(bookingId);
+      onSuccess(result, toast);
+    })
+    .catch((err) => {
+      inFlightMailIds.delete(bookingId);
+      onFailure(err, toast);
+    });
+}
+
+function scheduleStandardMailNotification(booking, { decision, title, existingToast = null }) {
+  const updatesSheet = decision === 'APROBADA' || decision === 'CANCELADA';
+  const pendingDetail =
+    decision === 'APROBADA'
+      ? 'Enviando correo y actualizando hoja de espacios…'
+      : decision === 'CANCELADA'
+        ? 'Enviando aviso y actualizando hoja de espacios…'
+        : 'Enviando aviso por correo…';
+  const queuedDetail = updatesSheet
+    ? 'En cola para enviar correo y actualizar hoja…'
+    : 'En cola para enviar aviso por correo…';
+
+  enqueueBookingNotification({
+    booking,
+    title,
+    pendingDetail,
+    queuedDetail,
+    existingToast,
+    runTask: () => sendNotification(booking.id),
+    onSuccess: (notifyRes, toast) => {
+      const nextMailStatus = notifyRes?.skippedEmail ? booking.mail_status || 'NO_APLICA' : 'ENVIADO';
+      patchBookingMailState(booking.id, { mail_status: nextMailStatus, mail_error: '' });
+
+      let detail = 'Correo automático enviado al solicitante.';
+      let kind = 'ok';
+      if (decision === 'CANCELADA') {
+        const sheetNote =
+          notifyRes?.sheetSync?.ok && notifyRes.sheetSync.action === 'deleted'
+            ? ' y fila eliminada de la hoja de espacios.'
+            : '.';
+        const sheetWarn =
+          notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped;
+        if (sheetWarn) {
+          detail = `Aviso enviado, pero no se pudo borrar de la hoja (${notifyRes.sheetSync.error}).`;
+          kind = 'error';
+        } else {
+          detail = `Aviso enviado al solicitante${sheetNote}`;
+        }
+      } else if (
+        notifyRes?.sheetSync?.ok &&
+        ['inserted', 'updated', 'moved'].includes(notifyRes.sheetSync.action)
+      ) {
+        detail = 'Correo enviado y hoja de espacios actualizada.';
+      } else if (
+        notifyRes?.sheetSync &&
+        !notifyRes.sheetSync.ok &&
+        !notifyRes.sheetSync.skipped
+      ) {
+        detail = `Correo enviado, pero no se pudo actualizar la hoja (${notifyRes.sheetSync.error}).`;
+        kind = 'error';
+      }
+
+      toast.update({
+        detail,
+        kind,
+        duration: kind === 'ok' ? 4200 : 0,
+        action: null,
+      });
+    },
+    onFailure: (mailErr, toast) => {
+      const errMsg = mailErr?.message || 'Error enviando el correo.';
+      patchBookingMailState(booking.id, { mail_status: 'ERROR', mail_error: errMsg });
+      toast.update({
+        detail: `No se pudo enviar el correo (${errMsg}).`,
+        kind: 'error',
+        duration: 0,
+        action: {
+          label: 'Reintentar',
+          onClick: (activeToast) => {
+            scheduleStandardMailNotification(booking, {
+              decision,
+              title,
+              existingToast: activeToast,
+            });
+          },
+        },
+      });
+    },
+  });
+}
+
 function ensureBookingEditor() {
   if (!bookingEditor && supabase) {
     bookingEditor = createStaffBookingEditor({
       supabase,
-      onSaved: async ({ message, kind }) => {
-        await refreshData(message, kind);
+      deferNotification: true,
+      onSaved: async ({
+        previousStatus,
+        booking,
+        actionLabel,
+        resourceLabel,
+        shouldNotifyEmail,
+        needsNotification,
+        runNotification,
+      }) => {
+        if (booking?.status === 'PENDIENTE') {
+          historyBookings = historyBookings.filter((item) => item.id !== booking.id);
+          const idx = pendingBookings.findIndex((item) => item.id === booking.id);
+          if (idx !== -1) {
+            pendingBookings[idx] = { ...pendingBookings[idx], ...booking };
+          } else {
+            pendingBookings.push(booking);
+          }
+          updateKpis({ animate: true });
+          renderPending();
+          flashRowHighlight($('pendingList'), `[data-booking-id="${booking.id}"]`);
+        } else if (booking?.id) {
+          const wasPending =
+            previousStatus === 'PENDIENTE' ||
+            pendingBookings.some((item) => item.id === booking.id);
+          pendingBookings = pendingBookings.filter((item) => item.id !== booking.id);
+          upsertHistoryBooking(booking);
+          updateKpis({ animate: true });
+
+          if (wasPending) {
+            const pendingRow = $('pendingList')?.querySelector(`[data-booking-id="${booking.id}"]`);
+            if (pendingRow) {
+              animateRowExit(pendingRow, 'approved').then(() => {
+                syncPendingEmptyAndSummary();
+              });
+            }
+            syncPendingEmptyAndSummary();
+            refreshPendingOverlapsInPlace();
+          }
+          renderHistory();
+          flashRowHighlight($('historyList'), `[data-booking-id="${booking.id}"]`);
+        }
+
+        const toastTitle = formatBookingToastTitle(actionLabel, booking);
+        if (!needsNotification) {
+          showToast(toastTitle, {
+            detail: resourceLabel ? `${resourceLabel}.` : '',
+            kind: 'ok',
+          });
+          return;
+        }
+
+        const pendingDetail = shouldNotifyEmail
+          ? 'Enviando correo y actualizando hoja de espacios…'
+          : 'Sincronizando hoja de espacios…';
+        const queuedDetail = shouldNotifyEmail
+          ? 'En cola para enviar correo y actualizar hoja…'
+          : 'En cola para sincronizar hoja de espacios…';
+
+        enqueueBookingNotification({
+          booking,
+          title: toastTitle,
+          pendingDetail,
+          queuedDetail,
+          runTask: runNotification,
+          onSuccess: ({ notifyRes, notifyError, feedback }, toast) => {
+            if (shouldNotifyEmail) {
+              if (notifyError || notifyRes?.ok === false) {
+                patchBookingMailState(booking.id, {
+                  mail_status: 'ERROR',
+                  mail_error: notifyError?.message || notifyRes?.error || 'Error enviando el correo.',
+                });
+              } else {
+                patchBookingMailState(booking.id, { mail_status: 'ENVIADO', mail_error: '' });
+              }
+            } else {
+              renderHistory();
+            }
+
+            const isError = feedback.kind === 'error';
+            toast.update({
+              detail: feedback.message,
+              kind: isError ? 'error' : 'ok',
+              duration: isError ? 0 : 4200,
+              action:
+                shouldNotifyEmail && (notifyError || notifyRes?.ok === false)
+                  ? {
+                      label: 'Reintentar',
+                      onClick: (activeToast) => {
+                        scheduleStandardMailNotification(booking, {
+                          decision: booking.status || 'APROBADA',
+                          title: toastTitle,
+                          existingToast: activeToast,
+                        });
+                      },
+                    }
+                  : null,
+            });
+          },
+          onFailure: (err, toast) => {
+            const errMsg = err?.message || 'Error al notificar la reserva.';
+            if (shouldNotifyEmail) {
+              patchBookingMailState(booking.id, { mail_status: 'ERROR', mail_error: errMsg });
+            } else {
+              renderHistory();
+            }
+            toast.update({
+              detail: errMsg,
+              kind: 'error',
+              duration: 0,
+              action: shouldNotifyEmail
+                ? {
+                    label: 'Reintentar',
+                    onClick: (activeToast) => {
+                      scheduleStandardMailNotification(booking, {
+                        decision: booking.status || 'APROBADA',
+                        title: toastTitle,
+                        existingToast: activeToast,
+                      });
+                    },
+                  }
+                : null,
+            });
+          },
+        });
       },
     });
   }
@@ -289,7 +677,7 @@ function createInlineCopyButton({
         feedback.hidden = true;
       }, 1600);
     } catch {
-      setStatus(`${fallbackPrefix}: ${value}`, 'info');
+      showToast(`${fallbackPrefix}: ${value}`, { kind: 'info' });
     }
   });
   return btn;
@@ -438,20 +826,20 @@ function selectTab(active, { focusTab = false } = {}) {
   if (active === 'system') systemStatus.refresh();
 }
 
-function updateKpis() {
+function updateKpis({ animate = false } = {}) {
   const today = formatMadridToday();
   const approvedToday = historyBookings.filter(
     (b) => b.status === 'APROBADA' && b.booking_date === today
   ).length;
   const mailErrors = historyBookings.filter((b) => b.mail_status === 'ERROR').length;
 
-  $('pendingCount').textContent = String(pendingBookings.length);
-  $('historyCount').textContent = String(historyBookings.length);
-  $('blocksCount').textContent = String(activeBlocksCount);
+  setCounterText($('pendingCount'), pendingBookings.length, { animate });
+  setCounterText($('historyCount'), historyBookings.length, { animate });
+  setCounterText($('blocksCount'), activeBlocksCount, { animate });
 
-  $('kpiPending').textContent = String(pendingBookings.length);
-  $('kpiApprovedToday').textContent = String(approvedToday);
-  $('kpiMailErrors').textContent = String(mailErrors);
+  setCounterText($('kpiPending'), pendingBookings.length, { animate });
+  setCounterText($('kpiApprovedToday'), approvedToday, { animate });
+  setCounterText($('kpiMailErrors'), mailErrors, { animate });
 
   $('kpiPendingBtn').dataset.tone = pendingBookings.length > 0 ? 'warn' : 'calm';
   $('kpiTodayBtn').dataset.tone = approvedToday > 0 ? 'ok' : 'calm';
@@ -702,7 +1090,13 @@ function buildBookingRowStatus(booking, { showMailException = false } = {}) {
   const badges = document.createElement('div');
   badges.className = 'admin-row-status admin-badges';
 
-  if (showMailException && booking.mail_status && booking.mail_status !== 'ENVIADO') {
+  if (showMailException && inFlightMailIds.has(booking.id)) {
+    const mailTag = document.createElement('span');
+    mailTag.className = 'status-tag';
+    mailTag.dataset.state = 'ENVIANDO';
+    mailTag.textContent = 'Enviando correo…';
+    badges.appendChild(mailTag);
+  } else if (showMailException && booking.mail_status && booking.mail_status !== 'ENVIADO' && booking.mail_status !== 'NO_APLICA') {
     const mailTag = document.createElement('span');
     mailTag.className = 'status-tag';
     mailTag.dataset.state = booking.mail_status;
@@ -770,6 +1164,132 @@ function updatePendingRoomPills() {
   }
 }
 
+function buildPendingFlagsElement(b, today) {
+  const roomKey = getBookingRoomKey(b);
+  const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
+  const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
+  const relInfo = classifyRelativeDate(b.booking_date, today);
+  const expiryTime = relInfo.kind === 'today' ? formatPendingExpiryTime(b.start_time) : '';
+  const hasInlineFlags =
+    overlaps.hasApprovedConflict ||
+    overlaps.hasPendingConflict ||
+    Boolean(mismatch) ||
+    Boolean(expiryTime);
+
+  if (!hasInlineFlags) return { flagsEl: null, mismatch };
+
+  const flags = document.createElement('div');
+  flags.className = 'admin-row-flags';
+
+  if (expiryTime) {
+    flags.appendChild(
+      createCompactFlag(
+        `Caduca a las ${expiryTime}`,
+        'warn',
+        'Si no se confirma 30 minutos antes del inicio, caduca automáticamente con aviso al solicitante.'
+      )
+    );
+  }
+
+  if (overlaps.hasApprovedConflict) {
+    flags.appendChild(
+      createCompactFlag(
+        isPooledRoom(roomKey)
+          ? `Aforo completo (${overlaps.approvedSeatsUsed}/10 aprobadas)`
+          : 'Solapa con reserva aprobada',
+        'error'
+      )
+    );
+  } else if (overlaps.hasPendingConflict) {
+    flags.appendChild(
+      createCompactFlag(
+        overlaps.pendingCount === 1
+          ? 'Compite con otra pendiente'
+          : `Compite con ${overlaps.pendingCount} pendientes`,
+        'warn'
+      )
+    );
+  }
+
+  if (mismatch) {
+    const shortRoom = mismatch.suggestedRoomName.replace(/^Laboratorio\s+/i, '');
+    flags.appendChild(
+      createCompactFlag(
+        `${mismatch.matchedLabel}: suele ir en ${shortRoom}`,
+        'warn',
+        mismatch.reason
+      )
+    );
+  }
+
+  return { flagsEl: flags, mismatch };
+}
+
+function refreshPendingOverlapsInPlace() {
+  const box = $('pendingList');
+  if (!box) return;
+  const today = formatMadridToday();
+  const byId = new Map(pendingBookings.map((item) => [item.id, item]));
+  for (const row of box.querySelectorAll('.admin-row-pending:not([data-exiting="true"])')) {
+    const b = byId.get(row.dataset.bookingId);
+    const slot = row.querySelector('.admin-row-flags-slot');
+    if (!b || !slot) continue;
+    const { flagsEl } = buildPendingFlagsElement(b, today);
+    slot.replaceChildren();
+    if (flagsEl) {
+      slot.appendChild(flagsEl);
+      slot.hidden = false;
+    } else {
+      slot.hidden = true;
+    }
+  }
+}
+
+function syncPendingEmptyAndSummary({ skipEmptyRender = false } = {}) {
+  const box = $('pendingList');
+  const toolbar = $('pendingToolbar');
+  const total = pendingBookings.length;
+  const visibleCount =
+    pendingRoomFilter === 'ALL'
+      ? total
+      : pendingBookings.filter((b) => getBookingRoomKey(b) === pendingRoomFilter).length;
+
+  updatePendingRoomPills();
+  if (toolbar) toolbar.hidden = total === 0;
+  if ($('pendingSummary')) {
+    $('pendingSummary').textContent =
+      pendingRoomFilter === 'ALL'
+        ? `${visibleCount} ${visibleCount === 1 ? 'solicitud pendiente' : 'solicitudes pendientes'}`
+        : `${visibleCount} de ${total} en ${ROOM_NAMES[pendingRoomFilter] || pendingRoomFilter}`;
+  }
+
+  if (skipEmptyRender || !box) return;
+  const remainingDomRows = box.querySelectorAll('.admin-row-pending').length;
+  if (remainingDomRows > 0) return;
+
+  box.replaceChildren();
+  if (!total) {
+    renderEmpty(
+      box,
+      'No hay solicitudes pendientes',
+      'No quedan peticiones por revisar. Pulsa «Actualizar» para comprobar nuevas entradas.'
+    );
+    return;
+  }
+  if (!visibleCount) {
+    renderEmpty(
+      box,
+      'Sin solicitudes en este laboratorio',
+      'No hay peticiones pendientes para el laboratorio seleccionado.',
+      'Ver todos los laboratorios',
+      () => {
+        pendingRoomFilter = 'ALL';
+        renderPending();
+      }
+    );
+  }
+}
+
 function renderPending() {
   const box = $('pendingList');
   box.replaceChildren();
@@ -784,6 +1304,7 @@ function renderPending() {
   updatePendingRoomPills();
 
   if (!sorted.length) {
+    if ($('pendingSummary')) $('pendingSummary').textContent = '0 solicitudes pendientes';
     renderEmpty(
       box,
       'No hay solicitudes pendientes',
@@ -819,13 +1340,12 @@ function renderPending() {
   for (const b of visible) {
     const row = document.createElement('article');
     row.className = 'admin-row admin-row-pending';
+    row.dataset.bookingId = b.id;
 
     const when = buildBookingRowWhen(b, today);
     const status = buildBookingRowStatus(b);
 
-    const roomKey = getBookingRoomKey(b);
-    const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
-    const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
+    const { flagsEl, mismatch } = buildPendingFlagsElement(b, today);
 
     const body = document.createElement('div');
     body.className = 'admin-row-body';
@@ -843,60 +1363,14 @@ function renderPending() {
     }
     body.appendChild(metaLine);
 
-    const relInfo = classifyRelativeDate(b.booking_date, today);
-    const expiryTime = relInfo.kind === 'today' ? formatPendingExpiryTime(b.start_time) : '';
-    const hasInlineFlags =
-      overlaps.hasApprovedConflict ||
-      overlaps.hasPendingConflict ||
-      Boolean(mismatch) ||
-      Boolean(expiryTime);
-    if (hasInlineFlags) {
-      const flags = document.createElement('div');
-      flags.className = 'admin-row-flags';
-
-      if (expiryTime) {
-        flags.appendChild(
-          createCompactFlag(
-            `Caduca a las ${expiryTime}`,
-            'warn',
-            'Si no se confirma 30 minutos antes del inicio, caduca automáticamente con aviso al solicitante.'
-          )
-        );
-      }
-
-      if (overlaps.hasApprovedConflict) {
-        flags.appendChild(
-          createCompactFlag(
-            isPooledRoom(roomKey)
-              ? `Aforo completo (${overlaps.approvedSeatsUsed}/10 aprobadas)`
-              : 'Solapa con reserva aprobada',
-            'error'
-          )
-        );
-      } else if (overlaps.hasPendingConflict) {
-        flags.appendChild(
-          createCompactFlag(
-            overlaps.pendingCount === 1
-              ? 'Compite con otra pendiente'
-              : `Compite con ${overlaps.pendingCount} pendientes`,
-            'warn'
-          )
-        );
-      }
-
-      if (mismatch) {
-        const shortRoom = mismatch.suggestedRoomName.replace(/^Laboratorio\s+/i, '');
-        flags.appendChild(
-          createCompactFlag(
-            `${mismatch.matchedLabel}: suele ir en ${shortRoom}`,
-            'warn',
-            mismatch.reason
-          )
-        );
-      }
-
-      body.appendChild(flags);
+    const flagsSlot = document.createElement('div');
+    flagsSlot.className = 'admin-row-flags-slot';
+    if (flagsEl) {
+      flagsSlot.appendChild(flagsEl);
+    } else {
+      flagsSlot.hidden = true;
     }
+    body.appendChild(flagsSlot);
 
     const decisionBar = document.createElement('div');
     decisionBar.className = 'admin-decision-bar';
@@ -929,15 +1403,17 @@ function renderPending() {
     rejectBtn.textContent = 'Rechazar';
 
     const handleDecision = async (decision, noteOverride = null) => {
+      if (inFlightBookings.has(b.id)) return;
       const finalNote = noteOverride !== null ? noteOverride : noteInput.value.trim();
+      inFlightBookings.add(b.id);
       approveBtn.disabled = true;
       reassignBtn.disabled = true;
       rejectBtn.disabled = true;
+      noteInput.disabled = true;
       const activeBtn = decision === 'APROBADA' ? approveBtn : rejectBtn;
       const prevText = activeBtn.textContent;
       activeBtn.setAttribute('aria-busy', 'true');
-      activeBtn.textContent = 'Guardando…';
-      setStatus('Guardando resolución y enviando correo automático…', 'info');
+      activeBtn.textContent = decision === 'APROBADA' ? 'Aprobando…' : 'Rechazando…';
       try {
         const { error } = await supabase.rpc('resolve_booking', {
           p_booking_id: b.id,
@@ -946,31 +1422,56 @@ function renderPending() {
         });
         if (error) throw new Error(error.message);
 
-        let mailMsg = 'Correo automático enviado al solicitante.';
-        let mailKind = 'ok';
-        try {
-          const notifyRes = await sendNotification(b.id);
-          if (notifyRes?.sheetSync?.ok && ['inserted', 'updated', 'moved'].includes(notifyRes.sheetSync.action)) {
-            mailMsg = 'Correo automático enviado y reserva registrada en la hoja de espacios.';
-          } else if (notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped) {
-            mailMsg = `Correo enviado, pero no se pudo actualizar la hoja de espacios (${notifyRes.sheetSync.error}).`;
-            mailKind = 'error';
-          }
-        } catch (mailErr) {
-          mailMsg = `Reserva marcada como ${STATUS_LABELS[decision] || decision}, pero falló el envío automático del correo (${mailErr.message}). Reinténtalo desde «Agenda e historial».`;
-          mailKind = 'error';
+        inFlightBookings.delete(b.id);
+        const canMail = isValidUgrEmail(b.requester_email);
+        const resolvedBooking = {
+          ...b,
+          status: decision,
+          review_note: finalNote,
+          reviewed_by: currentUserEmail,
+          reviewed_at: new Date().toISOString(),
+          mail_status: canMail ? 'EN_COLA' : 'NO_APLICA',
+          mail_error: '',
+        };
+
+        pendingBookings = pendingBookings.filter((item) => item.id !== b.id);
+        upsertHistoryBooking(resolvedBooking);
+        updateKpis({ animate: true });
+        syncPendingEmptyAndSummary({ skipEmptyRender: true });
+        refreshPendingOverlapsInPlace();
+        renderHistory();
+
+        animateRowExit(row, decision === 'APROBADA' ? 'approved' : 'rejected').then(() => {
+          syncPendingEmptyAndSummary();
+        });
+
+        const verb = decision === 'APROBADA' ? 'Aprobada' : 'Rechazada';
+        const title = formatBookingToastTitle(verb, resolvedBooking);
+        if (canMail || decision === 'APROBADA') {
+          scheduleStandardMailNotification(resolvedBooking, { decision, title });
+        } else {
+          showToast(title, {
+            detail: `${formatBookingResourceLabel(resolvedBooking)}.`,
+            kind: 'ok',
+          });
         }
-        await refreshData(mailMsg, mailKind);
       } catch (err) {
-        setStatus(
-          `${err?.message || 'No se pudo resolver la solicitud.'} Actualiza los datos e inténtalo de nuevo.`,
-          'error'
+        inFlightBookings.delete(b.id);
+        showToast(
+          decision === 'APROBADA' ? 'No se pudo aprobar la solicitud' : 'No se pudo rechazar la solicitud',
+          {
+            detail: `${err?.message || 'No se pudo resolver la solicitud.'} Actualiza los datos e inténtalo de nuevo.`,
+            kind: 'error',
+            duration: 0,
+          }
         );
         approveBtn.disabled = false;
         reassignBtn.disabled = false;
         rejectBtn.disabled = false;
+        noteInput.disabled = false;
         activeBtn.removeAttribute('aria-busy');
         activeBtn.textContent = prevText;
+        shakeRowError(row);
       }
     };
 
@@ -1020,7 +1521,11 @@ document.addEventListener('visibilitychange', checkHistoryTime);
 function cancellationExpired(booking) {
   if (isBookingUpcoming(booking)) return false;
   renderHistory();
-  setStatus('El turno ya ha comenzado y no se puede cancelar.', 'error');
+  showToast('Turno ya iniciado', {
+    detail: 'El turno ya ha comenzado y no se puede cancelar.',
+    kind: 'error',
+    duration: 4500,
+  });
   return true;
 }
 
@@ -1087,6 +1592,7 @@ function renderHistory() {
   for (const b of list) {
     const row = document.createElement('article');
     row.className = 'admin-row admin-row-history';
+    row.dataset.bookingId = b.id;
 
     const when = buildBookingRowWhen(b, today);
     const status = buildBookingRowStatus(b, { showMailException: true });
@@ -1159,23 +1665,20 @@ function renderHistory() {
       nextHistoryBooking = b;
     }
 
-    if (b.mail_status !== 'ENVIADO' && isValidUgrEmail(b.requester_email)) {
+    if (
+      !inFlightMailIds.has(b.id) &&
+      b.mail_status !== 'ENVIADO' &&
+      b.mail_status !== 'NO_APLICA' &&
+      isValidUgrEmail(b.requester_email)
+    ) {
       const resendBtn = document.createElement('button');
       resendBtn.type = 'button';
       resendBtn.textContent = 'Reenviar correo';
-      resendBtn.addEventListener('click', async () => {
-        resendBtn.disabled = true;
-        resendBtn.setAttribute('aria-busy', 'true');
-        resendBtn.textContent = 'Reenviando…';
-        try {
-          await sendNotification(b.id);
-          await refreshData('Correo reenviado correctamente.', 'ok');
-        } catch (err) {
-          setStatus(`No se pudo reenviar el correo (${err.message}). Espera unos segundos y vuelve a intentarlo.`, 'error');
-          resendBtn.disabled = false;
-          resendBtn.removeAttribute('aria-busy');
-          resendBtn.textContent = 'Reenviar correo';
-        }
+      resendBtn.addEventListener('click', () => {
+        scheduleStandardMailNotification(b, {
+          decision: b.status,
+          title: formatBookingToastTitle('Reenvío de correo', b),
+        });
       });
       actions.appendChild(resendBtn);
     }
@@ -1208,9 +1711,10 @@ function renderHistory() {
       cancelBtn.className = 'danger';
       cancelBtn.textContent = 'Cancelar reserva';
       cancelBtn.addEventListener('click', async () => {
-        if (cancellationExpired(b)) return;
+        if (cancellationExpired(b) || inFlightBookings.has(b.id)) return;
         const reason = await openCancelDialog(b);
         if (reason === null || cancellationExpired(b)) return;
+        inFlightBookings.add(b.id);
         cancelBtn.disabled = true;
         cancelBtn.setAttribute('aria-busy', 'true');
         cancelBtn.textContent = 'Cancelando…';
@@ -1221,31 +1725,45 @@ function renderHistory() {
             p_note: reason,
           });
           if (error) throw new Error(error.message);
-          try {
-            const notifyRes = await sendNotification(b.id);
-            const sheetNote =
-              notifyRes?.sheetSync?.ok && notifyRes.sheetSync.action === 'deleted'
-                ? ' y fila eliminada de la hoja de espacios.'
-                : '.';
-            const sheetWarn =
-              notifyRes?.sheetSync && !notifyRes.sheetSync.ok && !notifyRes.sheetSync.skipped;
-            await refreshData(
-              sheetWarn
-                ? `Reserva cancelada y aviso enviado, pero no se pudo borrar de la hoja (${notifyRes.sheetSync.error}).`
-                : `Reserva cancelada, aviso enviado al solicitante${sheetNote}`,
-              sheetWarn ? 'error' : 'ok'
-            );
-          } catch (mailErr) {
-            await refreshData(
-              `Reserva cancelada, pero falló el correo (${mailErr.message}). Reinténtalo con «Reenviar correo».`,
-              'error'
-            );
+
+          inFlightBookings.delete(b.id);
+          const canMail = isValidUgrEmail(b.requester_email);
+          const cancelledBooking = {
+            ...b,
+            status: 'CANCELADA',
+            review_note: reason,
+            reviewed_by: currentUserEmail,
+            reviewed_at: new Date().toISOString(),
+            mail_status: canMail ? 'EN_COLA' : 'NO_APLICA',
+            mail_error: '',
+          };
+          upsertHistoryBooking(cancelledBooking);
+          updateKpis({ animate: true });
+
+          const currentStatusFilter = $('statusFilter')?.value || 'ALL';
+          if (currentStatusFilter === 'APROBADA') {
+            await animateRowExit(row, 'rejected');
+            renderHistory();
+          } else {
+            renderHistory();
+            flashRowHighlight($('historyList'), `[data-booking-id="${b.id}"]`);
           }
+
+          scheduleStandardMailNotification(cancelledBooking, {
+            decision: 'CANCELADA',
+            title: formatBookingToastTitle('Cancelada', cancelledBooking),
+          });
         } catch (err) {
-          setStatus(`No se pudo cancelar (${err.message}). Actualiza los datos e inténtalo de nuevo.`, 'error');
+          inFlightBookings.delete(b.id);
+          showToast('No se pudo cancelar la reserva', {
+            detail: `${err.message} Actualiza los datos e inténtalo de nuevo.`,
+            kind: 'error',
+            duration: 0,
+          });
           cancelBtn.disabled = false;
           cancelBtn.removeAttribute('aria-busy');
           cancelBtn.textContent = 'Cancelar reserva';
+          shakeRowError(row);
         }
       });
       actions.appendChild(cancelBtn);
@@ -1317,6 +1835,8 @@ async function renderBlocks() {
   for (const bl of activeBlocks) {
     const row = document.createElement('div');
     row.className = 'block-row';
+    row.dataset.blockId = bl.id;
+    row.dataset.blockDate = bl.block_date;
     const copy = document.createElement('div');
     copy.className = 'block-row-copy';
 
@@ -1401,18 +1921,40 @@ async function renderBlocks() {
               .gte('block_date', bl.block_date)
           : await supabase.from('blocks').delete().eq('id', bl.id);
       if (delErr) {
-        setStatus(`No se pudo eliminar el bloqueo (${delErr.message}). Actualiza e inténtalo de nuevo.`, 'error');
+        showToast('No se pudo eliminar el bloqueo', {
+          detail: `${delErr.message} Actualiza e inténtalo de nuevo.`,
+          kind: 'error',
+          duration: 0,
+        });
         delBtn.disabled = false;
         delBtn.removeAttribute('aria-busy');
         delBtn.textContent = 'Eliminar';
+        shakeRowError(row);
         return;
       }
-      await renderBlocks();
-      setStatus(
+      await animateRowExit(row, 'deleted');
+      if (choice === 'series' || seriesTotal > 1) {
+        await renderBlocks();
+      } else {
+        activeBlocksCount = Math.max(0, activeBlocksCount - 1);
+        updateKpis({ animate: true });
+        $('blocksListSummary').textContent =
+          activeBlocksCount === 0
+            ? 'Sin bloqueos activos'
+            : `${activeBlocksCount} ${activeBlocksCount === 1 ? 'bloqueo activo' : 'bloqueos activos'}`;
+        if (activeBlocksCount === 0) {
+          renderEmpty(
+            box,
+            'No hay bloqueos programados',
+            'Usa el formulario superior para bloquear una sala o varias plazas.'
+          );
+        }
+      }
+      showToast(
         choice === 'series'
-          ? `Eliminados ${remainingInSeries} bloqueos de la serie.`
-          : 'Bloqueo eliminado.',
-        'ok'
+          ? `Eliminados ${remainingInSeries} bloqueos de la serie`
+          : 'Bloqueo eliminado',
+        { kind: 'ok' }
       );
     });
 
@@ -1508,15 +2050,19 @@ async function renderHolidays() {
         .eq('holiday_date', h.holiday_date);
       if (updErr) {
         toggleBtn.disabled = false;
-        setStatus(`No se pudo actualizar el festivo (${updErr.message}).`, 'error');
+        showToast('No se pudo actualizar el festivo', {
+          detail: updErr.message,
+          kind: 'error',
+          duration: 0,
+        });
         return;
       }
       await renderHolidays();
-      setStatus(
+      showToast(
         h.active
-          ? `Día ${formatDateShortEs(h.holiday_date)} abierto excepcionalmente.`
-          : `Festivo ${formatDateShortEs(h.holiday_date)} activado de nuevo.`,
-        'ok'
+          ? `Día ${formatDateShortEs(h.holiday_date)} abierto excepcionalmente`
+          : `Festivo ${formatDateShortEs(h.holiday_date)} activado de nuevo`,
+        { kind: 'ok' }
       );
     });
     actions.appendChild(toggleBtn);
@@ -1546,11 +2092,16 @@ async function renderHolidays() {
           .eq('holiday_date', h.holiday_date);
         if (delErr) {
           delBtn.disabled = false;
-          setStatus(`No se pudo eliminar el festivo (${delErr.message}).`, 'error');
+          showToast('No se pudo eliminar el festivo', {
+            detail: delErr.message,
+            kind: 'error',
+            duration: 0,
+          });
           return;
         }
+        await animateRowExit(row, 'deleted');
         await renderHolidays();
-        setStatus('Festivo eliminado.', 'ok');
+        showToast('Festivo eliminado', { kind: 'ok' });
       });
       actions.appendChild(delBtn);
     }
@@ -1987,7 +2538,11 @@ $('blockForm').addEventListener('submit', async (e) => {
   btn.removeAttribute('aria-busy');
   if (error) {
     updateBlockRepeatUi();
-    setStatus(`No se pudo crear el bloqueo (${error.message}). Revisa el horario e inténtalo de nuevo.`, 'error');
+    showToast('No se pudo crear el bloqueo', {
+      detail: `${error.message} Revisa el horario e inténtalo de nuevo.`,
+      kind: 'error',
+      duration: 0,
+    });
     return;
   }
   $('blockReason').value = '';
@@ -1995,13 +2550,17 @@ $('blockForm').addEventListener('submit', async (e) => {
   userCustomizedRepeatWeekdays = false;
   updateBlockRepeatUi();
   await renderBlocks();
+  flashRowHighlight($('blocksList'), `[data-block-date="${payload.block_date}"]`);
   if (frequency !== 'none' && createdCount > 1) {
     const skipNote = skippedHolidaysCount
-      ? ` (${skippedHolidaysCount} ${skippedHolidaysCount === 1 ? 'festivo omitido' : 'festivos omitidos'})`
+      ? `${skippedHolidaysCount} ${skippedHolidaysCount === 1 ? 'festivo omitido' : 'festivos omitidos'}.`
       : '';
-    setStatus(`${createdCount} bloqueos guardados correctamente${skipNote}.`, 'ok');
+    showToast(`${createdCount} bloqueos guardados`, { detail: skipNote, kind: 'ok' });
   } else {
-    setStatus('Bloqueo guardado correctamente.', 'ok');
+    showToast('Bloqueo guardado', {
+      detail: `${formatDateShortEs(payload.block_date)}, ${shortTime(payload.start_time)}–${shortTime(payload.end_time)}.`,
+      kind: 'ok',
+    });
   }
 });
 
@@ -2028,6 +2587,7 @@ $('logoutBtn').addEventListener('click', async () => {
   if (staffAccountMenu) staffAccountMenu.open = false;
   await supabase.auth.signOut();
   systemStatus.reset();
+  toasts.clearAll();
   requesterAvatars = {};
   currentUserEmail = '';
   $('topbarStaffActions').hidden = true;
@@ -2404,19 +2964,21 @@ $('editBlockForm')?.addEventListener('submit', async (e) => {
   const updatedCount = Number(data?.updated_count) || 1;
   const serverSkipped = Array.isArray(data?.skipped_holidays) ? data.skipped_holidays.length : 0;
   const totalSkipped = clientSkippedHolidays + serverSkipped;
+  const editedBlockId = editingBlockState.block.id;
   $('editBlockDialog').close();
   editingBlockState = null;
   await renderBlocks();
+  flashRowHighlight($('blocksList'), `[data-block-id="${editedBlockId}"]`);
   const skipNote = totalSkipped
-    ? ` (${totalSkipped} ${totalSkipped === 1 ? 'festivo omitido' : 'festivos omitidos'})`
+    ? `${totalSkipped} ${totalSkipped === 1 ? 'festivo omitido' : 'festivos omitidos'}.`
     : '';
-  setStatus(
+  showToast(
     updatedCount > 1
-      ? `Actualizados ${updatedCount} bloqueos de la serie${skipNote}.`
+      ? `Actualizados ${updatedCount} bloqueos de la serie`
       : scope === 'following' && repeatVal === 'none'
-        ? 'Serie reducida a este único bloqueo.'
-        : 'Bloqueo actualizado correctamente.',
-    'ok'
+        ? 'Serie reducida a este único bloqueo'
+        : 'Bloqueo actualizado',
+    { detail: skipNote, kind: 'ok' }
   );
 });
 $('adminNewBookingBtn')?.addEventListener('click', () => {
@@ -2425,9 +2987,19 @@ $('adminNewBookingBtn')?.addEventListener('click', () => {
   editor.openCreate({ date: formatMadridToday() });
 });
 
-$('refreshAll').addEventListener('click', () => {
+$('refreshAll').addEventListener('click', async () => {
+  const btn = $('refreshAll');
+  if (btn.disabled) return;
   if (activeTab === 'system') return systemStatus.refresh();
-  return refreshData('Datos actualizados.', 'info');
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  try {
+    await refreshData();
+    showToast('Datos actualizados', { kind: 'info', duration: 2600 });
+  } finally {
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+  }
 });
 
 for (const btn of document.querySelectorAll('[data-pending-room]')) {
@@ -2464,7 +3036,10 @@ $('exportHistoryBtn')?.addEventListener('click', () => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  setStatus(`Exportadas ${lastFilteredHistory.length} reservas en formato CSV.`, 'ok');
+  showToast(`Exportadas ${lastFilteredHistory.length} reservas`, {
+    detail: 'Archivo CSV descargado.',
+    kind: 'ok',
+  });
 });
 
 for (const [key, tabId] of ADMIN_TABS) {
@@ -2555,14 +3130,21 @@ $('syncHolidaysBtn')?.addEventListener('click', async () => {
     if (data?.error) throw new Error(data.error);
     await renderHolidays();
     const added = Number(data?.added) || 0;
-    setStatus(
+    showToast(
       added > 0
-        ? `Festivos sincronizados (${added} nuevos añadidos para ${(data.years || []).join(' y ')}).`
-        : `Calendario de festivos al día para ${(data?.years || []).join(' y ')}.`,
-      'ok'
+        ? `Festivos sincronizados (${added} nuevos)`
+        : 'Calendario de festivos al día',
+      {
+        detail: (data?.years || []).length ? `Años ${(data.years || []).join(' y ')}.` : '',
+        kind: 'ok',
+      }
     );
   } catch (err) {
-    setStatus(`No se pudieron sincronizar los festivos (${err?.message || err}).`, 'error');
+    showToast('No se pudieron sincronizar los festivos', {
+      detail: String(err?.message || err),
+      kind: 'error',
+      duration: 0,
+    });
   } finally {
     btn.disabled = false;
     btn.removeAttribute('aria-busy');
@@ -2575,7 +3157,11 @@ $('holidayForm')?.addEventListener('submit', async (event) => {
   const date = $('holidayDate')?.value || '';
   const name = ($('holidayName')?.value || '').trim();
   if (!date || name.length < 2) {
-    setStatus('Indica una fecha y el nombre del festivo (mínimo 2 caracteres).', 'error');
+    showToast('Faltan datos del festivo', {
+      detail: 'Indica una fecha y el nombre del festivo (mínimo 2 caracteres).',
+      kind: 'error',
+      duration: 4500,
+    });
     $('holidayName')?.focus();
     return;
   }
@@ -2596,12 +3182,19 @@ $('holidayForm')?.addEventListener('submit', async (event) => {
   );
   btn.disabled = false;
   if (error) {
-    setStatus(`No se pudo guardar el festivo (${error.message}).`, 'error');
+    showToast('No se pudo guardar el festivo', {
+      detail: error.message,
+      kind: 'error',
+      duration: 0,
+    });
     return;
   }
   $('holidayName').value = '';
   await renderHolidays();
-  setStatus(`Festivo guardado (${formatDateShortEs(date)}, ${name}).`, 'ok');
+  showToast('Festivo guardado', {
+    detail: `${formatDateShortEs(date)}, ${name}.`,
+    kind: 'ok',
+  });
 });
 
 readInitialAdminParams();
