@@ -124,3 +124,137 @@ export function describeGoogleCallbackError(code) {
       return `No se pudo completar el inicio de sesión con Google (${code}). Reinténtalo.`;
   }
 }
+
+/**
+ * Detecta un inicio de sesión con Google abandonado (p. ej. al pulsar «Atrás» o cerrar
+ * la pantalla de Google sin completar el acceso) y limpia el estado pendiente.
+ */
+export function consumeAbandonedGoogleSignIn({
+  storage = window.sessionStorage,
+  now = Date.now(),
+} = {}) {
+  let raw = null;
+  try {
+    raw = storage.getItem(GOOGLE_OIDC_STORAGE_KEY);
+  } catch {
+    return false;
+  }
+  if (!raw) return false;
+  try {
+    storage.removeItem(GOOGLE_OIDC_STORAGE_KEY);
+  } catch {
+    // Ignorar en almacenamiento restringido
+  }
+  try {
+    const saved = JSON.parse(raw);
+    return (
+      Boolean(saved) &&
+      Number.isFinite(saved.createdAt) &&
+      now - saved.createdAt <= MAX_AGE_MS &&
+      now >= saved.createdAt - 60_000
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Restablece el botón de acceso con Google si el navegador vuelve desde caché atrás/adelante
+ * (bfcache), si el usuario interrumpe la redirección o si el salto a Google no llega a abrirse.
+ */
+export function createGoogleSignInGuard({
+  button,
+  onReset,
+  storage = typeof window !== 'undefined' ? window.sessionStorage : null,
+  timeoutMs = 10_000,
+} = {}) {
+  let pendingSince = 0;
+  let stallTimer = 0;
+
+  const clearTimer = () => {
+    if (stallTimer) {
+      window.clearTimeout(stallTimer);
+      stallTimer = 0;
+    }
+  };
+
+  const reset = (reason = 'cancelled') => {
+    clearTimer();
+    const wasPending =
+      pendingSince > 0 ||
+      Boolean(button && (button.disabled || button.getAttribute('aria-busy') === 'true'));
+    pendingSince = 0;
+    if (button) {
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+    if (!wasPending) return false;
+    try {
+      storage?.removeItem(GOOGLE_OIDC_STORAGE_KEY);
+    } catch {
+      // Ignorar
+    }
+    if (typeof onReset === 'function') {
+      const isTimeout = reason === 'timeout';
+      onReset({
+        reason,
+        kind: isTimeout ? 'error' : 'info',
+        message: isTimeout
+          ? 'No se pudo abrir la pantalla de acceso de Google. Comprueba tu conexión e inténtalo de nuevo.'
+          : 'No se completó el inicio de sesión con Google. Vuelve a pulsar «Entrar con Google» para intentarlo de nuevo.',
+      });
+    }
+    return true;
+  };
+
+  const handlePageShow = (event) => {
+    if (event.persisted || pendingSince > 0 || button?.getAttribute('aria-busy') === 'true') {
+      reset('pageshow');
+    }
+  };
+
+  const handlePageHide = () => {
+    clearTimer();
+  };
+
+  const handleReturnToTab = () => {
+    if (document.visibilityState !== 'visible') return;
+    if (pendingSince > 0 && Date.now() - pendingSince >= 800) {
+      reset('cancelled');
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('focus', handleReturnToTab);
+    document.addEventListener('visibilitychange', handleReturnToTab);
+  }
+
+  return {
+    begin() {
+      clearTimer();
+      pendingSince = Date.now();
+      if (button) {
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+      }
+      if (typeof window !== 'undefined' && timeoutMs > 0) {
+        stallTimer = window.setTimeout(() => {
+          if (pendingSince > 0 && document.visibilityState === 'visible') {
+            reset('timeout');
+          }
+        }, timeoutMs);
+      }
+    },
+    clear() {
+      clearTimer();
+      pendingSince = 0;
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    },
+    reset,
+  };
+}

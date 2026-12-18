@@ -39,6 +39,8 @@ import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
+  consumeAbandonedGoogleSignIn,
+  createGoogleSignInGuard,
 } from './google-auth.js';
 import { enhanceDateInput } from './calendar-picker.js';
 import { createPendingCounter, createPendingSound } from './pending-counter.js';
@@ -425,6 +427,7 @@ function showAuthGate(message = '', kind = 'info') {
   $('homeLink')?.removeAttribute('aria-current');
   $('myBookingsLink').removeAttribute('aria-current');
   clearMyBookings();
+  googleLoginGuard.clear();
   document.title = 'Reservas de laboratorios | PoliSocioLAB (UGR)';
   if ($('requestDialog').open) $('requestDialog').close();
   setStatus(message, kind);
@@ -1667,11 +1670,21 @@ async function syncAuthSession(session, { recheckStaff = false } = {}) {
   }
 }
 
+const googleLoginGuard = createGoogleSignInGuard({
+  button: $('googleLoginBtn'),
+  onReset: ({ message, kind }) => {
+    try {
+      sessionStorage.removeItem('polisociolab-open-bookings');
+    } catch {
+      // Ignorar
+    }
+    setStatus(message, kind);
+  },
+});
+
 async function signInWithGoogle() {
   if (demoMode) return;
-  const btn = $('googleLoginBtn');
-  btn.disabled = true;
-  btn.setAttribute('aria-busy', 'true');
+  googleLoginGuard.begin();
   setStatus('Redirigiendo a Google (@go.ugr.es)…', 'info');
   if (state.showingBookings) sessionStorage.setItem('polisociolab-open-bookings', '1');
 
@@ -1683,8 +1696,7 @@ async function signInWithGoogle() {
       });
     } catch (err) {
       sessionStorage.removeItem('polisociolab-open-bookings');
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
+      googleLoginGuard.clear();
       setStatus(`No se pudo iniciar sesión con Google (${err?.message || err}). Reinténtalo o comprueba tu conexión.`, 'error');
     }
     return;
@@ -1703,8 +1715,7 @@ async function signInWithGoogle() {
 
   if (error) {
     sessionStorage.removeItem('polisociolab-open-bookings');
-    btn.disabled = false;
-    btn.removeAttribute('aria-busy');
+    googleLoginGuard.clear();
     setStatus(`No se pudo iniciar sesión con Google (${error.message}). Reinténtalo o comprueba tu conexión.`, 'error');
   }
 }
@@ -2063,6 +2074,12 @@ if (demoMode) {
     pendingGateMessage = {
       text: describeGoogleCallbackError(googleCallback.error),
       kind: googleCallback.error === 'access_denied' ? 'info' : 'error',
+    };
+  } else if (useDirectGoogle && consumeAbandonedGoogleSignIn()) {
+    sessionStorage.removeItem('polisociolab-open-bookings');
+    pendingGateMessage = {
+      text: 'No se completó el inicio de sesión con Google. Vuelve a pulsar «Entrar con Google» para intentarlo de nuevo.',
+      kind: 'info',
     };
   }
   const handleSession = (session, opts) => {

@@ -2152,3 +2152,72 @@ test('mejoras transversales UX: ICS, búsqueda por fecha de resolución, sin "tu
   assert.match(adminJs, /admin-when-link/);
   assert.match(adminJs, /initOfflineBanner\(/);
 });
+
+test('recuperación automática si se cierra o abandona la pantalla de acceso de Google', async () => {
+  const {
+    consumeAbandonedGoogleSignIn,
+    createGoogleSignInGuard,
+    GOOGLE_OIDC_STORAGE_KEY,
+  } = await import('../web/google-auth.js');
+
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  const now = 1_765_000_000_000;
+  assert.equal(consumeAbandonedGoogleSignIn({ storage, now }), false);
+
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's1', nonce: 'n1', createdAt: now - 5000 }));
+  assert.equal(consumeAbandonedGoogleSignIn({ storage, now }), true);
+  assert.equal(storage.getItem(GOOGLE_OIDC_STORAGE_KEY), null);
+  assert.equal(consumeAbandonedGoogleSignIn({ storage, now }), false);
+
+  // Estado caducado (>15 min) se limpia sin mostrar falso aviso
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's2', nonce: 'n2', createdAt: now - 30 * 60_000 }));
+  assert.equal(consumeAbandonedGoogleSignIn({ storage, now }), false);
+  assert.equal(storage.getItem(GOOGLE_OIDC_STORAGE_KEY), null);
+
+  // Guard restablece botón deshabilitado / aria-busy y emite aviso claro
+  let attrs = new Map();
+  const fakeBtn = {
+    disabled: false,
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    removeAttribute: (k) => attrs.delete(k),
+  };
+  let lastReset = null;
+  const guard = createGoogleSignInGuard({
+    button: fakeBtn,
+    storage,
+    timeoutMs: 0,
+    onReset: (info) => {
+      lastReset = info;
+    },
+  });
+  storage.setItem(GOOGLE_OIDC_STORAGE_KEY, JSON.stringify({ state: 's3', createdAt: now }));
+  guard.begin();
+  assert.equal(fakeBtn.disabled, true);
+  assert.equal(fakeBtn.getAttribute('aria-busy'), 'true');
+  assert.equal(guard.reset('pageshow'), true);
+  assert.equal(fakeBtn.disabled, false);
+  assert.equal(fakeBtn.getAttribute('aria-busy'), null);
+  assert.equal(storage.getItem(GOOGLE_OIDC_STORAGE_KEY), null);
+  assert.equal(lastReset?.kind, 'info');
+  assert.match(lastReset?.message || '', /No se completó el inicio de sesión con Google/);
+
+  // Guard en timeout avisa con kind error
+  guard.begin();
+  guard.reset('timeout');
+  assert.equal(lastReset?.kind, 'error');
+  assert.match(lastReset?.message || '', /No se pudo abrir la pantalla de acceso de Google/);
+
+  // app.js y admin.js usan ambos mecanismos
+  for (const file of ['web/app.js', 'web/admin.js']) {
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.match(src, /createGoogleSignInGuard\(/, `${file} debe proteger el botón de acceso con Google`);
+    assert.match(src, /consumeAbandonedGoogleSignIn\(/, `${file} debe detectar accesos abandonados`);
+  }
+});

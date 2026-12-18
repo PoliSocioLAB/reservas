@@ -45,6 +45,8 @@ import {
   takeGoogleCallback,
   startGoogleSignIn,
   describeGoogleCallbackError,
+  consumeAbandonedGoogleSignIn,
+  createGoogleSignInGuard,
 } from './google-auth.js';
 import { enhanceDateInput } from './calendar-picker.js';
 import { createSystemStatus } from './system-status.js';
@@ -3417,11 +3419,20 @@ async function checkSession() {
     systemStatus.reset();
     requesterAvatars = {};
     currentUserEmail = '';
+    googleStaffLoginGuard.clear();
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
     $('adminPanel').hidden = true;
+    if (abandonedGoogleSignIn) {
+      abandonedGoogleSignIn = false;
+      setStatus(
+        'No se completó el inicio de sesión con Google. Vuelve a pulsar «Entrar con Google» para intentarlo de nuevo.',
+        'info'
+      );
+    }
     return;
   }
+  abandonedGoogleSignIn = false;
 
   const sessionEmail = session.user.email.trim().toLowerCase();
   if (currentUserEmail !== sessionEmail) systemStatus.reset();
@@ -3482,11 +3493,16 @@ async function checkSession() {
   await refreshData();
 }
 
+let abandonedGoogleSignIn = useDirectGoogle && !googleCallback && consumeAbandonedGoogleSignIn();
+
+const googleStaffLoginGuard = createGoogleSignInGuard({
+  button: $('googleStaffLoginBtn'),
+  onReset: ({ message, kind }) => setStatus(message, kind),
+});
+
 $('googleStaffLoginBtn').addEventListener('click', async () => {
   if (!configured) return;
-  const btn = $('googleStaffLoginBtn');
-  btn.disabled = true;
-  btn.setAttribute('aria-busy', 'true');
+  googleStaffLoginGuard.begin();
   setStatus('Redirigiendo a Google (@go.ugr.es)…', 'info');
   if (useDirectGoogle) {
     try {
@@ -3495,8 +3511,7 @@ $('googleStaffLoginBtn').addEventListener('click', async () => {
         hostedDomain: CONFIG.GOOGLE_HOSTED_DOMAIN || 'go.ugr.es',
       });
     } catch (err) {
-      btn.disabled = false;
-      btn.removeAttribute('aria-busy');
+      googleStaffLoginGuard.clear();
       setStatus(`No se pudo iniciar sesión con Google (${err?.message || err}). Reinténtalo o comprueba tu conexión.`, 'error');
     }
     return;
@@ -3512,8 +3527,7 @@ $('googleStaffLoginBtn').addEventListener('click', async () => {
     },
   });
   if (error) {
-    btn.disabled = false;
-    btn.removeAttribute('aria-busy');
+    googleStaffLoginGuard.clear();
     setStatus(`No se pudo iniciar sesión con Google (${error.message}). Reinténtalo o comprueba tu conexión.`, 'error');
   }
 });
