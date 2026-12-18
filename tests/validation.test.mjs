@@ -30,6 +30,11 @@ import {
   formatPendingExpiryTime,
   isBookingUpcoming,
   isBlockActive,
+  normalizeSearchText,
+  matchesHistorySearch,
+  matchesHistoryPeriod,
+  sortHistoryBookings,
+  sortPendingBookings,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -1814,4 +1819,119 @@ test('mejoras operativas del panel de gestión: conflictos con detalle, traducci
   assert.match(editorJs, /editorAvailabilityHint/);
   assert.match(systemJs, /createSkeletonRows/);
   assert.match(systemJs, /onOpenMailErrors/);
+});
+
+test('filtros avanzados y ordenación inteligente en Agenda e historial y Pendientes', () => {
+  const today = '2026-12-18';
+
+  // Normalización y búsqueda multipalabra sin tildes (incluyendo revisor y fecha corta)
+  assert.equal(normalizeSearchText('  Grabación Política España  '), 'grabacion politica espana');
+  const sampleBooking = {
+    id: 'b-search',
+    resource_id: 'RADIO',
+    booking_date: '2026-12-21',
+    start_time: '13:00:00',
+    end_time: '15:00:00',
+    status: 'APROBADA',
+    requester_name: 'Inma López',
+    requester_email: 'inmalopezf@correo.ugr.es',
+    purpose: 'Grabación de vídeo podcast sobre análisis político',
+    review_note: 'Recoger llaves en conserjería',
+    reviewed_by: 'vcalero@ugr.es',
+  };
+  const staff = { 'vcalero@ugr.es': 'Virginia Santofimia Calero' };
+  const statuses = { APROBADA: 'Aprobada' };
+
+  assert.equal(matchesHistorySearch(sampleBooking, 'grabacion analisis', { staffDirectory: staff, statusLabels: statuses }), true);
+  assert.equal(matchesHistorySearch(sampleBooking, 'radio virginia 21/12', { staffDirectory: staff, statusLabels: statuses }), true);
+  assert.equal(matchesHistorySearch(sampleBooking, 'inma lopez llaves', { staffDirectory: staff, statusLabels: statuses }), true);
+  assert.equal(matchesHistorySearch(sampleBooking, 'cuantitativo virginia', { staffDirectory: staff, statusLabels: statuses }), false);
+
+  // Periodos (incluyendo 7 días y día concreto prioritario)
+  assert.equal(matchesHistoryPeriod('2026-12-18', { period: 'TODAY', todayIso: today }), true);
+  assert.equal(matchesHistoryPeriod('2026-12-19', { period: 'TODAY', todayIso: today }), false);
+  assert.equal(matchesHistoryPeriod('2026-12-18', { period: 'NEXT_7', todayIso: today }), true);
+  assert.equal(matchesHistoryPeriod('2026-12-24', { period: 'NEXT_7', todayIso: today }), true);
+  assert.equal(matchesHistoryPeriod('2026-12-25', { period: 'NEXT_7', todayIso: today }), false);
+  assert.equal(matchesHistoryPeriod('2026-12-17', { period: 'NEXT_7', todayIso: today }), false);
+  assert.equal(matchesHistoryPeriod('2026-12-17', { period: 'PAST', todayIso: today }), true);
+  assert.equal(matchesHistoryPeriod('2026-12-18', { period: 'PAST', todayIso: today }), false);
+  assert.equal(matchesHistoryPeriod('2026-12-21', { period: 'TODAY', todayIso: today, exactDate: '2026-12-21' }), true);
+  assert.equal(matchesHistoryPeriod('2026-12-18', { period: 'TODAY', todayIso: today, exactDate: '2026-12-21' }), false);
+
+  // Ordenación de historial: AGENDA (hoy primero -> futuras ASC -> anteriores DESC)
+  const historyRows = [
+    { id: 'far', booking_date: '2027-01-20', start_time: '09:00:00', requester_name: 'Claudia', reviewed_at: '2026-12-16T10:10:00Z' },
+    { id: 'past-old', booking_date: '2026-12-10', start_time: '11:00:00', requester_name: 'Álvaro', reviewed_at: '2026-12-09T09:00:00Z' },
+    { id: 'today-pm', booking_date: '2026-12-18', start_time: '18:00:00', requester_name: 'Diego', reviewed_at: '2026-12-18T08:52:00Z' },
+    { id: 'next-mon', booking_date: '2026-12-21', start_time: '13:00:00', requester_name: 'Anna', reviewed_at: '2026-12-15T12:19:00Z' },
+    { id: 'past-recent', booking_date: '2026-12-17', start_time: '16:00:00', requester_name: 'Beatriz', reviewed_at: '2026-12-17T11:00:00Z' },
+    { id: 'today-am', booking_date: '2026-12-18', start_time: '10:00:00', requester_name: 'Elena', reviewed_at: '2026-12-18T09:15:00Z' },
+  ];
+
+  assert.deepEqual(
+    sortHistoryBookings(historyRows, 'AGENDA', today).map((r) => r.id),
+    ['today-am', 'today-pm', 'next-mon', 'far', 'past-recent', 'past-old']
+  );
+  assert.deepEqual(
+    sortHistoryBookings(historyRows, 'RECENT_REVIEW', today).map((r) => r.id),
+    ['today-am', 'today-pm', 'past-recent', 'far', 'next-mon', 'past-old']
+  );
+  assert.deepEqual(
+    sortHistoryBookings(historyRows, 'DATE_ASC', today).map((r) => r.id),
+    ['past-old', 'past-recent', 'today-am', 'today-pm', 'next-mon', 'far']
+  );
+  assert.deepEqual(
+    sortHistoryBookings(historyRows, 'DATE_DESC', today).map((r) => r.id),
+    ['far', 'next-mon', 'today-pm', 'today-am', 'past-recent', 'past-old']
+  );
+  assert.deepEqual(
+    sortHistoryBookings(historyRows, 'REQUESTER_ASC', today).map((r) => r.id),
+    ['past-old', 'next-mon', 'past-recent', 'far', 'today-pm', 'today-am']
+  );
+
+  // Ordenación de pendientes (incluyendo conflictos y urgentes primero)
+  const approvedRef = [
+    { id: 'app-1', status: 'APROBADA', resource_id: 'RADIO', booking_date: '2026-12-22', start_time: '10:00:00', end_time: '12:00:00' },
+  ];
+  const pendingRows = [
+    { id: 'p-normal', status: 'PENDIENTE', resource_id: 'CUALITATIVO1', booking_date: '2026-12-20', start_time: '09:00:00', end_time: '11:00:00', created_at: '2026-12-17T08:00:00Z' },
+    { id: 'p-conflict', status: 'PENDIENTE', resource_id: 'RADIO', booking_date: '2026-12-22', start_time: '10:00:00', end_time: '12:00:00', created_at: '2026-12-18T11:00:00Z' },
+    { id: 'p-today', status: 'PENDIENTE', resource_id: 'RADIO', booking_date: '2026-12-18', start_time: '17:00:00', end_time: '19:00:00', created_at: '2026-12-18T09:00:00Z' },
+    { id: 'p-comp-1', status: 'PENDIENTE', resource_id: 'RADIO', booking_date: '2026-12-23', start_time: '10:00:00', end_time: '12:00:00', created_at: '2026-12-16T08:00:00Z' },
+    { id: 'p-comp-2', status: 'PENDIENTE', resource_id: 'RADIO', booking_date: '2026-12-23', start_time: '11:00:00', end_time: '13:00:00', created_at: '2026-12-18T12:00:00Z' },
+  ];
+  assert.deepEqual(
+    sortPendingBookings(pendingRows, 'DATE_ASC', { approved: approvedRef, todayIso: today }).map((r) => r.id),
+    ['p-today', 'p-normal', 'p-conflict', 'p-comp-1', 'p-comp-2']
+  );
+  assert.deepEqual(
+    sortPendingBookings(pendingRows, 'CONFLICT_FIRST', { approved: approvedRef, todayIso: today }).map((r) => r.id),
+    ['p-conflict', 'p-today', 'p-comp-1', 'p-comp-2', 'p-normal']
+  );
+  assert.deepEqual(
+    sortPendingBookings(pendingRows, 'RECEIVED_DESC').map((r) => r.id),
+    ['p-comp-2', 'p-conflict', 'p-today', 'p-normal', 'p-comp-1']
+  );
+  assert.deepEqual(
+    sortPendingBookings(pendingRows, 'RECEIVED_ASC').map((r) => r.id),
+    ['p-comp-1', 'p-normal', 'p-today', 'p-conflict', 'p-comp-2']
+  );
+
+  // Contratos DOM y JS de filtros/ordenación
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  const pickerJs = fs.readFileSync(path.join(root, 'web/calendar-picker.js'), 'utf8');
+  assert.match(adminHtml, /id="historyPeriodFilters"/);
+  assert.match(adminHtml, /data-history-period="NEXT_7"/);
+  assert.match(adminHtml, /id="historySortFilter"/);
+  assert.match(adminHtml, /id="historyDateFilter"/);
+  assert.match(adminHtml, /id="historyActiveFilters"/);
+  assert.match(adminHtml, /id="pendingSortFilter"/);
+  assert.match(adminJs, /sortHistoryBookings\(/);
+  assert.match(adminJs, /sortPendingBookings\(/);
+  assert.match(adminJs, /matchesHistoryPeriod\(/);
+  assert.match(adminJs, /matchesHistorySearch\(/);
+  assert.match(adminJs, /allowClear:\s*true/);
+  assert.match(pickerJs, /cal-clear-btn/);
 });

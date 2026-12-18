@@ -1833,6 +1833,34 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+.cal-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cal-clear-btn {
+  min-block-size: 2rem;
+  padding: 0.25rem 0.55rem;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.cal-clear-btn:hover:not(:disabled) {
+  background: var(--surface-tint);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.cal-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .cal-today-btn {
   min-block-size: 2rem;
   padding: 0.25rem 0.65rem;
@@ -2740,12 +2768,137 @@ main {
   color: light-dark(#FFFFFF, #EEF1F6);
 }
 
+.filter-pill-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-history-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.9rem;
+  margin-bottom: 0.75rem;
+}
+
+.admin-pending-toolbar {
+  margin-bottom: 0.75rem;
+}
+
+.admin-pending-toolbar[hidden] {
+  display: none;
+}
+
+.admin-pending-toolbar .admin-history-strip {
+  margin-bottom: 0.45rem;
+}
+
+.admin-inline-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.admin-inline-sort-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.admin-inline-sort select {
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 .admin-filters {
   display: grid;
-  grid-template-columns: minmax(13rem, 1.6fr) repeat(3, minmax(9.5rem, 1fr));
+  grid-template-columns: minmax(14rem, 1.75fr) repeat(3, minmax(9.5rem, 1fr));
   align-items: end;
   gap: 0.75rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+.admin-filters select {
+  height: 2.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-filters .cal-trigger.is-full {
+  min-inline-size: 0;
+}
+
+.admin-filters .cal-trigger[data-has-value="true"] {
+  border-color: var(--brand-line);
+}
+
+.admin-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.2rem 0 0.75rem;
+}
+
+.admin-active-filters[hidden] {
+  display: none;
+}
+
+.admin-filter-chip {
+  min-height: 1.95rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--brand-line);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 0.78125rem;
+  font-weight: 650;
+  gap: 0.35rem;
+}
+
+.admin-filter-chip:hover:not(:disabled) {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #FFFFFF;
+}
+
+.admin-filter-chip-x {
+  font-size: 1rem;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.admin-group-divider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 1rem;
+  background: var(--surface-tint);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.admin-group-divider:not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+
+.admin-group-divider-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-field {
@@ -4640,6 +4793,7 @@ dialog.request-dialog {
 
   .cal-day,
   .cal-nav-btn,
+  .cal-clear-btn,
   .cal-today-btn {
     min-height: 2.5rem;
   }
@@ -5086,6 +5240,7 @@ dialog.request-dialog {
   .time-preset-btn,
   .admin-note-toggle,
   .admin-note-chip,
+  .admin-filter-chip,
   .admin-flag-link,
   .admin-row-actions button,
   .admin-decision-bar .admin-actions button,
@@ -5593,6 +5748,21 @@ dialog.request-dialog {
 
   .admin-filters {
     grid-template-columns: 1fr;
+  }
+
+  .admin-history-strip {
+    width: 100%;
+  }
+
+  .admin-inline-sort {
+    width: 100%;
+  }
+
+  .admin-inline-sort select {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    font-size: max(1rem, 1em);
   }
 
   .admin-created-at {
@@ -8123,6 +8293,8 @@ body.calendar-page {
 @media (pointer: coarse) {
   .admin-email-copy,
   .admin-suggest-link,
+  .admin-filter-chip,
+  .admin-inline-sort select,
   .toast-close,
   .toast-action-btn,
   .filter-pill,

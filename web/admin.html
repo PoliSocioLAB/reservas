@@ -252,13 +252,24 @@
           </section>
 
           <section id="panelPending" role="tabpanel" aria-labelledby="tabPending">
-            <div id="pendingToolbar" class="admin-subbar" hidden>
-              <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
-                <button type="button" class="filter-pill" data-pending-room="ALL" aria-pressed="true">Todos</button>
-                <button type="button" class="filter-pill" data-pending-room="RADIO" aria-pressed="false">Radio</button>
-                <button type="button" class="filter-pill" data-pending-room="CUALITATIVO1" aria-pressed="false">Cualitativo 1</button>
-                <button type="button" class="filter-pill" data-pending-room="CUALITATIVO2" aria-pressed="false">Cualitativo 2</button>
-                <button type="button" class="filter-pill" data-pending-room="CUANTITATIVO" aria-pressed="false">Cuantitativo</button>
+            <div id="pendingToolbar" class="admin-pending-toolbar" hidden>
+              <div class="admin-history-strip">
+                <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">
+                  <button type="button" class="filter-pill" data-pending-room="ALL" aria-pressed="true">Todos</button>
+                  <button type="button" class="filter-pill" data-pending-room="RADIO" aria-pressed="false">Radio</button>
+                  <button type="button" class="filter-pill" data-pending-room="CUALITATIVO1" aria-pressed="false">Cualitativo 1</button>
+                  <button type="button" class="filter-pill" data-pending-room="CUALITATIVO2" aria-pressed="false">Cualitativo 2</button>
+                  <button type="button" class="filter-pill" data-pending-room="CUANTITATIVO" aria-pressed="false">Cuantitativo</button>
+                </div>
+                <label class="admin-inline-sort" for="pendingSortFilter">
+                  <span class="admin-inline-sort-label">Ordenar</span>
+                  <select id="pendingSortFilter" name="psort" autocomplete="off">
+                    <option value="DATE_ASC">Turno más próximo</option>
+                    <option value="CONFLICT_FIRST">Urgentes y conflictos</option>
+                    <option value="RECEIVED_DESC">Últimas recibidas</option>
+                    <option value="RECEIVED_ASC">Más tiempo en espera</option>
+                  </select>
+                </label>
               </div>
               <span id="pendingSummary" class="admin-results-count" aria-live="polite"></span>
             </div>
@@ -273,7 +284,27 @@
           </section>
 
           <section id="panelHistory" role="tabpanel" aria-labelledby="tabHistory" hidden>
-            <search aria-label="Filtrar agenda e historial">
+            <search aria-label="Filtrar y ordenar agenda e historial">
+              <div class="admin-history-strip">
+                <div id="historyPeriodFilters" class="filter-pills" role="group" aria-label="Filtrar por periodo">
+                  <button type="button" class="filter-pill" data-history-period="ALL" aria-pressed="true">Todas</button>
+                  <button type="button" class="filter-pill" data-history-period="TODAY" aria-pressed="false">Hoy</button>
+                  <button type="button" class="filter-pill" data-history-period="NEXT_7" aria-pressed="false">7 días</button>
+                  <button type="button" class="filter-pill" data-history-period="UPCOMING" aria-pressed="false">Desde hoy</button>
+                  <button type="button" class="filter-pill" data-history-period="PAST" aria-pressed="false">Anteriores</button>
+                </div>
+                <label class="admin-inline-sort" for="historySortFilter">
+                  <span class="admin-inline-sort-label">Ordenar</span>
+                  <select id="historySortFilter" name="sort" autocomplete="off">
+                    <option value="AGENDA">Agenda (hoy primero)</option>
+                    <option value="RECENT_REVIEW">Última gestión</option>
+                    <option value="DATE_ASC">Fecha (más antigua)</option>
+                    <option value="DATE_DESC">Fecha (más lejana)</option>
+                    <option value="REQUESTER_ASC">Solicitante (A–Z)</option>
+                  </select>
+                </label>
+              </div>
+
               <div class="admin-filters">
                 <div class="filter-field">
                   <label for="historySearch">Buscar</label>
@@ -283,26 +314,17 @@
                     type="search"
                     autocomplete="off"
                     spellcheck="false"
-                    placeholder="Nombre, @go.ugr.es o actividad… (/)"
+                    placeholder="Nombre, correo, actividad o revisor… (/)"
                   >
                 </div>
                 <div class="filter-field narrow">
                   <label for="historyRoomFilter">Laboratorio</label>
                   <select id="historyRoomFilter" name="room" autocomplete="off">
                     <option value="ALL">Todos</option>
-                    <option value="RADIO">Laboratorio de radio</option>
-                    <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
-                    <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
-                    <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
-                  </select>
-                </div>
-                <div class="filter-field narrow">
-                  <label for="historyPeriodFilter">Periodo</label>
-                  <select id="historyPeriodFilter" name="period" autocomplete="off">
-                    <option value="ALL">Todas las fechas</option>
-                    <option value="TODAY">Hoy</option>
-                    <option value="UPCOMING">Desde hoy</option>
-                    <option value="PAST">Anteriores</option>
+                    <option value="RADIO">Radio</option>
+                    <option value="CUALITATIVO1">Cualitativo 1</option>
+                    <option value="CUALITATIVO2">Cualitativo 2</option>
+                    <option value="CUANTITATIVO">Cuantitativo</option>
                   </select>
                 </div>
                 <div class="filter-field narrow">
@@ -316,8 +338,14 @@
                     <option value="MAIL_ERROR">Error de correo</option>
                   </select>
                 </div>
+                <div class="filter-field narrow">
+                  <label for="historyDateFilter">Día concreto</label>
+                  <input id="historyDateFilter" name="date" type="date" autocomplete="off">
+                </div>
               </div>
             </search>
+
+            <div id="historyActiveFilters" class="admin-active-filters" role="region" aria-label="Filtros activos" hidden></div>
 
             <div class="admin-subbar">
               <span id="historySummary" class="admin-results-count" aria-live="polite"></span>

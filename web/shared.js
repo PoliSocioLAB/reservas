@@ -1064,3 +1064,147 @@ export function expandBlockRecurrence({
   }
   return { dates, skippedHolidays, truncated };
 }
+
+export function normalizeSearchText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+export function matchesHistorySearch(booking, query, { staffDirectory = {}, statusLabels = {} } = {}) {
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return true;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+
+  const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
+  const reviewerName =
+    reviewerEmail === 'sistema'
+      ? 'automática sistema'
+      : staffDirectory[reviewerEmail] || '';
+  const dateIso = String(booking?.booking_date || '');
+  const dateShort = /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatDateShortEs(dateIso) : '';
+  const statusLabel = statusLabels[booking?.status] || booking?.status || '';
+
+  const haystack = normalizeSearchText(
+    [
+      booking?.requester_name,
+      booking?.requester_email,
+      booking?.purpose,
+      booking?.review_note,
+      reviewerEmail,
+      reviewerName,
+      formatBookingResourceLabel(booking),
+      dateIso,
+      dateShort,
+      statusLabel,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+
+  return tokens.every((token) => haystack.includes(token));
+}
+
+export function matchesHistoryPeriod(bookingDate, { period = 'ALL', todayIso = '', exactDate = '' } = {}) {
+  const date = String(bookingDate || '');
+  const cleanExact = /^\d{4}-\d{2}-\d{2}$/.test(String(exactDate || '')) ? String(exactDate) : '';
+  if (cleanExact) return date === cleanExact;
+
+  const cleanToday = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '')) ? String(todayIso) : '';
+  if (!cleanToday || period === 'ALL') return true;
+  if (period === 'TODAY') return date === cleanToday;
+  if (period === 'NEXT_7') {
+    const endIso = addDays(cleanToday, 6);
+    return date >= cleanToday && date <= endIso;
+  }
+  if (period === 'UPCOMING') return date >= cleanToday;
+  if (period === 'PAST') return date < cleanToday;
+  return true;
+}
+
+function cmpBookingSlotAsc(a, b) {
+  return (
+    String(a?.booking_date || '').localeCompare(String(b?.booking_date || '')) ||
+    String(a?.start_time || '').localeCompare(String(b?.start_time || '')) ||
+    String(a?.id || '').localeCompare(String(b?.id || ''))
+  );
+}
+
+function cmpBookingSlotDesc(a, b) {
+  return (
+    String(b?.booking_date || '').localeCompare(String(a?.booking_date || '')) ||
+    String(b?.start_time || '').localeCompare(String(a?.start_time || '')) ||
+    String(a?.id || '').localeCompare(String(b?.id || ''))
+  );
+}
+
+export function sortHistoryBookings(list, sortKey = 'AGENDA', todayIso = '') {
+  const items = Array.isArray(list) ? [...list] : [];
+  const cleanToday = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '')) ? String(todayIso) : '';
+
+  if (sortKey === 'RECENT_REVIEW') {
+    return items.sort((a, b) => {
+      const ta = Date.parse(a?.reviewed_at || a?.created_at || '') || 0;
+      const tb = Date.parse(b?.reviewed_at || b?.created_at || '') || 0;
+      return tb - ta || cmpBookingSlotDesc(a, b);
+    });
+  }
+  if (sortKey === 'DATE_ASC') {
+    return items.sort(cmpBookingSlotAsc);
+  }
+  if (sortKey === 'DATE_DESC') {
+    return items.sort(cmpBookingSlotDesc);
+  }
+  if (sortKey === 'REQUESTER_ASC') {
+    return items.sort(
+      (a, b) =>
+        String(a?.requester_name || '').localeCompare(String(b?.requester_name || ''), 'es', {
+          sensitivity: 'base',
+        }) || cmpBookingSlotAsc(a, b)
+    );
+  }
+
+  // Modo AGENDA (por defecto): próximas y hoy de más cercana a más lejana; anteriores debajo de más reciente a más antigua.
+  return items.sort((a, b) => {
+    if (!cleanToday) return cmpBookingSlotDesc(a, b);
+    const aPast = String(a?.booking_date || '') < cleanToday;
+    const bPast = String(b?.booking_date || '') < cleanToday;
+    if (aPast !== bPast) return aPast ? 1 : -1;
+    return aPast ? cmpBookingSlotDesc(a, b) : cmpBookingSlotAsc(a, b);
+  });
+}
+
+export function sortPendingBookings(list, sortKey = 'DATE_ASC', { approved = [], todayIso = '' } = {}) {
+  const items = Array.isArray(list) ? [...list] : [];
+  if (sortKey === 'RECEIVED_DESC') {
+    return items.sort((a, b) => {
+      const ta = Date.parse(a?.created_at || '') || 0;
+      const tb = Date.parse(b?.created_at || '') || 0;
+      return tb - ta || cmpBookingSlotAsc(a, b);
+    });
+  }
+  if (sortKey === 'RECEIVED_ASC') {
+    return items.sort((a, b) => {
+      const ta = Date.parse(a?.created_at || '') || 0;
+      const tb = Date.parse(b?.created_at || '') || 0;
+      return ta - tb || cmpBookingSlotAsc(a, b);
+    });
+  }
+  if (sortKey === 'CONFLICT_FIRST') {
+    const cleanToday = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || '')) ? String(todayIso) : '';
+    const priorityByItem = new Map();
+    for (const item of items) {
+      const overlaps = findBookingOverlaps(item, { approved, pending: items });
+      let prio = 3;
+      if (overlaps.hasApprovedConflict) prio = 0;
+      else if (cleanToday && item?.booking_date === cleanToday) prio = 1;
+      else if (overlaps.hasPendingConflict) prio = 2;
+      priorityByItem.set(item, prio);
+    }
+    return items.sort((a, b) => (priorityByItem.get(a) ?? 3) - (priorityByItem.get(b) ?? 3) || cmpBookingSlotAsc(a, b));
+  }
+  return items.sort(cmpBookingSlotAsc);
+}

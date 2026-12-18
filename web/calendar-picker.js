@@ -141,6 +141,8 @@ export function enhanceDateInput(
     markWeekends = true,
     fullWidth = false,
     footerNote = '',
+    placeholder = 'Seleccionar fecha',
+    allowClear = false,
     todayIso = formatMadridToday,
     getHolidays = () => ({}),
   } = {}
@@ -245,11 +247,22 @@ export function enhanceDateInput(
   const noteEl = document.createElement('span');
   noteEl.className = 'cal-footer-note';
   noteEl.textContent = footerNote;
+  const footerActions = document.createElement('div');
+  footerActions.className = 'cal-footer-actions';
+  let clearBtn = null;
+  if (allowClear) {
+    clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'cal-clear-btn';
+    clearBtn.textContent = 'Limpiar';
+    footerActions.appendChild(clearBtn);
+  }
   const todayBtn = document.createElement('button');
   todayBtn.type = 'button';
   todayBtn.className = 'cal-today-btn';
   todayBtn.textContent = 'Hoy';
-  footer.append(noteEl, todayBtn);
+  footerActions.appendChild(todayBtn);
+  footer.append(noteEl, footerActions);
 
   popover.append(head, weekdaysEl, gridEl, footer);
   wrap.appendChild(popover);
@@ -264,9 +277,14 @@ export function enhanceDateInput(
     if (ISO_DATE_RE.test(val)) {
       valueSpan.textContent = formatDateShortEs(val);
       valueSpan.classList.remove('is-placeholder');
+      trigger.dataset.hasValue = 'true';
     } else {
-      valueSpan.textContent = 'Seleccionar fecha';
+      valueSpan.textContent = placeholder;
       valueSpan.classList.add('is-placeholder');
+      delete trigger.dataset.hasValue;
+    }
+    if (clearBtn) {
+      clearBtn.disabled = !ISO_DATE_RE.test(val);
     }
   }
 
@@ -438,6 +456,18 @@ export function enhanceDateInput(
   todayBtn.addEventListener('click', () => {
     commitDate(todayIso());
   });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      const changed = input.value !== '';
+      input.value = '';
+      syncTriggerLabel();
+      closePopover({ returnFocus: true });
+      if (changed) {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
 
   popover.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {

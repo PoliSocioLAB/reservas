@@ -28,6 +28,10 @@ import {
   formatPendingExpiryTime,
   isBookingUpcoming,
   isBlockActive,
+  matchesHistorySearch,
+  matchesHistoryPeriod,
+  sortHistoryBookings,
+  sortPendingBookings,
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js';
@@ -129,7 +133,31 @@ const ADMIN_TABS = [
 const VALID_TABS = ADMIN_TABS.map(([key]) => key);
 const VALID_FILTERS = ['ALL', 'APROBADA', 'RECHAZADA', 'CANCELADA', 'CADUCADA', 'MAIL_ERROR'];
 const VALID_ROOMS = ['ALL', 'RADIO', 'CUALITATIVO1', 'CUALITATIVO2', 'CUANTITATIVO'];
-const VALID_PERIODS = ['ALL', 'TODAY', 'UPCOMING', 'PAST'];
+const VALID_PERIODS = ['ALL', 'TODAY', 'NEXT_7', 'UPCOMING', 'PAST'];
+const VALID_HISTORY_SORTS = ['AGENDA', 'RECENT_REVIEW', 'DATE_ASC', 'DATE_DESC', 'REQUESTER_ASC'];
+const VALID_PENDING_SORTS = ['DATE_ASC', 'CONFLICT_FIRST', 'RECEIVED_DESC', 'RECEIVED_ASC'];
+const PERIOD_LABELS = {
+  ALL: 'Todas',
+  TODAY: 'Hoy',
+  NEXT_7: '7 días',
+  UPCOMING: 'Desde hoy',
+  PAST: 'Anteriores',
+};
+const HISTORY_FILTER_STATUS_LABELS = {
+  APROBADA: 'Aprobadas',
+  RECHAZADA: 'Rechazadas',
+  CANCELADA: 'Canceladas',
+  CADUCADA: 'Caducadas',
+  MAIL_ERROR: 'Error de correo',
+};
+const SHORT_ROOM_LABELS = {
+  ALL: 'Todos',
+  RADIO: 'Radio',
+  CUALITATIVO1: 'Cualitativo 1',
+  CUALITATIVO2: 'Cualitativo 2',
+  CUANTITATIVO: 'Cuantitativo',
+};
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const HISTORY_PAGE_SIZE = 100;
 const APPROVAL_UNDO_MS = 4000;
 const STALE_TAB_REFRESH_MS = 180_000;
@@ -137,6 +165,7 @@ const STALE_TAB_REFRESH_MS = 180_000;
 let activeTab = 'pending';
 let blocksSubView = 'blocks';
 let pendingRoomFilter = 'ALL';
+let historyPeriodFilter = 'ALL';
 let pendingBookings = [];
 let historyBookings = [];
 let lastFilteredHistory = [];
@@ -149,10 +178,24 @@ let currentUserEmail = '';
 let staffDirectory = {};
 let requesterAvatars = {};
 let bookingEditor = null;
+let historyDatePicker = null;
+
+function setHistoryExactDate(dateIso = '') {
+  const input = $('historyDateFilter');
+  if (!input) return;
+  input.value = ISO_DATE_RE.test(String(dateIso || '')) ? String(dateIso) : '';
+  historyDatePicker?.sync();
+}
+
+function setHistoryPeriod(period, { clearExactDate = true } = {}) {
+  historyPeriodFilter = VALID_PERIODS.includes(period) ? period : 'ALL';
+  if (clearExactDate) setHistoryExactDate('');
+  updateHistoryPeriodButtons();
+}
 
 function openHistoryMailErrors() {
   $('statusFilter').value = 'MAIL_ERROR';
-  $('historyPeriodFilter').value = 'ALL';
+  setHistoryPeriod('ALL');
   $('historyRoomFilter').value = 'ALL';
   $('historySearch').value = '';
   historyVisibleLimit = HISTORY_PAGE_SIZE;
@@ -842,12 +885,23 @@ function readInitialAdminParams() {
   const status = params.get('status');
   const room = params.get('room');
   const period = params.get('period');
+  const date = params.get('date');
+  const sort = params.get('sort');
+  const psort = params.get('psort');
   const q = params.get('q');
   if (tab && VALID_TABS.includes(tab)) activeTab = tab;
   if (status && VALID_FILTERS.includes(status)) $('statusFilter').value = status;
   if (room && VALID_ROOMS.includes(room)) $('historyRoomFilter').value = room;
-  if (period && VALID_PERIODS.includes(period)) $('historyPeriodFilter').value = period;
+  if (period && VALID_PERIODS.includes(period)) historyPeriodFilter = period;
+  if (date && ISO_DATE_RE.test(date)) setHistoryExactDate(date);
+  if (sort && VALID_HISTORY_SORTS.includes(sort) && $('historySortFilter')) {
+    $('historySortFilter').value = sort;
+  }
+  if (psort && VALID_PENDING_SORTS.includes(psort) && $('pendingSortFilter')) {
+    $('pendingSortFilter').value = psort;
+  }
   if (typeof q === 'string' && q.trim()) $('historySearch').value = q.trim();
+  updateHistoryPeriodButtons();
 }
 
 function syncAdminUrl() {
@@ -855,10 +909,21 @@ function syncAdminUrl() {
   if (current.has('code') || current.has('error')) return;
   const next = new URLSearchParams();
   next.set('tab', activeTab);
+  if (activeTab === 'pending') {
+    const psort = $('pendingSortFilter')?.value || 'DATE_ASC';
+    if (psort !== 'DATE_ASC') next.set('psort', psort);
+  }
   if (activeTab === 'history') {
     if ($('statusFilter').value !== 'ALL') next.set('status', $('statusFilter').value);
     if ($('historyRoomFilter').value !== 'ALL') next.set('room', $('historyRoomFilter').value);
-    if ($('historyPeriodFilter').value !== 'ALL') next.set('period', $('historyPeriodFilter').value);
+    const exactDate = $('historyDateFilter')?.value || '';
+    if (ISO_DATE_RE.test(exactDate)) {
+      next.set('date', exactDate);
+    } else if (historyPeriodFilter !== 'ALL') {
+      next.set('period', historyPeriodFilter);
+    }
+    const sort = $('historySortFilter')?.value || 'AGENDA';
+    if (sort !== 'AGENDA') next.set('sort', sort);
     const q = $('historySearch').value.trim();
     if (q) next.set('q', q);
   }
@@ -1102,10 +1167,12 @@ function createCompactFlag(text, tone = 'warn', title = '') {
 
 function syncKpiActiveState() {
   const isPending = activeTab === 'pending';
+  const exactDate = $('historyDateFilter')?.value || '';
   const isToday =
     activeTab === 'history' &&
     $('statusFilter').value === 'APROBADA' &&
-    $('historyPeriodFilter').value === 'TODAY';
+    !exactDate &&
+    historyPeriodFilter === 'TODAY';
   const isMailErr = activeTab === 'history' && $('statusFilter').value === 'MAIL_ERROR';
 
   $('kpiPendingBtn').setAttribute('aria-pressed', isPending ? 'true' : 'false');
@@ -1498,16 +1565,14 @@ function updatePendingRoomPills() {
     const key = getBookingRoomKey(b);
     if (key && key in counts) counts[key]++;
   }
-  const labels = {
-    ALL: 'Todos',
-    RADIO: 'Radio',
-    CUALITATIVO1: 'Cualitativo 1',
-    CUALITATIVO2: 'Cualitativo 2',
-    CUANTITATIVO: 'Cuantitativo',
-  };
   for (const btn of document.querySelectorAll('[data-pending-room]')) {
     const key = btn.dataset.pendingRoom;
-    btn.textContent = `${labels[key]} (${counts[key] ?? 0})`;
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = SHORT_ROOM_LABELS[key] || key;
+    const countSpan = document.createElement('span');
+    countSpan.className = 'filter-pill-count';
+    countSpan.textContent = String(counts[key] ?? 0);
+    btn.replaceChildren(labelSpan, countSpan);
     btn.setAttribute('aria-pressed', key === pendingRoomFilter ? 'true' : 'false');
   }
 }
@@ -1515,8 +1580,15 @@ function updatePendingRoomPills() {
 function openConflictInAgenda(roomKey, dateIso) {
   $('statusFilter').value = 'APROBADA';
   $('historyRoomFilter').value = VALID_ROOMS.includes(roomKey) ? roomKey : 'ALL';
-  $('historyPeriodFilter').value = dateIso === formatMadridToday() ? 'TODAY' : 'UPCOMING';
   $('historySearch').value = '';
+  if ($('historySortFilter')) $('historySortFilter').value = 'AGENDA';
+  if (ISO_DATE_RE.test(String(dateIso || ''))) {
+    historyPeriodFilter = 'ALL';
+    setHistoryExactDate(dateIso);
+    updateHistoryPeriodButtons();
+  } else {
+    setHistoryPeriod('UPCOMING');
+  }
   historyVisibleLimit = HISTORY_PAGE_SIZE;
   selectTab('history');
   renderHistory();
@@ -1710,9 +1782,11 @@ function renderPending() {
   const toolbar = $('pendingToolbar');
   const today = formatMadridToday();
 
-  const sorted = [...pendingBookings].sort(
-    (a, b) => a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time)
-  );
+  const sortKey = $('pendingSortFilter')?.value || 'DATE_ASC';
+  const sorted = sortPendingBookings(pendingBookings, sortKey, {
+    approved: historyBookings,
+    todayIso: today,
+  });
 
   toolbar.hidden = !sorted.length;
   updatePendingRoomPills();
@@ -1975,11 +2049,134 @@ function renderPending() {
   }
 }
 
+function updateHistoryPeriodButtons(counts = null) {
+  const exactDate = $('historyDateFilter')?.value || '';
+  const hasExactDate = ISO_DATE_RE.test(exactDate);
+  for (const btn of document.querySelectorAll('[data-history-period]')) {
+    const key = btn.dataset.historyPeriod;
+    const active = !hasExactDate && key === historyPeriodFilter;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    const labelText = PERIOD_LABELS[key] || key;
+    if (counts && key in counts) {
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = labelText;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'filter-pill-count';
+      countSpan.textContent = String(counts[key]);
+      btn.replaceChildren(labelSpan, countSpan);
+    } else {
+      btn.textContent = labelText;
+    }
+  }
+}
+
+function createActiveFilterChip(label, value, onRemove) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'admin-filter-chip';
+  btn.setAttribute('aria-label', `Quitar filtro ${label}: ${value}`);
+
+  const text = document.createElement('span');
+  text.textContent = `${label}: ${value}`;
+
+  const closeIcon = document.createElement('span');
+  closeIcon.className = 'admin-filter-chip-x';
+  closeIcon.setAttribute('aria-hidden', 'true');
+  closeIcon.textContent = '×';
+
+  btn.append(text, closeIcon);
+  btn.addEventListener('click', onRemove);
+  return btn;
+}
+
+function renderActiveHistoryChips({ filter, roomFilter, exactDate, query }) {
+  const wrap = $('historyActiveFilters');
+  if (!wrap) return;
+  wrap.replaceChildren();
+
+  const chips = [];
+  if (ISO_DATE_RE.test(exactDate)) {
+    chips.push(
+      createActiveFilterChip('Día', formatDateShortEs(exactDate), () => {
+        setHistoryExactDate('');
+        historyVisibleLimit = HISTORY_PAGE_SIZE;
+        syncKpiActiveState();
+        syncAdminUrl();
+        renderHistory();
+      })
+    );
+  } else if (historyPeriodFilter !== 'ALL') {
+    chips.push(
+      createActiveFilterChip('Periodo', PERIOD_LABELS[historyPeriodFilter] || historyPeriodFilter, () => {
+        setHistoryPeriod('ALL');
+        historyVisibleLimit = HISTORY_PAGE_SIZE;
+        syncKpiActiveState();
+        syncAdminUrl();
+        renderHistory();
+      })
+    );
+  }
+
+  if (roomFilter !== 'ALL') {
+    chips.push(
+      createActiveFilterChip('Laboratorio', SHORT_ROOM_LABELS[roomFilter] || ROOM_NAMES[roomFilter] || roomFilter, () => {
+        $('historyRoomFilter').value = 'ALL';
+        historyVisibleLimit = HISTORY_PAGE_SIZE;
+        syncAdminUrl();
+        renderHistory();
+      })
+    );
+  }
+
+  if (filter !== 'ALL') {
+    chips.push(
+      createActiveFilterChip('Estado', HISTORY_FILTER_STATUS_LABELS[filter] || filter, () => {
+        $('statusFilter').value = 'ALL';
+        historyVisibleLimit = HISTORY_PAGE_SIZE;
+        syncKpiActiveState();
+        syncAdminUrl();
+        renderHistory();
+      })
+    );
+  }
+
+  if (query) {
+    const trimmed = query.length > 28 ? `${query.slice(0, 27)}…` : query;
+    chips.push(
+      createActiveFilterChip('Búsqueda', `«${trimmed}»`, () => {
+        $('historySearch').value = '';
+        historyVisibleLimit = HISTORY_PAGE_SIZE;
+        syncAdminUrl();
+        renderHistory();
+      })
+    );
+  }
+
+  wrap.hidden = chips.length === 0;
+  if (chips.length) {
+    wrap.append(...chips);
+  }
+}
+
+function createHistoryGroupDivider(label, count) {
+  const divider = document.createElement('div');
+  divider.className = 'admin-group-divider';
+  divider.setAttribute('role', 'presentation');
+  const title = document.createElement('span');
+  title.className = 'admin-group-divider-label';
+  title.textContent = label;
+  const badge = document.createElement('span');
+  badge.className = 'admin-group-divider-count';
+  badge.textContent = String(count);
+  divider.append(title, badge);
+  return divider;
+}
+
 function clearHistoryFilters() {
   $('statusFilter').value = 'ALL';
   $('historyRoomFilter').value = 'ALL';
-  $('historyPeriodFilter').value = 'ALL';
   $('historySearch').value = '';
+  setHistoryPeriod('ALL');
   historyVisibleLimit = HISTORY_PAGE_SIZE;
   syncKpiActiveState();
   syncAdminUrl();
@@ -2033,15 +2230,22 @@ function renderHistory() {
   box.replaceChildren();
   const filter = $('statusFilter').value;
   const roomFilter = $('historyRoomFilter').value;
-  const periodFilter = $('historyPeriodFilter').value;
-  const query = $('historySearch').value.trim().toLowerCase();
+  const rawQuery = $('historySearch').value.trim();
+  const exactDate = ISO_DATE_RE.test($('historyDateFilter')?.value || '')
+    ? $('historyDateFilter').value
+    : '';
+  const sortKey = $('historySortFilter')?.value || 'AGENDA';
   const today = formatMadridToday();
 
   const hasFilters =
-    filter !== 'ALL' || roomFilter !== 'ALL' || periodFilter !== 'ALL' || query.length > 0;
+    filter !== 'ALL' ||
+    roomFilter !== 'ALL' ||
+    historyPeriodFilter !== 'ALL' ||
+    Boolean(exactDate) ||
+    rawQuery.length > 0;
   $('clearHistoryFiltersBtn').hidden = !hasFilters;
 
-  const filtered = historyBookings.filter((b) => {
+  const baseMatches = historyBookings.filter((b) => {
     if (filter === 'MAIL_ERROR') {
       if (b.mail_status !== 'ERROR') return false;
     } else if (filter !== 'ALL' && b.status !== filter) {
@@ -2050,22 +2254,38 @@ function renderHistory() {
     if (roomFilter !== 'ALL' && getBookingRoomKey(b) !== roomFilter) {
       return false;
     }
-    if (periodFilter === 'TODAY' && b.booking_date !== today) return false;
-    if (periodFilter === 'UPCOMING' && b.booking_date < today) return false;
-    if (periodFilter === 'PAST' && b.booking_date >= today) return false;
-
-    if (!query) return true;
-    const reviewerEmail = String(b.reviewed_by || '').toLowerCase();
-    const reviewerName = staffDirectory[reviewerEmail] || '';
-    const haystack = `${b.requester_name} ${b.requester_email} ${b.purpose || ''} ${b.review_note || ''} ${reviewerEmail} ${reviewerName} ${formatBookingResourceLabel(b)}`.toLowerCase();
-    return haystack.includes(query);
+    return matchesHistorySearch(b, rawQuery, {
+      staffDirectory,
+      statusLabels: STATUS_LABELS,
+    });
   });
 
-  const ascending = periodFilter === 'TODAY' || periodFilter === 'UPCOMING';
-  filtered.sort((a, b) => {
-    const dir = ascending ? 1 : -1;
-    return dir * (a.booking_date.localeCompare(b.booking_date) || a.start_time.localeCompare(b.start_time));
+  const periodCounts = { ALL: baseMatches.length, TODAY: 0, NEXT_7: 0, UPCOMING: 0, PAST: 0 };
+  const next7End = addDays(today, 6);
+  for (const b of baseMatches) {
+    const d = String(b.booking_date || '');
+    if (d === today) periodCounts.TODAY++;
+    if (d >= today && d <= next7End) periodCounts.NEXT_7++;
+    if (d >= today) periodCounts.UPCOMING++;
+    else periodCounts.PAST++;
+  }
+  updateHistoryPeriodButtons(periodCounts);
+  renderActiveHistoryChips({
+    filter,
+    roomFilter,
+    exactDate,
+    query: rawQuery,
   });
+
+  const periodFiltered = baseMatches.filter((b) =>
+    matchesHistoryPeriod(b.booking_date, {
+      period: historyPeriodFilter,
+      todayIso: today,
+      exactDate,
+    })
+  );
+
+  const filtered = sortHistoryBookings(periodFiltered, sortKey, today);
 
   lastFilteredHistory = filtered;
   const list = filtered.slice(0, historyVisibleLimit);
@@ -2107,14 +2327,39 @@ function renderHistory() {
     renderEmpty(
       box,
       'No hay registros que coincidan',
-      'Prueba a cambiar los filtros de laboratorio, periodo o estado.',
+      'Prueba a cambiar los filtros de periodo, día, laboratorio o estado.',
       hasFilters ? 'Limpiar filtros' : '',
       hasFilters ? clearHistoryFilters : null
     );
     return;
   }
 
+  const showAgendaSections =
+    sortKey === 'AGENDA' &&
+    historyPeriodFilter === 'ALL' &&
+    !exactDate &&
+    list.some((b) => String(b.booking_date || '') >= today) &&
+    list.some((b) => String(b.booking_date || '') < today);
+  const upcomingFilteredCount = showAgendaSections
+    ? filtered.filter((b) => String(b.booking_date || '') >= today).length
+    : 0;
+  const pastFilteredCount = showAgendaSections ? filtered.length - upcomingFilteredCount : 0;
+  let currentSection = '';
+
   for (const b of list) {
+    if (showAgendaSections) {
+      const nextSection = String(b.booking_date || '') >= today ? 'upcoming' : 'past';
+      if (nextSection !== currentSection) {
+        currentSection = nextSection;
+        box.appendChild(
+          createHistoryGroupDivider(
+            nextSection === 'upcoming' ? 'Próximas y hoy' : 'Anteriores',
+            nextSection === 'upcoming' ? upcomingFilteredCount : pastFilteredCount
+          )
+        );
+      }
+    }
+
     const row = document.createElement('article');
     row.className = 'admin-row admin-row-history';
     row.dataset.bookingId = b.id;
@@ -3754,7 +3999,22 @@ for (const btn of document.querySelectorAll('[data-pending-room]')) {
   });
 }
 
-for (const id of ['statusFilter', 'historyRoomFilter', 'historyPeriodFilter']) {
+$('pendingSortFilter')?.addEventListener('change', () => {
+  syncAdminUrl();
+  renderPending();
+});
+
+for (const btn of document.querySelectorAll('[data-history-period]')) {
+  btn.addEventListener('click', () => {
+    setHistoryPeriod(btn.dataset.historyPeriod);
+    historyVisibleLimit = HISTORY_PAGE_SIZE;
+    syncKpiActiveState();
+    syncAdminUrl();
+    renderHistory();
+  });
+}
+
+for (const id of ['statusFilter', 'historyRoomFilter', 'historyDateFilter', 'historySortFilter']) {
   $(id)?.addEventListener('change', () => {
     historyVisibleLimit = HISTORY_PAGE_SIZE;
     syncKpiActiveState();
@@ -3973,19 +4233,25 @@ for (let i = 0; i < tabElements.length; i++) {
 $('kpiPendingBtn').addEventListener('click', () => selectTab('pending'));
 $('kpiTodayBtn').addEventListener('click', () => {
   $('statusFilter').value = 'APROBADA';
-  $('historyPeriodFilter').value = 'TODAY';
+  setHistoryPeriod('TODAY');
   $('historyRoomFilter').value = 'ALL';
   $('historySearch').value = '';
+  if ($('historySortFilter')) $('historySortFilter').value = 'AGENDA';
+  historyVisibleLimit = HISTORY_PAGE_SIZE;
   selectTab('history');
   renderHistory();
 });
 $('kpiMailErrBtn').addEventListener('click', () => {
-  $('statusFilter').value = 'MAIL_ERROR';
-  $('historyPeriodFilter').value = 'ALL';
-  $('historyRoomFilter').value = 'ALL';
-  $('historySearch').value = '';
-  selectTab('history');
-  renderHistory();
+  openHistoryMailErrors();
+});
+
+historyDatePicker = enhanceDateInput($('historyDateFilter'), {
+  markWeekends: true,
+  fullWidth: true,
+  placeholder: 'Cualquier día',
+  allowClear: true,
+  footerNote: 'Filtrar un día concreto',
+  getHolidays: () => activeHolidaysMap,
 });
 
 const blockDatePicker = enhanceDateInput($('blockDate'), {
