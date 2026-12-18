@@ -914,14 +914,25 @@ function updateRequestScheduleSummary() {
     : slot.end;
 
   $('requestSummaryDate').textContent = formatDateCompactEs(slot.date);
-  $('requestSummaryRange').textContent = `${slot.start} – ${endTime} (${hours} h)`;
+  $('requestSummaryRange').textContent = `${slot.start}–${endTime} (${hours} h)`;
 
+  const canPickSeats =
+    state.canRequestWholeRoom && isCapacityPool && slot.available.length > 1;
+  const capLabelEl = $('requestSummaryCapLabel');
+  if (capLabelEl) {
+    capLabelEl.textContent = isCapacityPool && !wholeRoom ? 'Disponibilidad' : 'Modalidad';
+  }
   const capEl = $('requestSummaryCapacity');
   capEl.replaceChildren();
   if (wholeRoom) {
-    capEl.textContent = 'Sala completa (10 plazas)';
+    capEl.textContent = 'Sala completa (10)';
+  } else if (isCapacityPool && canPickSeats) {
+    const free = document.createElement('span');
+    free.className = 'dialog-schedule-free';
+    free.textContent = `${slot.available.length}/10 libres`;
+    capEl.append(free);
   } else if (isCapacityPool) {
-    const main = document.createTextNode(`${seatCount} ${seatCount === 1 ? 'plaza' : 'plazas'} `);
+    const main = document.createTextNode('1 plaza ');
     const free = document.createElement('span');
     free.className = 'dialog-schedule-free';
     free.textContent = `(${slot.available.length}/10 libres)`;
@@ -1009,19 +1020,20 @@ function updateRequestMode() {
       : slot.available[0];
 
   if (meta) {
-    const img = $('requestSpaceImg');
-    img.src = meta.image;
-    img.width = meta.width;
-    img.height = meta.height;
-    img.alt = meta.alt;
     $('requestSpaceName').textContent = meta.name;
-    $('requestSpaceSummary').textContent = meta.summary;
+    const locEl = $('requestSpaceLocation');
+    if (locEl) {
+      locEl.textContent = meta.location || '';
+      locEl.hidden = !meta.location;
+    }
     $('submitRequest').textContent = 'Solicitar';
   }
 
-  $('purposeHint').textContent = wholeRoom || seatCount > 1
-    ? 'Asignatura o actividad del grupo.'
-    : 'Actividad, práctica o asignatura.';
+  if ($('purposeHint')) {
+    $('purposeHint').textContent = wholeRoom || seatCount > 1
+      ? 'Asignatura o actividad del grupo.'
+      : 'Actividad, práctica o asignatura.';
+  }
   $('purpose').placeholder =
     wholeRoom || seatCount > 1
       ? meta?.groupPlaceholder || meta?.placeholder || ''
@@ -1159,7 +1171,7 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
   if (shortNoticeBox && shortNoticeTitle && shortNoticeText) {
     const shortNotice = classifyShortNoticeBooking(slot.date, state.today || formatMadridToday());
     if (shortNotice) {
-      shortNoticeTitle.textContent = shortNotice.title;
+      shortNoticeTitle.textContent = `${shortNotice.title}. `;
       shortNoticeText.textContent = shortNotice.text;
       shortNoticeBox.hidden = false;
     } else {
@@ -1173,10 +1185,12 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
   if (!$('requestDialog').open) {
     $('requestDialog').showModal();
   }
+  const formBody = $('requestDialog').querySelector('.request-form-body');
+  if (formBody) formBody.scrollTop = 0;
   if (focusTarget === 'purpose') {
     $('purpose').focus();
   } else {
-    (canPickSeats ? $('seatCountInput') : $('duration')).focus();
+    $('duration').focus();
   }
 }
 

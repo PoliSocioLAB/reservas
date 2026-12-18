@@ -517,132 +517,138 @@
 
     <div id="requestComposer" class="request-composer">
       <section class="dialog-space" aria-label="Resumen del espacio y horario">
-      <div class="dialog-space-top">
-        <img id="requestSpaceImg" class="dialog-space-thumb" src="assets/space-radio.webp" width="958" height="1128" alt="">
-        <div class="dialog-space-copy">
-          <div class="dialog-space-row">
+        <div class="dialog-space-row">
+          <div class="dialog-space-id">
             <strong id="requestSpaceName" class="dialog-space-name"></strong>
-            <button id="switchSpaceInDialogBtn" type="button" class="dialog-switch-link">Cambiar espacio</button>
+            <span id="requestSpaceLocation" class="dialog-space-location"></span>
           </div>
-          <p id="requestSpaceSummary" class="dialog-space-summary"></p>
+          <button id="switchSpaceInDialogBtn" type="button" class="dialog-switch-link">Cambiar espacio</button>
         </div>
-      </div>
 
-      <dl id="requestMeta" class="dialog-schedule">
-        <div class="dialog-schedule-item">
-          <dt>Fecha</dt>
-          <dd id="requestSummaryDate"></dd>
-        </div>
-        <div class="dialog-schedule-item">
-          <dt>Horario</dt>
-          <dd id="requestSummaryRange"></dd>
-        </div>
-        <div class="dialog-schedule-item">
-          <dt>Modalidad</dt>
-          <dd id="requestSummaryCapacity"></dd>
-        </div>
-      </dl>
-    </section>
+        <dl id="requestMeta" class="dialog-schedule">
+          <div class="dialog-schedule-item">
+            <dt>Fecha</dt>
+            <dd id="requestSummaryDate"></dd>
+          </div>
+          <div class="dialog-schedule-item">
+            <dt>Horario</dt>
+            <dd id="requestSummaryRange"></dd>
+          </div>
+          <div class="dialog-schedule-item">
+            <dt id="requestSummaryCapLabel">Modalidad</dt>
+            <dd id="requestSummaryCapacity"></dd>
+          </div>
+        </dl>
+      </section>
 
-    <form id="requestForm" class="request-dialog-form" novalidate>
-      <div id="requestModeField" class="field" hidden>
-        <label id="seatStepperLabel" for="seatCountInput">Plazas a reservar</label>
-        <div class="seat-stepper" role="group" aria-labelledby="seatStepperLabel">
-          <div class="seat-stepper-group">
-            <button id="seatDecBtn" type="button" class="seat-stepper-btn" aria-label="Reducir número de plazas">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-            </button>
-            <div class="seat-stepper-readout">
-              <input id="seatCountInput" name="seat_count" type="number" inputmode="numeric" min="1" max="10" value="1" autocomplete="off" aria-describedby="seatStepperHint">
-              <span id="seatCountUnit" class="seat-stepper-unit">plaza</span>
+      <form id="requestForm" class="request-dialog-form" novalidate>
+        <div class="request-form-body">
+          <div id="requestControlsGrid" class="request-controls-grid">
+            <div class="field request-field-compact">
+              <div class="field-head request-field-head">
+                <label for="duration">Duración</label>
+              </div>
+              <span id="durationHint" class="visually-hidden">Solo se muestran horas seguidas disponibles.</span>
+              <select id="duration" name="duration" autocomplete="off" required aria-describedby="durationHint"></select>
             </div>
-            <button id="seatIncBtn" type="button" class="seat-stepper-btn" aria-label="Aumentar número de plazas">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19"/>
-                <line x1="5" y1="12" x2="19" y2="12"/>
-              </svg>
-            </button>
+
+            <div id="requestModeField" class="field request-field-compact" hidden>
+              <div class="field-head request-field-head">
+                <label id="seatStepperLabel" for="seatCountInput">Plazas</label>
+                <button id="seatWholeRoomBtn" type="button" class="seat-stepper-all" aria-pressed="false" hidden>Sala completa (10)</button>
+              </div>
+              <div class="seat-stepper" role="group" aria-labelledby="seatStepperLabel">
+                <div class="seat-stepper-group">
+                  <button id="seatDecBtn" type="button" class="seat-stepper-btn" aria-label="Reducir número de plazas">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                  <div class="seat-stepper-readout">
+                    <input id="seatCountInput" name="seat_count" type="number" inputmode="numeric" min="1" max="10" value="1" autocomplete="off" aria-describedby="seatStepperHint">
+                    <span id="seatCountUnit" class="seat-stepper-unit">plaza</span>
+                  </div>
+                  <button id="seatIncBtn" type="button" class="seat-stepper-btn" aria-label="Aumentar número de plazas">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                      <line x1="12" y1="5" x2="12" y2="19"/>
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <span id="seatStepperHint" class="visually-hidden"></span>
+            </div>
           </div>
-          <button id="seatWholeRoomBtn" type="button" class="seat-stepper-all" aria-pressed="false" hidden>Sala completa (10)</button>
-        </div>
-        <span id="seatStepperHint" class="hint hint-below"></span>
-      </div>
 
-      <div class="field">
-        <label for="duration">Duración</label>
-        <span id="durationHint" class="hint">Solo se muestran horas seguidas disponibles.</span>
-        <select id="duration" name="duration" autocomplete="off" required aria-describedby="durationHint"></select>
-      </div>
-
-      <div class="field field-purpose">
-        <div class="field-head">
-          <label for="purpose">Motivo o asignatura</label>
-          <span id="purposeCounter" class="char-counter">0 / 400</span>
-        </div>
-        <span id="purposeHint" class="hint">Actividad, práctica o asignatura.</span>
-        <textarea
-          id="purpose"
-          name="purpose"
-          autocomplete="off"
-          required
-          minlength="3"
-          maxlength="400"
-          placeholder="Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci…"
-          aria-describedby="purposeHint"
-          data-error="purposeError"
-        ></textarea>
-        <div id="purposeError" class="error-msg">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="10"/>
-            <line x1="12" y1="8" x2="12" y2="12"/>
-            <line x1="12" y1="16" x2="12.01" y2="16"/>
-          </svg>
-          <span>Escribe el motivo o la asignatura (mínimo 3 caracteres).</span>
-        </div>
-        <div id="purposeMismatch" class="dialog-mismatch" role="status" aria-live="polite" hidden>
-          <div class="dialog-mismatch-body">
-            <span class="dialog-mismatch-badge" aria-hidden="true">
-              <svg class="dialog-mismatch-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <div class="field field-purpose">
+            <div class="field-head">
+              <label for="purpose">Motivo o asignatura</label>
+              <span id="purposeCounter" class="char-counter">0 / 400</span>
+            </div>
+            <span id="purposeHint" class="visually-hidden">Actividad, práctica o asignatura.</span>
+            <textarea
+              id="purpose"
+              name="purpose"
+              rows="2"
+              autocomplete="off"
+              required
+              minlength="3"
+              maxlength="400"
+              placeholder="Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci…"
+              aria-describedby="purposeHint"
+              data-error="purposeError"
+            ></textarea>
+            <div id="purposeError" class="error-msg">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="12" cy="12" r="10"/>
                 <line x1="12" y1="8" x2="12" y2="12"/>
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
               </svg>
-            </span>
-            <p id="purposeMismatchText" class="dialog-mismatch-text"></p>
+              <span>Escribe el motivo o la asignatura (mínimo 3 caracteres).</span>
+            </div>
+            <div id="purposeMismatch" class="dialog-mismatch" role="status" aria-live="polite" hidden>
+              <div class="dialog-mismatch-body">
+                <span class="dialog-mismatch-badge" aria-hidden="true">
+                  <svg class="dialog-mismatch-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="8" x2="12" y2="12"/>
+                    <line x1="12" y1="16" x2="12.01" y2="16"/>
+                  </svg>
+                </span>
+                <p id="purposeMismatchText" class="dialog-mismatch-text"></p>
+              </div>
+              <button id="purposeMismatchSwitchBtn" type="button" class="dialog-mismatch-btn">
+                <span id="purposeMismatchSwitchLabel"></span>
+                <svg class="dialog-mismatch-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="5" y1="12" x2="19" y2="12"/>
+                  <polyline points="13 6 19 12 13 18"/>
+                </svg>
+              </button>
+            </div>
           </div>
-          <button id="purposeMismatchSwitchBtn" type="button" class="dialog-mismatch-btn">
-            <span id="purposeMismatchSwitchLabel"></span>
-            <svg class="dialog-mismatch-arrow" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="5" y1="12" x2="19" y2="12"/>
-              <polyline points="13 6 19 12 13 18"/>
-            </svg>
-          </button>
+
+          <div id="shortNoticeHint" class="dialog-short-notice" role="status" hidden>
+            <span class="dialog-short-notice-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+            </span>
+            <p class="dialog-short-notice-copy">
+              <strong id="shortNoticeHintTitle" class="dialog-short-notice-title"></strong>
+              <span id="shortNoticeHintText" class="dialog-short-notice-text"></span>
+            </p>
+          </div>
+
+          <p id="requestError" class="notice" role="alert" data-kind="error" hidden></p>
         </div>
-      </div>
 
-      <div id="shortNoticeHint" class="dialog-short-notice" role="status" hidden>
-        <span class="dialog-short-notice-badge" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
-            <line x1="12" y1="9" x2="12" y2="13"/>
-            <line x1="12" y1="17" x2="12.01" y2="17"/>
-          </svg>
-        </span>
-        <div class="dialog-short-notice-copy">
-          <strong id="shortNoticeHintTitle" class="dialog-short-notice-title"></strong>
-          <p id="shortNoticeHintText" class="dialog-short-notice-text"></p>
+        <div class="dialog-actions">
+          <button id="cancelRequest" type="button">Cancelar</button>
+          <button id="submitRequest" type="submit" class="primary">Solicitar</button>
         </div>
-      </div>
-
-      <p id="requestError" class="notice" role="alert" data-kind="error" hidden></p>
-
-      <div class="dialog-actions">
-        <button id="cancelRequest" type="button">Cancelar</button>
-        <button id="submitRequest" type="submit" class="primary">Solicitar</button>
-      </div>
-    </form>
+      </form>
     </div>
 
     <section id="requestReceipt" class="request-receipt" aria-label="Estado de la solicitud enviada" hidden>
