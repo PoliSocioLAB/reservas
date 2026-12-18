@@ -1819,7 +1819,7 @@ test('mejoras operativas del panel de gestión: conflictos con detalle, traducci
   const systemJs = fs.readFileSync(path.join(root, 'web/system-status.js'), 'utf8');
 
   assert.match(adminHtml, /id="adminHelpDialog"/);
-  assert.match(adminHtml, /id="cancelQuickChips"/);
+  assert.doesNotMatch(adminHtml, /id="cancelQuickChips"/);
   assert.match(adminHtml, /id="resendAllFailedBtn"/);
   assert.match(adminHtml, /id="blocksSubBlocksBtn"/);
   assert.match(adminHtml, /id="blockOverlapWarning"/);

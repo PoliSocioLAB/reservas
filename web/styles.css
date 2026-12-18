@@ -3856,29 +3856,6 @@ main {
   margin-block-start: 0.15rem;
 }
 
-.admin-note-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.admin-note-chip {
-  min-height: 2rem;
-  padding: 0.2rem 0.65rem;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface-tint);
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-
-.admin-note-chip:hover:not(:disabled) {
-  background: var(--brand-soft);
-  border-color: var(--brand-line);
-  color: var(--brand-ink);
-}
-
 .admin-decision-bar {
   grid-area: decide;
   display: flex;
@@ -5876,7 +5853,6 @@ dialog.request-dialog[open] {
   .filter-pill,
   .time-preset-btn,
   .admin-note-toggle,
-  .admin-note-chip,
   .admin-filter-chip,
   .admin-flag-link,
   .admin-mailto-btn,

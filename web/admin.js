@@ -109,23 +109,6 @@ const SECTION_TITLES = {
   system: 'Estado del sistema',
 };
 
-const QUICK_APPROVAL_NOTES = [
-  'Recoger llaves en conserjería 10 min antes.',
-  'Confirmada en el espacio más adecuado para la actividad.',
-];
-
-const QUICK_REJECT_REASONS = [
-  'Espacio ocupado en esa franja; solicita otro horario.',
-  'Mantenimiento técnico o docencia programada.',
-  'Actividad más adecuada para otro laboratorio.',
-];
-
-const QUICK_CANCEL_REASONS = [
-  'Incidencia técnica sobrevenida en el laboratorio.',
-  'Cambio de horario coordinado con el solicitante.',
-  'Necesidad docente prioritaria en la facultad.',
-];
-
 const ADMIN_TABS = [
   ['pending', 'tabPending', 'panelPending'],
   ['history', 'tabHistory', 'panelHistory'],
@@ -1617,23 +1600,6 @@ function openCancelDialog(booking, { mode = 'cancel', initialNote = '' } = {}) {
     ])
   );
 
-  const chipsBox = $('cancelQuickChips');
-  if (chipsBox) {
-    chipsBox.replaceChildren();
-    const presets = isReject ? QUICK_REJECT_REASONS : QUICK_CANCEL_REASONS;
-    for (const preset of presets) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'admin-note-chip';
-      chip.textContent = preset;
-      chip.addEventListener('click', () => {
-        reasonInput.value = preset;
-        reasonInput.focus();
-      });
-      chipsBox.appendChild(chip);
-    }
-  }
-
   return new Promise((resolve) => {
     const onClose = () => {
       const choice = dialog.returnValue;
@@ -2254,22 +2220,7 @@ function renderPending() {
       noteToggleBtn.textContent = hasVal ? 'Nota añadida' : noteDrawer.hidden ? '+ Nota' : 'Ocultar nota';
     });
 
-    const quickNoteChips = document.createElement('div');
-    quickNoteChips.className = 'admin-note-chips';
-    for (const preset of QUICK_APPROVAL_NOTES) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'admin-note-chip';
-      chip.textContent = preset;
-      chip.addEventListener('click', () => {
-        noteInput.value = preset;
-        noteToggleBtn.dataset.hasNote = 'true';
-        noteToggleBtn.textContent = 'Nota añadida';
-        noteInput.focus();
-      });
-      quickNoteChips.appendChild(chip);
-    }
-    noteDrawer.append(noteInput, quickNoteChips);
+    noteDrawer.append(noteInput);
 
     noteToggleBtn.addEventListener('click', () => {
       const opening = noteDrawer.hidden;
