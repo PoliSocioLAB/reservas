@@ -835,7 +835,11 @@ export function buildBookingsCsv(bookings, staffMap = {}, { emailMode = 'institu
   const lines = [header.map(escapeCsvCell).join(';')];
   for (const b of bookings || []) {
     const reviewerEmail = String(b.reviewed_by || '').trim().toLowerCase();
-    const reviewerLabel = reviewerEmail ? staffMap[reviewerEmail] || reviewerEmail : '';
+    const reviewerLabel = isBookingWithdrawnByRequester(b)
+      ? 'Retirada por el solicitante'
+      : reviewerEmail
+        ? staffMap[reviewerEmail] || reviewerEmail
+        : '';
     const displayEmail = resolvePreferredUgrEmail(b.requester_email, emailMode);
     lines.push(
       [
@@ -867,7 +871,8 @@ const REVIEW_STATUS_PREFIX = {
 
 export function formatReviewerAttribution(booking, staffMap = {}) {
   const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
-  if (!reviewerEmail) return '';
+  const withdrawnByRequester = isBookingWithdrawnByRequester(booking);
+  if (!reviewerEmail && !withdrawnByRequester) return '';
   let when = '';
   if (booking?.reviewed_at) {
     const parsed = new Date(booking.reviewed_at);
@@ -880,6 +885,9 @@ export function formatReviewerAttribution(booking, staffMap = {}) {
         minute: '2-digit',
       }).format(parsed);
     }
+  }
+  if (withdrawnByRequester) {
+    return when ? `Retirada por el solicitante el ${when}` : 'Retirada por el solicitante';
   }
   if (reviewerEmail === 'sistema') {
     const base = booking?.status === 'CADUCADA' ? 'Caducada automáticamente' : 'Gestionada automáticamente';
@@ -1144,8 +1152,9 @@ export function matchesHistorySearch(booking, query, { staffDirectory = {}, stat
   if (!tokens.length) return true;
 
   const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
-  const reviewerName =
-    reviewerEmail === 'sistema'
+  const reviewerName = isBookingWithdrawnByRequester(booking)
+    ? 'retirada por el solicitante'
+    : reviewerEmail === 'sistema'
       ? 'automática sistema'
       : staffDirectory[reviewerEmail] || '';
   const dateIso = String(booking?.booking_date || '');
@@ -1319,6 +1328,48 @@ export function getRecentExpiredBookings(
     .sort((a, b) => {
       const ta = Date.parse(a?.reviewed_at || a?.created_at || '') || 0;
       const tb = Date.parse(b?.reviewed_at || b?.created_at || '') || 0;
+      return tb - ta || cmpBookingSlotDesc(a, b);
+    });
+}
+
+export const WITHDRAWN_BY_REQUESTER_NOTE = 'Retirada por la persona solicitante';
+export const RECENT_WITHDRAWN_WINDOW_HOURS = 48;
+
+export function isBookingWithdrawnByRequester(booking) {
+  if (booking?.status !== 'CANCELADA') return false;
+  const note = String(booking?.review_note || '').trim();
+  if (note === WITHDRAWN_BY_REQUESTER_NOTE) return true;
+  const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
+  const requesterEmail = String(booking?.requester_email || '').trim().toLowerCase();
+  return Boolean(
+    reviewerEmail &&
+      requesterEmail &&
+      reviewerEmail === requesterEmail &&
+      booking?.mail_status === 'NO_APLICA' &&
+      !note
+  );
+}
+
+export function getRecentWithdrawnBookings(
+  bookings,
+  now = new Date(),
+  { windowHours = RECENT_WITHDRAWN_WINDOW_HOURS } = {}
+) {
+  const list = Array.isArray(bookings) ? bookings : [];
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(String(now || ''));
+  if (!Number.isFinite(nowMs)) return [];
+  const safeHours = Math.max(0, Number(windowHours) || 0);
+  const minMs = nowMs - safeHours * 3_600_000;
+  const maxMs = nowMs + 60_000;
+  return list
+    .filter((b) => {
+      if (!isBookingWithdrawnByRequester(b)) return false;
+      const reviewedMs = Date.parse(b?.reviewed_at || '');
+      return Number.isFinite(reviewedMs) && reviewedMs >= minMs && reviewedMs <= maxMs;
+    })
+    .sort((a, b) => {
+      const ta = Date.parse(a?.reviewed_at || '') || 0;
+      const tb = Date.parse(b?.reviewed_at || '') || 0;
       return tb - ta || cmpBookingSlotDesc(a, b);
     });
 }

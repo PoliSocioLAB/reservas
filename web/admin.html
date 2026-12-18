@@ -268,6 +268,24 @@
               </div>
             </aside>
 
+            <aside id="pendingWithdrawnNotice" class="admin-withdrawn-notice" aria-live="polite" hidden>
+              <span class="admin-withdrawn-notice-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <line x1="12" y1="16" x2="12" y2="12"/>
+                  <line x1="12" y1="8" x2="12.01" y2="8"/>
+                </svg>
+              </span>
+              <div class="admin-expired-notice-copy">
+                <strong id="pendingWithdrawnTitle"></strong>
+                <p id="pendingWithdrawnDetail"></p>
+              </div>
+              <div class="admin-expired-notice-actions">
+                <button id="pendingWithdrawnOpenBtn" type="button">Ver en historial</button>
+                <button id="pendingWithdrawnDismissBtn" type="button" class="admin-ghost-btn">Ocultar</button>
+              </div>
+            </aside>
+
             <div id="pendingToolbar" class="admin-pending-toolbar" hidden>
               <div class="admin-history-strip">
                 <div id="pendingRoomFilters" class="filter-pills" role="group" aria-label="Filtrar solicitudes pendientes por laboratorio">

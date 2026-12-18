@@ -42,6 +42,10 @@ import {
   RECENT_EXPIRED_WINDOW_DAYS,
   isRecentExpiredBooking,
   getRecentExpiredBookings,
+  WITHDRAWN_BY_REQUESTER_NOTE,
+  RECENT_WITHDRAWN_WINDOW_HOURS,
+  isBookingWithdrawnByRequester,
+  getRecentWithdrawnBookings,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -2220,4 +2224,84 @@ test('recuperación automática si se cierra o abandona la pantalla de acceso de
     assert.match(src, /createGoogleSignInGuard\(/, `${file} debe proteger el botón de acceso con Google`);
     assert.match(src, /consumeAbandonedGoogleSignIn\(/, `${file} debe detectar accesos abandonados`);
   }
+});
+
+test('retiradas de solicitudes pendientes por el solicitante: atribución, aviso 48h y enlace directo ?booking=', () => {
+  assert.equal(RECENT_WITHDRAWN_WINDOW_HOURS, 48);
+
+  const now = new Date('2026-12-18T21:30:00Z');
+  const recentWithdrawn = {
+    id: 'w-recent-1',
+    resource_id: 'RADIO',
+    booking_date: '2026-12-21',
+    start_time: '10:00:00',
+    end_time: '12:00:00',
+    status: 'CANCELADA',
+    requester_name: 'Carlos Mendoza',
+    requester_email: 'cmendoza@go.ugr.es',
+    reviewed_by: 'cmendoza@go.ugr.es',
+    reviewed_at: '2026-12-18T20:15:00Z',
+    review_note: WITHDRAWN_BY_REQUESTER_NOTE,
+    mail_status: 'NO_APLICA',
+    purpose: 'Grabación de podcast académico',
+  };
+  const oldWithdrawn = {
+    ...recentWithdrawn,
+    id: 'w-old-1',
+    reviewed_at: '2026-12-16T19:00:00Z', // > 48 h antes
+  };
+  const staffSelfCancel = {
+    ...recentWithdrawn,
+    id: 'staff-cancel-1',
+    requester_name: 'Jesús Martín',
+    requester_email: 'godoy@go.ugr.es',
+    reviewed_by: 'godoy@go.ugr.es',
+    review_note: 'Incidencia técnica sobrevenida en el laboratorio.',
+    mail_status: 'ENVIADO',
+  };
+  const staffCancelOther = {
+    ...recentWithdrawn,
+    id: 'staff-cancel-2',
+    reviewed_by: 'vcalero@ugr.es',
+    review_note: 'Cambio de horario coordinado con el solicitante.',
+    mail_status: 'ENVIADO',
+  };
+
+  assert.equal(isBookingWithdrawnByRequester(recentWithdrawn), true);
+  assert.equal(isBookingWithdrawnByRequester(oldWithdrawn), true);
+  assert.equal(isBookingWithdrawnByRequester(staffSelfCancel), false);
+  assert.equal(isBookingWithdrawnByRequester(staffCancelOther), false);
+  assert.equal(isBookingWithdrawnByRequester({ ...recentWithdrawn, status: 'PENDIENTE' }), false);
+
+  const recentList = getRecentWithdrawnBookings(
+    [oldWithdrawn, staffSelfCancel, staffCancelOther, recentWithdrawn],
+    now
+  );
+  assert.deepEqual(
+    recentList.map((b) => b.id),
+    ['w-recent-1']
+  );
+
+  // Atribución humana (nunca email crudo del estudiante), CSV y búsqueda
+  const attr = formatReviewerAttribution(recentWithdrawn, { 'vcalero@ugr.es': 'Virginia' });
+  assert.match(attr, /^Retirada por el solicitante el 18\/12, 21:15$/);
+  const csv = buildBookingsCsv([recentWithdrawn], {});
+  assert.match(csv, /;Retirada por el solicitante;NO_APLICA;/);
+  assert.equal(matchesHistorySearch(recentWithdrawn, 'retirada solicitante'), true);
+  assert.equal(matchesHistorySearch(staffCancelOther, 'retirada'), false);
+
+  // Contratos en admin.html, admin.js y notify-new-request/index.ts (y sin envío de correo extra en migración 032)
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  const notifyNewReq = fs.readFileSync(
+    path.join(root, 'supabase/functions/notify-new-request/index.ts'),
+    'utf8'
+  );
+  assert.match(adminHtml, /id="pendingWithdrawnNotice"/);
+  assert.match(adminHtml, /id="pendingWithdrawnOpenBtn"/);
+  assert.match(adminHtml, /id="pendingWithdrawnDismissBtn"/);
+  assert.match(adminJs, /SEEN_WITHDRAWN_STORAGE_KEY/);
+  assert.match(adminJs, /DEEP_LINK_BOOKING_STORAGE_KEY/);
+  assert.match(adminJs, /async function handleDeepLinkBooking\(/);
+  assert.match(notifyNewReq, /booking=\$\{encodeURIComponent\(booking\.id\)\}/);
 });

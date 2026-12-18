@@ -221,9 +221,10 @@ Deno.serve(async (req) => {
           ? resourceRel[0]?.label || booking.resource_id
           : resourceRel?.label || booking.resource_id;
 
+    const bookingAdminUrl = `${adminUrl}${adminUrl.includes('?') ? '&' : '?'}booking=${encodeURIComponent(booking.id)}`;
     const { subject, html, text } = buildStaffAlertEmail(
       { ...booking, resource_label: resourceLabel },
-      adminUrl
+      bookingAdminUrl
     );
 
     const requesterEmail = booking.requester_email.trim().toLowerCase();

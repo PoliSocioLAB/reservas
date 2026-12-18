@@ -37,6 +37,9 @@ import {
   sortPendingBookings,
   isRecentExpiredBooking,
   getRecentExpiredBookings,
+  WITHDRAWN_BY_REQUESTER_NOTE,
+  isBookingWithdrawnByRequester,
+  getRecentWithdrawnBookings,
   initOfflineBanner,
   initDialogLightDismissFallback,
   initAccessibleValidation,
@@ -166,8 +169,13 @@ const SHORT_ROOM_LABELS = {
   CUANTITATIVO: 'Cuantitativo',
 };
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SAFE_BOOKING_ID_RE = /^[a-z0-9_-]{1,64}$/i;
+const UUID_BOOKING_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL_MODE_STORAGE_KEY = 'polisociolab_admin_email_mode';
 const SEEN_EXPIRED_STORAGE_KEY = 'polisociolab_seen_expired_ids';
+const SEEN_WITHDRAWN_STORAGE_KEY = 'polisociolab_seen_withdrawn_ids';
+const DEEP_LINK_BOOKING_STORAGE_KEY = 'polisociolab_admin_deeplink_booking';
+const DEEP_LINK_MAX_AGE_MS = 15 * 60 * 1000;
 const VALID_EMAIL_MODES = ['institutional', 'google'];
 const HISTORY_PAGE_SIZE = 100;
 const APPROVAL_UNDO_MS = 4000;
@@ -200,6 +208,44 @@ let staffDirectory = {};
 let requesterAvatars = {};
 let bookingEditor = null;
 let historyDatePicker = null;
+let deepLinkBookingId = '';
+
+function savePendingDeepLinkBooking(bookingId) {
+  if (!SAFE_BOOKING_ID_RE.test(String(bookingId || ''))) return;
+  try {
+    window.sessionStorage?.setItem(
+      DEEP_LINK_BOOKING_STORAGE_KEY,
+      JSON.stringify({ id: String(bookingId), savedAt: Date.now() })
+    );
+  } catch {
+    // Almacenamiento restringido
+  }
+}
+
+function readPendingDeepLinkBooking() {
+  try {
+    const raw = window.sessionStorage?.getItem(DEEP_LINK_BOOKING_STORAGE_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    const id = typeof parsed?.id === 'string' ? parsed.id.trim() : '';
+    const savedAt = Number(parsed?.savedAt) || 0;
+    if (!SAFE_BOOKING_ID_RE.test(id) || Date.now() - savedAt > DEEP_LINK_MAX_AGE_MS) {
+      window.sessionStorage?.removeItem(DEEP_LINK_BOOKING_STORAGE_KEY);
+      return '';
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+function clearPendingDeepLinkBooking() {
+  try {
+    window.sessionStorage?.removeItem(DEEP_LINK_BOOKING_STORAGE_KEY);
+  } catch {
+    // Almacenamiento restringido
+  }
+}
 
 function setHistoryExactDate(dateIso = '') {
   const input = $('historyDateFilter');
@@ -910,6 +956,13 @@ function readInitialAdminParams() {
   const sort = params.get('sort');
   const psort = params.get('psort');
   const q = params.get('q');
+  const booking = (params.get('booking') || '').trim();
+  if (booking && SAFE_BOOKING_ID_RE.test(booking)) {
+    deepLinkBookingId = booking;
+    savePendingDeepLinkBooking(booking);
+  } else {
+    deepLinkBookingId = readPendingDeepLinkBooking();
+  }
   if (tab && VALID_TABS.includes(tab)) activeTab = tab;
   if (status && VALID_FILTERS.includes(status)) $('statusFilter').value = status;
   if (room && VALID_ROOMS.includes(room)) $('historyRoomFilter').value = room;
@@ -1421,6 +1474,98 @@ function openRecentExpiredInHistory() {
   renderHistory();
 }
 
+function readSeenWithdrawnIds() {
+  try {
+    const raw = window.localStorage?.getItem(SEEN_WITHDRAWN_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((id) => typeof id === 'string' && id)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function markRecentWithdrawnSeen(bookingsToMark, activeRecent = null) {
+  const recentPool = Array.isArray(activeRecent)
+    ? activeRecent
+    : getRecentWithdrawnBookings(historyBookings);
+  const activeIds = new Set(recentPool.map((b) => b?.id).filter(Boolean));
+  const next = new Set();
+  for (const id of readSeenWithdrawnIds()) {
+    if (activeIds.has(id)) next.add(id);
+  }
+  for (const b of bookingsToMark || []) {
+    if (b?.id) next.add(b.id);
+  }
+  try {
+    window.localStorage?.setItem(SEEN_WITHDRAWN_STORAGE_KEY, JSON.stringify([...next]));
+  } catch {
+    // Almacenamiento bloqueado en navegación privada estricta
+  }
+}
+
+function renderRecentWithdrawnNotice() {
+  const notice = $('pendingWithdrawnNotice');
+  if (!notice) return;
+  const recent = getRecentWithdrawnBookings(historyBookings);
+  const seen = readSeenWithdrawnIds();
+  const unseen = recent.filter((b) => b?.id && !seen.has(b.id));
+  if (!unseen.length) {
+    notice.hidden = true;
+    return;
+  }
+  const count = unseen.length;
+  if (count === 1) {
+    const w = unseen[0];
+    const when = formatCreatedShort(w.reviewed_at);
+    const requester = w.requester_name || 'La persona solicitante';
+    $('pendingWithdrawnTitle').textContent = `${requester} retiró su solicitud pendiente`;
+    $('pendingWithdrawnDetail').textContent =
+      `${formatBookingResourceLabel(w)}, ${formatDateShortEs(w.booking_date)} ` +
+      `(${shortTime(w.start_time)}–${shortTime(w.end_time)})` +
+      `${when ? `, retirada el ${when}` : ''}. No requiere ninguna acción.`;
+  } else {
+    const names = unseen
+      .slice(0, 2)
+      .map((b) => b.requester_name)
+      .filter(Boolean);
+    const namesText =
+      count === 2 && names.length === 2
+        ? `${names[0]} y ${names[1]}`
+        : names.length
+          ? `${names.join(', ')}${count > names.length ? ` y ${count - names.length} más` : ''}`
+          : '';
+    $('pendingWithdrawnTitle').textContent =
+      `${count} solicitudes pendientes retiradas por sus solicitantes`;
+    $('pendingWithdrawnDetail').textContent =
+      `${namesText ? `${namesText} las retiraron` : 'Fueron retiradas'} en las últimas 48 h. No requieren ninguna acción.`;
+  }
+  notice.hidden = false;
+}
+
+function openRecentWithdrawnInHistory() {
+  const recent = getRecentWithdrawnBookings(historyBookings);
+  const seen = readSeenWithdrawnIds();
+  const unseen = recent.filter((b) => b?.id && !seen.has(b.id));
+  const highlightTarget = unseen[0] || recent[0] || null;
+  markRecentWithdrawnSeen(recent, recent);
+  renderRecentWithdrawnNotice();
+  $('statusFilter').value = 'CANCELADA';
+  setHistoryPeriod('ALL');
+  $('historyRoomFilter').value = 'ALL';
+  $('historySearch').value = '';
+  if ($('historySortFilter')) $('historySortFilter').value = 'RECENT_REVIEW';
+  historyVisibleLimit = HISTORY_PAGE_SIZE;
+  selectTab('history');
+  renderHistory();
+  if (highlightTarget?.id && SAFE_BOOKING_ID_RE.test(highlightTarget.id)) {
+    const selector = `[data-booking-id="${highlightTarget.id}"]`;
+    const row = $('historyList')?.querySelector(selector);
+    scrollRowIntoViewIfNeeded(row);
+    flashRowHighlight($('historyList'), selector);
+  }
+}
+
 function updateKpis({ animate = false } = {}) {
   const today = formatMadridToday();
   const approvedToday = historyBookings.filter(
@@ -1440,6 +1585,7 @@ function updateKpis({ animate = false } = {}) {
   $('kpiMailErrBtn').dataset.tone = mailErrors > 0 ? 'error' : 'calm';
   syncKpiActiveState();
   renderRecentExpiredNotice();
+  renderRecentWithdrawnNotice();
 }
 
 async function sendNotification(bookingId) {
@@ -1621,7 +1767,8 @@ function formatCompactScheduleDate(isoDate, todayIso) {
 
 function formatReviewerCompact(booking, staffMap = {}) {
   const reviewerEmail = String(booking?.reviewed_by || '').trim().toLowerCase();
-  if (!reviewerEmail) return '';
+  const withdrawnByRequester = isBookingWithdrawnByRequester(booking);
+  if (!reviewerEmail && !withdrawnByRequester) return '';
   let when = '';
   if (booking?.reviewed_at) {
     const parsed = new Date(booking.reviewed_at);
@@ -1634,6 +1781,9 @@ function formatReviewerCompact(booking, staffMap = {}) {
         minute: '2-digit',
       }).format(parsed);
     }
+  }
+  if (withdrawnByRequester) {
+    return when ? `retirada por el solicitante, ${when}` : 'retirada por el solicitante';
   }
   if (reviewerEmail === 'sistema') {
     return when ? `automática, ${when}` : 'automática';
@@ -1749,6 +1899,8 @@ function buildBookingRowStatus(booking, { showMailException = false, isRecentExp
   if (isRecentExpired) {
     stateTag.dataset.recent = 'true';
     stateTag.textContent = 'Caducada reciente';
+  } else if (isBookingWithdrawnByRequester(booking)) {
+    stateTag.textContent = 'Retirada';
   } else {
     stateTag.textContent = STATUS_LABELS[booking.status] || booking.status;
   }
@@ -2660,7 +2812,13 @@ function renderHistory() {
 
     body.appendChild(metaLine);
 
-    if (b.review_note) {
+    const showHistoryNote =
+      Boolean(b.review_note) &&
+      !(
+        isBookingWithdrawnByRequester(b) &&
+        String(b.review_note).trim() === WITHDRAWN_BY_REQUESTER_NOTE
+      );
+    if (showHistoryNote) {
       const note = document.createElement('div');
       note.className = 'admin-staff-note';
       const iconWrap = document.createElement('span');
@@ -3401,6 +3559,97 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
     stamp.hidden = activeTab === 'system';
   }
   if (statusMessage) setStatus(statusMessage, statusKind);
+  if (deepLinkBookingId) {
+    await handleDeepLinkBooking();
+  }
+}
+
+function scrollRowIntoViewIfNeeded(row) {
+  if (!row || typeof row.getBoundingClientRect !== 'function') return;
+  const rect = row.getBoundingClientRect();
+  if (rect.top < 80 || rect.bottom > window.innerHeight) {
+    row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+async function handleDeepLinkBooking() {
+  const targetId = deepLinkBookingId;
+  deepLinkBookingId = '';
+  clearPendingDeepLinkBooking();
+  if (!targetId || !SAFE_BOOKING_ID_RE.test(targetId)) return;
+
+  let pendingMatch = pendingBookings.find((b) => b?.id === targetId) || null;
+  let historyMatch = pendingMatch ? null : historyBookings.find((b) => b?.id === targetId) || null;
+
+  if (!pendingMatch && !historyMatch && supabase && UUID_BOOKING_ID_RE.test(targetId)) {
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('id', targetId)
+      .maybeSingle();
+    if (!error && data?.id) {
+      if (data.status === 'PENDIENTE') {
+        pendingBookings = [data, ...pendingBookings];
+        pendingMatch = data;
+      } else {
+        historyBookings = [data, ...historyBookings];
+        historyMatch = data;
+      }
+      updateKpis();
+    }
+  }
+
+  if (pendingMatch) {
+    pendingRoomFilter = 'ALL';
+    selectTab('pending');
+    renderPending();
+    const selector = `[data-booking-id="${pendingMatch.id}"]`;
+    const row = $('pendingList')?.querySelector(selector);
+    scrollRowIntoViewIfNeeded(row);
+    flashRowHighlight($('pendingList'), selector);
+    return;
+  }
+
+  if (historyMatch) {
+    const label = formatBookingResourceLabel(historyMatch);
+    const dateLabel = formatDateShortEs(historyMatch.booking_date);
+    const slotLabel = `${shortTime(historyMatch.start_time)}–${shortTime(historyMatch.end_time)}`;
+    const requester = historyMatch.requester_name || 'la persona solicitante';
+    if (isBookingWithdrawnByRequester(historyMatch)) {
+      const when = formatCreatedShort(historyMatch.reviewed_at);
+      markRecentWithdrawnSeen([historyMatch]);
+      renderRecentWithdrawnNotice();
+      setStatus(
+        `La solicitud de ${requester} (${label}, ${dateLabel}, ${slotLabel}) fue retirada por el solicitante${when ? ` el ${when}` : ''}. No requiere ninguna acción.`,
+        'info'
+      );
+    } else {
+      const detail =
+        formatReviewerAttribution(historyMatch, staffDirectory) ||
+        STATUS_LABELS[historyMatch.status] ||
+        historyMatch.status;
+      setStatus(
+        `La solicitud de ${requester} (${label}, ${dateLabel}, ${slotLabel}) ya está resuelta (${detail}).`,
+        'info'
+      );
+    }
+    $('statusFilter').value = 'ALL';
+    $('historyRoomFilter').value = getBookingRoomKey(historyMatch);
+    historyPeriodFilter = 'ALL';
+    setHistoryExactDate(historyMatch.booking_date);
+    updateHistoryPeriodButtons();
+    $('historySearch').value = '';
+    historyVisibleLimit = HISTORY_PAGE_SIZE;
+    selectTab('history');
+    renderHistory();
+    const selector = `[data-booking-id="${historyMatch.id}"]`;
+    const row = $('historyList')?.querySelector(selector);
+    scrollRowIntoViewIfNeeded(row);
+    flashRowHighlight($('historyList'), selector);
+    return;
+  }
+
+  setStatus('No se ha encontrado la solicitud indicada en el enlace.', 'info');
 }
 
 async function checkSession() {
@@ -4318,6 +4567,16 @@ $('pendingExpiredDismissBtn')?.addEventListener('click', () => {
   const recent = getRecentExpiredBookings(historyBookings, formatMadridToday());
   markRecentExpiredSeen(recent);
   renderRecentExpiredNotice();
+});
+
+$('pendingWithdrawnOpenBtn')?.addEventListener('click', () => {
+  openRecentWithdrawnInHistory();
+});
+
+$('pendingWithdrawnDismissBtn')?.addEventListener('click', () => {
+  const recent = getRecentWithdrawnBookings(historyBookings);
+  markRecentWithdrawnSeen(recent, recent);
+  renderRecentWithdrawnNotice();
 });
 
 $('historyRecentExpiredBtn')?.addEventListener('click', () => {

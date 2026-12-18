@@ -2946,6 +2946,34 @@ main {
   color: var(--ink);
 }
 
+.admin-withdrawn-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 0.9rem;
+  margin-bottom: 0.85rem;
+  padding: 0.7rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface-tint);
+}
+
+.admin-withdrawn-notice[hidden] {
+  display: none;
+}
+
+.admin-withdrawn-notice-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.admin-withdrawn-notice .admin-expired-notice-actions .admin-ghost-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
 .admin-expired-pill:not([aria-pressed="true"]) {
   border-color: var(--warn-line);
   background: var(--warn-bg);
