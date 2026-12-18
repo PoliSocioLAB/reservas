@@ -102,23 +102,11 @@ const HOLIDAY_SCOPE_LABELS = {
   FACULTAD: 'Facultad',
 };
 
-const SECTION_COPY = {
-  pending: {
-    title: 'Solicitudes pendientes',
-    sub: 'Resuelve solicitudes con aviso automático y comprobación de solapes.',
-  },
-  history: {
-    title: 'Agenda e historial',
-    sub: 'Consulta, filtra, exporta o gestiona reservas resueltas y avisos.',
-  },
-  blocks: {
-    title: 'Bloqueos y festivos',
-    sub: 'Gestiona cierres por mantenimiento, docencia y festivos.',
-  },
-  system: {
-    title: 'Estado del sistema',
-    sub: 'Ocupación actual de espacios, cuota de correo y base de datos.',
-  },
+const SECTION_TITLES = {
+  pending: 'Solicitudes pendientes',
+  history: 'Agenda e historial',
+  blocks: 'Bloqueos y festivos',
+  system: 'Estado del sistema',
 };
 
 const QUICK_APPROVAL_NOTES = [
@@ -1410,16 +1398,12 @@ function selectTab(active, { focusTab = false } = {}) {
       if (focusTab) tabEl.focus();
     }
   }
-  $('adminSectionTitle').textContent = SECTION_COPY[active].title;
-  $('adminSectionSub').textContent = SECTION_COPY[active].sub;
+  $('adminSectionTitle').textContent = SECTION_TITLES[active];
   const newBookingBtn = $('adminNewBookingBtn');
   if (newBookingBtn) {
     const onBookingTab = active === 'pending' || active === 'history';
     newBookingBtn.classList.toggle('primary', onBookingTab);
     newBookingBtn.hidden = active === 'system';
-  }
-  if ($('lastUpdatedLabel')) {
-    $('lastUpdatedLabel').hidden = active === 'system' || !$('lastUpdatedLabel').textContent;
   }
   syncKpiActiveState();
   syncAdminUrl();
@@ -3554,10 +3538,11 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
   renderHistory();
   await Promise.all([renderBlocks(), renderHolidays()]);
 
-  const stamp = $('lastUpdatedLabel');
-  if (stamp) {
-    stamp.textContent = `Actualizado a las ${madridClock.format(new Date())}`;
-    stamp.hidden = activeTab === 'system';
+  const refreshBtn = $('refreshAll');
+  if (refreshBtn) {
+    const updatedText = `Actualizado a las ${madridClock.format(new Date())}`;
+    refreshBtn.title = updatedText;
+    refreshBtn.setAttribute('aria-label', `Actualizar (${updatedText.toLowerCase()})`);
   }
   if (statusMessage) setStatus(statusMessage, statusKind);
   if (deepLinkBookingId) {

@@ -2743,28 +2743,18 @@ main {
 /* ==========================================================================
    Panel de gestión (admin.html)
    ========================================================================== */
-.admin-updated-label {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
 #adminPanel .work-main-inner {
   gap: 0.9rem;
 }
 
 #adminPanel .work-header {
-  padding-bottom: 0.75rem;
+  align-items: center;
+  padding-bottom: 0.7rem;
   gap: 0.65rem 1.25rem;
 }
 
 #adminPanel .work-header-copy h1 {
   font-size: 1.625rem;
-}
-
-#adminPanel .work-header-sub {
-  font-size: 0.875rem;
 }
 
 .admin-mail-alert {
