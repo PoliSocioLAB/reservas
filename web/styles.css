@@ -7668,7 +7668,7 @@ body.calendar-page {
     animation: admin-row-shake 340ms ease-out;
   }
 
-  .kpi-value[data-bump="true"],
+  .kpi-btn strong[data-bump="true"],
   .room-tab-count[data-bump="true"] {
     animation: admin-counter-bump 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
