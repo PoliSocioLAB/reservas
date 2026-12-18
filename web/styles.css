@@ -2796,6 +2796,59 @@ main {
   margin-bottom: 0.45rem;
 }
 
+.admin-pending-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.admin-email-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.admin-email-mode-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.admin-email-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--surface-tint);
+  gap: 2px;
+}
+
+.admin-email-mode-btn {
+  min-height: 1.85rem;
+  padding: 0.15rem 0.55rem;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78125rem;
+  font-weight: 650;
+}
+
+.admin-email-mode-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.admin-email-mode-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px light-dark(rgba(23, 27, 32, 0.08), rgba(0, 0, 0, 0.35));
+}
+
 .admin-inline-sort {
   display: inline-flex;
   align-items: center;
@@ -3291,6 +3344,39 @@ main {
   opacity: 1;
 }
 
+.admin-email-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-email-address {
+  overflow-wrap: anywhere;
+}
+
+.admin-email-switch {
+  min-height: 1.55rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-tint);
+  color: var(--muted);
+  font-size: 0.71875rem;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.admin-email-switch:hover:not(:disabled) {
+  background: var(--brand-soft);
+  border-color: var(--brand-line);
+  color: var(--brand-ink);
+}
+
 .admin-email-copied {
   font-size: 0.75rem;
   font-weight: 700;
@@ -3354,6 +3440,30 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 0.45rem;
+}
+
+.admin-decision-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.admin-mailto-btn {
+  min-height: 2.125rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line);
+  gap: 0.35rem;
+}
+
+.admin-mailto-btn:hover {
+  background: var(--surface-tint);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .admin-note-toggle {
@@ -3534,6 +3644,7 @@ main {
 
 @media (pointer: fine) {
   .admin-row-actions button,
+  .admin-row-actions .admin-mailto-btn,
   .admin-decision-bar .admin-actions button {
     min-height: 2.125rem;
     padding: 0.3rem 0.7rem;
@@ -5242,6 +5353,9 @@ dialog.request-dialog {
   .admin-note-chip,
   .admin-filter-chip,
   .admin-flag-link,
+  .admin-mailto-btn,
+  .admin-row-actions .admin-mailto-btn,
+  .admin-email-mode-btn,
   .admin-row-actions button,
   .admin-decision-bar .admin-actions button,
   .admin-email-copy,
@@ -5249,6 +5363,13 @@ dialog.request-dialog {
   .toast-close,
   .toast-action-btn {
     min-height: 2.75rem;
+  }
+
+  .admin-email-group .admin-email-switch {
+    min-height: 2.25rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.78125rem;
   }
 
   .dialog-close,
@@ -8292,6 +8413,8 @@ body.calendar-page {
 
 @media (pointer: coarse) {
   .admin-email-copy,
+  .admin-email-mode-btn,
+  .admin-mailto-btn,
   .admin-suggest-link,
   .admin-filter-chip,
   .admin-inline-sort select,

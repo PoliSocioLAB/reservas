@@ -6,6 +6,9 @@ import {
   isPooledRoom,
   isValidUgrEmail,
   isValidGoUgrEmail,
+  getUgrEmailPair,
+  resolvePreferredUgrEmail,
+  buildStaffBookingMailto,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
   sanitizeGoogleAvatarUrl,
@@ -158,14 +161,26 @@ const SHORT_ROOM_LABELS = {
   CUANTITATIVO: 'Cuantitativo',
 };
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const EMAIL_MODE_STORAGE_KEY = 'polisociolab_admin_email_mode';
+const VALID_EMAIL_MODES = ['institutional', 'google'];
 const HISTORY_PAGE_SIZE = 100;
 const APPROVAL_UNDO_MS = 4000;
 const STALE_TAB_REFRESH_MS = 180_000;
+
+function readStoredEmailMode() {
+  try {
+    const stored = window.localStorage?.getItem(EMAIL_MODE_STORAGE_KEY);
+    return VALID_EMAIL_MODES.includes(stored) ? stored : 'institutional';
+  } catch {
+    return 'institutional';
+  }
+}
 
 let activeTab = 'pending';
 let blocksSubView = 'blocks';
 let pendingRoomFilter = 'ALL';
 let historyPeriodFilter = 'ALL';
+let preferredEmailMode = readStoredEmailMode();
 let pendingBookings = [];
 let historyBookings = [];
 let lastFilteredHistory = [];
@@ -1114,15 +1129,140 @@ function createNameCopyButton(name) {
   });
 }
 
+function syncEmailModeButtons() {
+  for (const btn of document.querySelectorAll('[data-email-mode]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.emailMode === preferredEmailMode ? 'true' : 'false');
+  }
+}
+
+function setPreferredEmailMode(mode) {
+  const next = VALID_EMAIL_MODES.includes(mode) ? mode : 'institutional';
+  if (next === preferredEmailMode) return;
+  preferredEmailMode = next;
+  try {
+    window.localStorage?.setItem(EMAIL_MODE_STORAGE_KEY, next);
+  } catch {
+    // Almacenamiento bloqueado en navegación privada estricta
+  }
+  syncEmailModeButtons();
+  renderPending();
+  renderHistory();
+}
+
 function createEmailCopyButton(email) {
-  return createInlineCopyButton({
-    value: email,
-    textClass: 'admin-email-address',
-    buttonClass: 'admin-email-copy',
-    title: 'Haz clic para copiar el correo',
-    ariaLabel: `Copiar correo ${email}`,
-    fallbackPrefix: 'Correo del solicitante',
+  const pair = getUgrEmailPair(email);
+  let activeMode =
+    preferredEmailMode === 'google' && pair.google
+      ? 'google'
+      : pair.institutional
+        ? 'institutional'
+        : 'google';
+  let currentEmail = resolvePreferredUgrEmail(email, activeMode);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'admin-email-copy';
+
+  const label = document.createElement('span');
+  label.className = 'admin-email-address';
+
+  const iconSlot = document.createElement('span');
+  iconSlot.className = 'admin-email-icon';
+  iconSlot.appendChild(createCopyIcon(false));
+
+  const feedback = document.createElement('span');
+  feedback.className = 'admin-email-copied';
+  feedback.textContent = 'Copiado';
+  feedback.hidden = true;
+
+  btn.append(label, iconSlot, feedback);
+
+  const syncCopyBtn = () => {
+    currentEmail = resolvePreferredUgrEmail(email, activeMode);
+    label.textContent = currentEmail;
+    const modeLabel = activeMode === 'google' ? 'de Google' : 'institucional';
+    btn.title = `Haz clic para copiar el correo ${modeLabel}`;
+    btn.setAttribute('aria-label', `Copiar correo ${modeLabel} ${currentEmail}`);
+  };
+  syncCopyBtn();
+
+  let resetTimer;
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(currentEmail);
+      clearTimeout(resetTimer);
+      btn.dataset.copied = 'true';
+      iconSlot.replaceChildren(createCopyIcon(true));
+      feedback.hidden = false;
+      announceScreenReader('Correo del solicitante copiado al portapapeles.');
+      resetTimer = setTimeout(() => {
+        delete btn.dataset.copied;
+        iconSlot.replaceChildren(createCopyIcon(false));
+        feedback.hidden = true;
+      }, 1600);
+    } catch {
+      showToast(`Correo del solicitante: ${currentEmail}`, { kind: 'info' });
+    }
   });
+
+  if (!pair.hasPair) return btn;
+
+  const group = document.createElement('span');
+  group.className = 'admin-email-group';
+
+  const switchBtn = document.createElement('button');
+  switchBtn.type = 'button';
+  switchBtn.className = 'admin-email-switch';
+
+  const syncSwitchBtn = () => {
+    const showingGoogle = activeMode === 'google';
+    const nextEmail = showingGoogle ? pair.institutional : pair.google;
+    const instShort = pair.institutional.endsWith('@correo.ugr.es') ? '@correo' : '@ugr';
+    switchBtn.textContent = showingGoogle ? instShort : '@go';
+    switchBtn.title = showingGoogle
+      ? `Cambiar a institucional: ${nextEmail}`
+      : `Cambiar a Google: ${nextEmail}`;
+    switchBtn.setAttribute(
+      'aria-label',
+      showingGoogle
+        ? `Cambiar a correo institucional ${nextEmail}`
+        : `Cambiar a correo de Google ${nextEmail}`
+    );
+  };
+  syncSwitchBtn();
+
+  switchBtn.addEventListener('click', () => {
+    activeMode = activeMode === 'google' ? 'institutional' : 'google';
+    clearTimeout(resetTimer);
+    delete btn.dataset.copied;
+    iconSlot.replaceChildren(createCopyIcon(false));
+    feedback.hidden = true;
+    syncCopyBtn();
+    syncSwitchBtn();
+  });
+
+  group.append(btn, switchBtn);
+  return group;
+}
+
+function createBookingMailtoLink(booking) {
+  const href = buildStaffBookingMailto(booking);
+  if (!href) return null;
+  const pair = getUgrEmailPair(booking?.requester_email);
+  const link = document.createElement('a');
+  link.className = 'btn admin-mailto-btn';
+  link.href = href;
+  link.title = pair.hasPair
+    ? `Escribir a ambos correos: ${pair.institutional} y ${pair.google}`
+    : `Escribir a ${pair.all[0]}`;
+  link.setAttribute(
+    'aria-label',
+    pair.hasPair
+      ? `Escribir a ${booking.requester_name || 'solicitante'} en ambos correos (${pair.institutional} y ${pair.google})`
+      : `Escribir a ${booking.requester_name || 'solicitante'} (${pair.all[0]})`
+  );
+  link.append(createMailSentIcon(), document.createTextNode('Escribir'));
+  return link;
 }
 
 function createAlertIcon() {
@@ -1269,11 +1409,12 @@ function openCancelDialog(booking, { mode = 'cancel', initialNote = '' } = {}) {
   }
 
   const meta = $('cancelMeta');
+  const displayEmail = resolvePreferredUgrEmail(booking.requester_email, preferredEmailMode);
   meta.replaceChildren(
     createSummaryList([
       ['Espacio', formatBookingResourceLabel(booking)],
       ['Fecha y horario', `${formatDateShortEs(booking.booking_date)}, ${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`],
-      ['Solicitante', `${booking.requester_name} (${booking.requester_email})`],
+      ['Solicitante', displayEmail ? `${booking.requester_name} (${displayEmail})` : booking.requester_name],
     ])
   );
 
@@ -2040,8 +2181,14 @@ function renderPending() {
       noteInput.value = confirmedNote;
       await handleDecision('RECHAZADA', confirmedNote);
     });
+    const decisionTools = document.createElement('div');
+    decisionTools.className = 'admin-decision-tools';
+    decisionTools.appendChild(noteToggleBtn);
+    const pendingMailto = createBookingMailtoLink(b);
+    if (pendingMailto) decisionTools.appendChild(pendingMailto);
+
     actions.append(approveBtn, reassignBtn, rejectBtn);
-    decisionMain.append(noteToggleBtn, actions);
+    decisionMain.append(decisionTools, actions);
     decisionBar.append(decisionMain, noteDrawer);
 
     row.append(when, body, status, decisionBar);
@@ -2434,6 +2581,9 @@ function renderHistory() {
         b.booking_date + b.start_time < nextHistoryBooking.booking_date + nextHistoryBooking.start_time)) {
       nextHistoryBooking = b;
     }
+
+    const historyMailto = createBookingMailtoLink(b);
+    if (historyMailto) actions.appendChild(historyMailto);
 
     if (
       !inFlightMailIds.has(b.id) &&
@@ -3999,6 +4149,13 @@ for (const btn of document.querySelectorAll('[data-pending-room]')) {
   });
 }
 
+for (const btn of document.querySelectorAll('[data-email-mode]')) {
+  btn.addEventListener('click', () => {
+    setPreferredEmailMode(btn.dataset.emailMode);
+  });
+}
+syncEmailModeButtons();
+
 $('pendingSortFilter')?.addEventListener('change', () => {
   syncAdminUrl();
   renderPending();
@@ -4193,7 +4350,9 @@ $('clearHistoryFiltersBtn')?.addEventListener('click', clearHistoryFilters);
 
 $('exportHistoryBtn')?.addEventListener('click', () => {
   if (!lastFilteredHistory.length) return;
-  const csv = buildBookingsCsv(lastFilteredHistory, staffDirectory);
+  const csv = buildBookingsCsv(lastFilteredHistory, staffDirectory, {
+    emailMode: preferredEmailMode,
+  });
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

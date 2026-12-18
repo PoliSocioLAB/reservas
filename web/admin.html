@@ -271,7 +271,16 @@
                   </select>
                 </label>
               </div>
-              <span id="pendingSummary" class="admin-results-count" aria-live="polite"></span>
+              <div class="admin-pending-summary-row">
+                <span id="pendingSummary" class="admin-results-count" aria-live="polite"></span>
+                <div class="admin-email-mode" role="group" aria-label="Formato de correo a mostrar y copiar">
+                  <span class="admin-email-mode-label">Correo</span>
+                  <div class="admin-email-mode-switch">
+                    <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
+                    <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div id="pendingList" class="sheet">
@@ -350,6 +359,13 @@
             <div class="admin-subbar">
               <span id="historySummary" class="admin-results-count" aria-live="polite"></span>
               <div class="admin-subbar-actions">
+                <div class="admin-email-mode" role="group" aria-label="Formato de correo a mostrar y copiar">
+                  <span class="admin-email-mode-label">Correo</span>
+                  <div class="admin-email-mode-switch">
+                    <button type="button" class="admin-email-mode-btn" data-email-mode="institutional" aria-pressed="true">Institucional</button>
+                    <button type="button" class="admin-email-mode-btn" data-email-mode="google" aria-pressed="false">Google</button>
+                  </div>
+                </div>
                 <button id="historyMailErrorOnlyBtn" type="button" class="filter-pill" aria-pressed="false" hidden>Solo errores de correo</button>
                 <button id="resendAllFailedBtn" type="button" class="primary" hidden>Reenviar todos</button>
                 <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn" hidden>Limpiar filtros</button>

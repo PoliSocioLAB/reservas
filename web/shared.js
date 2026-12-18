@@ -69,6 +69,69 @@ export function getAlternativeUgrEmail(email) {
   return `${local}@ugr.es`;
 }
 
+export function getUgrEmailPair(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) {
+    return { raw: '', institutional: '', google: '', all: [], hasPair: false };
+  }
+
+  let institutional = '';
+  let google = '';
+
+  if (/^[a-z0-9][a-z0-9._+-]{0,63}@go\.ugr\.es$/.test(clean)) {
+    google = clean;
+    institutional = getAlternativeUgrEmail(clean);
+  } else {
+    const studentMatch = clean.match(/^([a-z0-9][a-z0-9._+-]{0,63})@correo\.ugr\.es$/);
+    if (studentMatch) {
+      institutional = clean;
+      const local = studentMatch[1];
+      if (!local.startsWith('e.') && local.length <= 62) {
+        google = `e.${local}@go.ugr.es`;
+      }
+    } else {
+      const staffMatch = clean.match(/^([a-z0-9][a-z0-9._+-]{0,63})@ugr\.es$/);
+      if (staffMatch) {
+        institutional = clean;
+        google = `${staffMatch[1]}@go.ugr.es`;
+      } else {
+        institutional = clean;
+      }
+    }
+  }
+
+  const all = [institutional, google].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
+  return {
+    raw: clean,
+    institutional,
+    google,
+    all,
+    hasPair: Boolean(institutional && google && institutional !== google),
+  };
+}
+
+export function resolvePreferredUgrEmail(email, mode = 'institutional') {
+  const pair = getUgrEmailPair(email);
+  if (mode === 'google') return pair.google || pair.institutional || pair.raw;
+  return pair.institutional || pair.google || pair.raw;
+}
+
+export function buildStaffBookingMailto(booking) {
+  const pair = getUgrEmailPair(booking?.requester_email);
+  if (!pair.all.length) return '';
+  const label = formatBookingResourceLabel(booking);
+  const dateIso = String(booking?.booking_date || '');
+  const dateShort = /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatDateShortEs(dateIso) : '';
+  const start = String(booking?.start_time || '').slice(0, 5);
+  const end = String(booking?.end_time || '').slice(0, 5);
+  const timeRange = start && end ? `${start}–${end}` : '';
+  const slot = [dateShort, timeRange].filter(Boolean).join(', ');
+  const subject = slot
+    ? `PoliSocioLAB: ${label || 'Reserva'} (${slot})`
+    : `PoliSocioLAB: ${label || 'Reserva'}`;
+  return `mailto:${pair.all.join(',')}?subject=${encodeURIComponent(subject)}`;
+}
+
 function getGoogleIdentityData(user) {
   const identities = Array.isArray(user?.identities) ? user.identities : [];
   const google = identities.find((i) => i?.provider === 'google');
@@ -755,7 +818,7 @@ function escapeCsvCell(value) {
   return str;
 }
 
-export function buildBookingsCsv(bookings, staffMap = {}) {
+export function buildBookingsCsv(bookings, staffMap = {}, { emailMode = 'institutional' } = {}) {
   const header = [
     'Fecha',
     'Inicio',
@@ -773,6 +836,7 @@ export function buildBookingsCsv(bookings, staffMap = {}) {
   for (const b of bookings || []) {
     const reviewerEmail = String(b.reviewed_by || '').trim().toLowerCase();
     const reviewerLabel = reviewerEmail ? staffMap[reviewerEmail] || reviewerEmail : '';
+    const displayEmail = resolvePreferredUgrEmail(b.requester_email, emailMode);
     lines.push(
       [
         formatDateShortEs(b.booking_date),
@@ -783,7 +847,7 @@ export function buildBookingsCsv(bookings, staffMap = {}) {
         reviewerLabel,
         b.mail_status || '',
         b.requester_name || '',
-        b.requester_email || '',
+        displayEmail || '',
         b.purpose || '',
         b.review_note || '',
       ]
@@ -1088,10 +1152,13 @@ export function matchesHistorySearch(booking, query, { staffDirectory = {}, stat
   const dateShort = /^\d{4}-\d{2}-\d{2}$/.test(dateIso) ? formatDateShortEs(dateIso) : '';
   const statusLabel = statusLabels[booking?.status] || booking?.status || '';
 
+  const emailPair = getUgrEmailPair(booking?.requester_email);
   const haystack = normalizeSearchText(
     [
       booking?.requester_name,
       booking?.requester_email,
+      emailPair.institutional,
+      emailPair.google,
       booking?.purpose,
       booking?.review_note,
       reviewerEmail,

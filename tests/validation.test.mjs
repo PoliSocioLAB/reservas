@@ -5,6 +5,9 @@ import path from 'node:path';
 import {
   isValidUgrEmail,
   isValidGoUgrEmail,
+  getUgrEmailPair,
+  resolvePreferredUgrEmail,
+  buildStaffBookingMailto,
   getGoogleIdentityDisplayName,
   getSafeGoogleAvatarUrl,
   sanitizeGoogleAvatarUrl,
@@ -1934,4 +1937,84 @@ test('filtros avanzados y ordenación inteligente en Agenda e historial y Pendie
   assert.match(adminJs, /matchesHistorySearch\(/);
   assert.match(adminJs, /allowClear:\s*true/);
   assert.match(pickerJs, /cal-clear-btn/);
+});
+
+test('correos UGR institucional/Google por defecto, conmutación y mailto a ambos correos', () => {
+  // Estudiante @go.ugr.es -> institucional @correo.ugr.es + Google @go.ugr.es
+  const studentFromGo = getUgrEmailPair('E.Clau18112003@go.ugr.es');
+  assert.equal(studentFromGo.institutional, 'clau18112003@correo.ugr.es');
+  assert.equal(studentFromGo.google, 'e.clau18112003@go.ugr.es');
+  assert.equal(studentFromGo.hasPair, true);
+  assert.deepEqual(studentFromGo.all, ['clau18112003@correo.ugr.es', 'e.clau18112003@go.ugr.es']);
+
+  // Personal @go.ugr.es -> institucional @ugr.es + Google @go.ugr.es
+  const staffFromGo = getUgrEmailPair('godoy@go.ugr.es');
+  assert.equal(staffFromGo.institutional, 'godoy@ugr.es');
+  assert.equal(staffFromGo.google, 'godoy@go.ugr.es');
+  assert.equal(staffFromGo.hasPair, true);
+  assert.deepEqual(staffFromGo.all, ['godoy@ugr.es', 'godoy@go.ugr.es']);
+
+  // Inverso desde institucional (reservas manuales)
+  const studentFromInst = getUgrEmailPair('annamelnikova@correo.ugr.es');
+  assert.equal(studentFromInst.institutional, 'annamelnikova@correo.ugr.es');
+  assert.equal(studentFromInst.google, 'e.annamelnikova@go.ugr.es');
+  assert.equal(studentFromInst.hasPair, true);
+
+  const staffFromInst = getUgrEmailPair('vcalero@ugr.es');
+  assert.equal(staffFromInst.institutional, 'vcalero@ugr.es');
+  assert.equal(staffFromInst.google, 'vcalero@go.ugr.es');
+  assert.equal(staffFromInst.hasPair, true);
+
+  // Subdominio u otra dirección sin equivalente determinista
+  const sub = getUgrEmailPair('tecnico@sub.depto.ugr.es');
+  assert.equal(sub.institutional, 'tecnico@sub.depto.ugr.es');
+  assert.equal(sub.google, '');
+  assert.equal(sub.hasPair, false);
+  assert.deepEqual(sub.all, ['tecnico@sub.depto.ugr.es']);
+  assert.deepEqual(getUgrEmailPair('').all, []);
+
+  // Preferencia por defecto institucional y opción Google
+  assert.equal(resolvePreferredUgrEmail('e.clau18112003@go.ugr.es'), 'clau18112003@correo.ugr.es');
+  assert.equal(resolvePreferredUgrEmail('e.clau18112003@go.ugr.es', 'google'), 'e.clau18112003@go.ugr.es');
+  assert.equal(resolvePreferredUgrEmail('annamelnikova@correo.ugr.es'), 'annamelnikova@correo.ugr.es');
+  assert.equal(resolvePreferredUgrEmail('annamelnikova@correo.ugr.es', 'google'), 'e.annamelnikova@go.ugr.es');
+
+  // Mailto dirigido a ambos correos con asunto contextual
+  const mailtoBoth = buildStaffBookingMailto({
+    resource_id: 'RADIO',
+    booking_date: '2026-12-21',
+    start_time: '13:00:00',
+    end_time: '15:00:00',
+    requester_email: 'e.clau18112003@go.ugr.es',
+  });
+  assert.ok(mailtoBoth.startsWith('mailto:clau18112003@correo.ugr.es,e.clau18112003@go.ugr.es?subject='));
+  assert.match(decodeURIComponent(mailtoBoth), /PoliSocioLAB: Laboratorio de radio \(21\/12\/2026, 13:00–15:00\)/);
+  assert.equal(buildStaffBookingMailto({ resource_id: 'RADIO', requester_email: '' }), '');
+
+  // La búsqueda encuentra por cualquiera de los dos correos aunque solo se guarde uno
+  const bookingWithGo = {
+    resource_id: 'RADIO',
+    booking_date: '2026-12-21',
+    requester_name: 'Claudia',
+    requester_email: 'e.clau18112003@go.ugr.es',
+    status: 'APROBADA',
+  };
+  assert.equal(matchesHistorySearch(bookingWithGo, 'clau18112003@correo.ugr.es'), true);
+  assert.equal(matchesHistorySearch(bookingWithGo, 'e.clau18112003@go.ugr.es'), true);
+
+  // CSV respeta el modo institucional por defecto y el modo Google
+  const csvInst = buildBookingsCsv([bookingWithGo], {}, { emailMode: 'institutional' });
+  const csvGo = buildBookingsCsv([bookingWithGo], {}, { emailMode: 'google' });
+  assert.match(csvInst, /clau18112003@correo\.ugr\.es/);
+  assert.match(csvGo, /e\.clau18112003@go\.ugr\.es/);
+
+  // Contratos DOM y JS en admin.html y admin.js
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(adminHtml, /data-email-mode="institutional"/);
+  assert.match(adminHtml, /data-email-mode="google"/);
+  assert.match(adminJs, /getUgrEmailPair\(/);
+  assert.match(adminJs, /resolvePreferredUgrEmail\(/);
+  assert.match(adminJs, /buildStaffBookingMailto\(/);
+  assert.match(adminJs, /function createBookingMailtoLink\(/);
 });
