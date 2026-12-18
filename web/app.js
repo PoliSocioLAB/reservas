@@ -85,7 +85,6 @@ const SPACE_META = {
   CUALITATIVO2: {
     name: ROOM_NAMES.CUALITATIVO2,
     location: 'Planta 2, aula 27',
-    subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 27. Equipos Mac con NVivo, ATLAS.ti y DaVinci Resolve.',
     caption: 'NVivo, ATLAS.ti y DaVinci Resolve.',
     placeholder: 'Ej.: análisis cualitativo con NVivo o ATLAS.ti, edición en DaVinci Resolve…',
@@ -99,7 +98,6 @@ const SPACE_META = {
   CUANTITATIVO: {
     name: ROOM_NAMES.CUANTITATIVO,
     location: 'Planta 2, aula 29',
-    subtitle: 'Aforo compartido de 10 plazas simultáneas.',
     summary: 'Segunda planta, aula 29. SPSS, Stata, RStudio, Gephi, Orange y encuestas CATI.',
     caption: 'CATI, SPSS, Stata, RStudio, Gephi y Orange.',
     placeholder: 'Ej.: análisis estadístico con SPSS o Stata, práctica de RStudio, encuestas CATI…',
@@ -548,11 +546,6 @@ function updateRoomHeader() {
   const meta = SPACE_META[state.selectedRoom];
   if (!meta) return;
   $('detailSpaceTitle').textContent = meta.name;
-  const subtitle = $('detailSpaceSubtitle');
-  subtitle.textContent = isPooledRoom(state.selectedRoom) && state.canRequestWholeRoom
-    ? 'Reserva una de las 10 plazas o solicita la sala completa para docencia en un turno libre.'
-    : meta.subtitle || '';
-  subtitle.hidden = !subtitle.textContent;
   const detailImage = $('detailSpaceImg');
   detailImage.width = meta.width;
   detailImage.height = meta.height;
