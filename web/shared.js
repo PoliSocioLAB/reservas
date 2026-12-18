@@ -613,6 +613,8 @@ export function findBookingOverlaps(target, { approved = [], pending = [] } = {}
       pendingCount: 0,
       approvedSeatsUsed: 0,
       pendingSeatsRequested: 0,
+      approvedConflicts: [],
+      pendingConflicts: [],
     };
   }
 
@@ -625,8 +627,19 @@ export function findBookingOverlaps(target, { approved = [], pending = [] } = {}
     return start < oEnd && oStart < end;
   };
 
+  const toConflictSummary = (b) => ({
+    id: b.id,
+    requester_name: String(b.requester_name || '').trim(),
+    start_time: String(b.start_time || '').slice(0, 5),
+    end_time: String(b.end_time || '').slice(0, 5),
+    seat_count: getBookingSeatCount(b),
+    resource_id: b.resource_id || '',
+  });
+
   const approvedMatches = approved.filter((b) => b.status === 'APROBADA' && overlaps(b));
   const pendingMatches = pending.filter((b) => b.status === 'PENDIENTE' && overlaps(b));
+  const approvedConflicts = approvedMatches.map(toConflictSummary);
+  const pendingConflicts = pendingMatches.map(toConflictSummary);
 
   const targetSeats = getBookingSeatCount(target);
   const approvedSeatsUsed = approvedMatches.reduce((sum, b) => sum + getBookingSeatCount(b), 0);
@@ -652,6 +665,8 @@ export function findBookingOverlaps(target, { approved = [], pending = [] } = {}
       pendingCount: pendingMatches.length,
       approvedSeatsUsed,
       pendingSeatsRequested,
+      approvedConflicts,
+      pendingConflicts,
     };
   }
 
@@ -662,7 +677,59 @@ export function findBookingOverlaps(target, { approved = [], pending = [] } = {}
     pendingCount: pendingMatches.length,
     approvedSeatsUsed,
     pendingSeatsRequested,
+    approvedConflicts,
+    pendingConflicts,
   };
+}
+
+export function translateAdminError(err, fallback = 'No se pudo completar la operación.') {
+  const raw = String(err?.message || err || '').trim();
+  if (!raw) return fallback;
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('networkerror') ||
+    lower.includes('load failed') ||
+    lower.includes('network request failed')
+  ) {
+    return 'Sin conexión con el servidor. Comprueba tu red e inténtalo de nuevo.';
+  }
+  if (
+    lower.includes('jwt') ||
+    lower.includes('not authenticated') ||
+    lower.includes('unauthorized') ||
+    lower.includes('invalid claim') ||
+    lower.includes('auth session missing')
+  ) {
+    return 'Tu sesión ha caducado. Vuelve a iniciar sesión.';
+  }
+  if (
+    lower.includes('edge function returned a non-2xx') ||
+    lower.includes('functionsfetcherror') ||
+    lower.includes('functionshttperror')
+  ) {
+    return 'El servicio de avisos no respondió correctamente. Reinténtalo en unos segundos.';
+  }
+  if (
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('aborted') ||
+    lower.includes('504') ||
+    lower.includes('502')
+  ) {
+    return 'El servidor ha tardado demasiado en responder. Vuelve a intentarlo en unos segundos.';
+  }
+  if (
+    lower.includes('exclusion') ||
+    lower.includes('bookings_no_overlap') ||
+    lower.includes('duplicate key')
+  ) {
+    return 'Esa franja ya está ocupada por otra reserva aprobada o un bloqueo.';
+  }
+  if (lower.includes('permission denied') || lower.includes('row-level security')) {
+    return 'No tienes permisos para realizar esta acción con la sesión actual.';
+  }
+  return raw;
 }
 
 export function classifyRelativeDate(isoDate, todayIso) {

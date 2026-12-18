@@ -7,11 +7,13 @@ import {
   isValidUgrEmail,
   getBookingRoomKey,
   getBookingSeatCount,
+  findBookingOverlaps,
+  translateAdminError,
   formatBookingResourceLabel,
   formatDateShortEs,
   formatMadridToday,
-  initDialogLightDismissFallback,
 } from './shared.js';
+import { enhanceDateInput } from './calendar-picker.js';
 
 const ANY_EMAIL_REGEX = /^[a-z0-9][a-z0-9._+-]{0,63}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
@@ -223,7 +225,7 @@ function buildEditorDialogDom() {
   const dialog = document.createElement('dialog');
   dialog.id = 'staffBookingEditorDialog';
   dialog.className = 'request-dialog staff-editor-dialog';
-  dialog.setAttribute('closedby', 'any');
+  dialog.setAttribute('closedby', 'closerequest');
   dialog.setAttribute('aria-labelledby', 'staffEditorTitle');
 
   const head = document.createElement('div');
@@ -283,7 +285,7 @@ function buildEditorDialogDom() {
   emailInput.setAttribute('autocorrect', 'off');
   emailInput.setAttribute('autocapitalize', 'none');
   emailInput.spellcheck = false;
-  emailInput.placeholder = 'usuario@correo.ugr.es (o vacío)';
+  emailInput.placeholder = 'usuario@go.ugr.es (o vacío)';
   emailField.append(emailLabel, emailInput);
 
   rowRequester.append(nameField, emailField);
@@ -387,6 +389,25 @@ function buildEditorDialogDom() {
 
   rowSchedule.append(dateField, startField, endField);
 
+  // Aviso de sala preseleccionada por sugerencia
+  const suggestedBanner = document.createElement('div');
+  suggestedBanner.id = 'editorSuggestedBanner';
+  suggestedBanner.className = 'staff-editor-suggested';
+  suggestedBanner.hidden = true;
+  const suggestedText = document.createElement('span');
+  const suggestedResetBtn = document.createElement('button');
+  suggestedResetBtn.type = 'button';
+  suggestedResetBtn.className = 'admin-suggest-link';
+  suggestedResetBtn.textContent = 'Mantener sala original';
+  suggestedBanner.append(suggestedText, suggestedResetBtn);
+
+  // Disponibilidad en vivo para el tramo elegido
+  const availabilityHint = document.createElement('p');
+  availabilityHint.id = 'editorAvailabilityHint';
+  availabilityHint.className = 'staff-editor-availability';
+  availabilityHint.setAttribute('role', 'status');
+  availabilityHint.hidden = true;
+
   // Fila 4: Actividad / motivo
   const purposeField = document.createElement('div');
   purposeField.className = 'field';
@@ -483,10 +504,20 @@ function buildEditorDialogDom() {
   submitBtn.textContent = 'Guardar cambios';
   actions.append(cancelBtn, submitBtn);
 
-  form.append(rowRequester, rowRoom, rowSchedule, purposeField, optionsBox, noteField, errBox, actions);
+  form.append(
+    suggestedBanner,
+    rowRequester,
+    rowRoom,
+    rowSchedule,
+    availabilityHint,
+    purposeField,
+    optionsBox,
+    noteField,
+    errBox,
+    actions
+  );
   dialog.append(head, summary, form);
   document.body.appendChild(dialog);
-  initDialogLightDismissFallback(dialog);
 
   return {
     dialog,
@@ -494,6 +525,10 @@ function buildEditorDialogDom() {
     closeBtn,
     summary,
     form,
+    suggestedBanner,
+    suggestedText,
+    suggestedResetBtn,
+    availabilityHint,
     nameInput,
     emailInput,
     roomSelect,
@@ -520,13 +555,122 @@ function buildEditorDialogDom() {
   };
 }
 
-export function createStaffBookingEditor({ supabase, onSaved, deferNotification = false }) {
+export function createStaffBookingEditor({
+  supabase,
+  onSaved,
+  deferNotification = false,
+  getBookings = null,
+  getBlocks = null,
+  getHolidays = null,
+}) {
   const ui = buildEditorDialogDom();
   let mode = 'edit'; // 'edit' | 'create'
   let activeBooking = null;
+  let originalRoomForSuggestion = '';
   let lastDurationMins = 60;
   let dirty = false;
+  let confirmingDiscard = false;
   let notifyPrefChecked = true;
+
+  if (typeof getHolidays === 'function') {
+    enhanceDateInput(ui.dateInput, { markWeekends: true, getHolidays });
+  }
+
+  const resetDiscardGuard = () => {
+    confirmingDiscard = false;
+    ui.cancelBtn.textContent = 'Cancelar';
+    ui.cancelBtn.classList.remove('danger');
+  };
+
+  const requestCloseDialog = () => {
+    if (dirty && !confirmingDiscard) {
+      confirmingDiscard = true;
+      ui.errBox.textContent = 'Hay cambios sin guardar. Pulsa «Descartar» para cerrar sin guardar.';
+      ui.errBox.hidden = false;
+      ui.cancelBtn.textContent = 'Descartar';
+      ui.cancelBtn.classList.add('danger');
+      ui.cancelBtn.focus();
+      return;
+    }
+    resetDiscardGuard();
+    ui.dialog.close();
+  };
+
+  const updateLiveAvailability = () => {
+    if (typeof getBookings !== 'function' && typeof getBlocks !== 'function' && typeof getHolidays !== 'function') {
+      ui.availabilityHint.hidden = true;
+      return;
+    }
+    const room = ui.roomSelect.value;
+    const dateIso = ui.dateInput.value;
+    const startHm = ui.startSelect.value;
+    const endHm = ui.endSelect.value;
+    const seatCount = isPooledRoom(room) ? Number(ui.seatSelect.value) || 1 : 1;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso) || parseHmToMinutes(endHm) <= parseHmToMinutes(startHm)) {
+      ui.availabilityHint.hidden = true;
+      return;
+    }
+
+    const holidayName = typeof getHolidays === 'function' ? getHolidays()?.[dateIso] : '';
+    if (holidayName) {
+      ui.availabilityHint.dataset.tone = 'warn';
+      ui.availabilityHint.textContent = `Festivo en el calendario (${holidayName}).`;
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+
+    const blocks = typeof getBlocks === 'function' ? getBlocks() || [] : [];
+    const matchingBlocks = blocks.filter((bl) => {
+      if (!bl || bl.block_date !== dateIso) return false;
+      const blRoom = getBookingRoomKey({ resource_id: bl.target, seat_ids: bl.seat_ids });
+      if (blRoom !== room) return false;
+      const bStart = String(bl.start_time || '').slice(0, 5);
+      const bEnd = String(bl.end_time || '').slice(0, 5);
+      return startHm < bEnd && bStart < endHm;
+    });
+    if (matchingBlocks.length) {
+      const bl = matchingBlocks[0];
+      const bRange = `${String(bl.start_time || '').slice(0, 5)}–${String(bl.end_time || '').slice(0, 5)}`;
+      const reason = bl.reason ? ` (${bl.reason})` : '';
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = `Coincide con un bloqueo activo: ${bRange}${reason}.`;
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+
+    const bookings = typeof getBookings === 'function' ? getBookings() || [] : [];
+    const probe = {
+      id: activeBooking?.id || '__draft__',
+      resource_id: room,
+      seat_count: seatCount,
+      booking_date: dateIso,
+      start_time: `${startHm}:00`,
+      end_time: `${endHm}:00`,
+    };
+    const overlaps = findBookingOverlaps(probe, { approved: bookings });
+    if (overlaps.hasApprovedConflict) {
+      const first = overlaps.approvedConflicts[0];
+      const who = first
+        ? `${first.requester_name || 'otra reserva'}, ${first.start_time}–${first.end_time}`
+        : '';
+      ui.availabilityHint.dataset.tone = 'error';
+      ui.availabilityHint.textContent = isPooledRoom(room)
+        ? `Sin aforo suficiente (${overlaps.approvedSeatsUsed}/10 plazas ocupadas en esta franja).`
+        : `Solapa con una reserva aprobada${who ? ` (${who})` : ''}.`;
+      ui.availabilityHint.hidden = false;
+      return;
+    }
+
+    ui.availabilityHint.dataset.tone = 'ok';
+    if (isPooledRoom(room)) {
+      const free = Math.max(0, 10 - overlaps.approvedSeatsUsed);
+      ui.availabilityHint.textContent = `Disponible: ${free} de 10 plazas libres en esta franja.`;
+    } else {
+      ui.availabilityHint.textContent = 'Franja disponible en el horario cargado.';
+    }
+    ui.availabilityHint.hidden = false;
+  };
 
   const setFieldError = (input, message) => {
     input.setCustomValidity(message);
@@ -619,6 +763,7 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
     }
 
     updateDurationUi();
+    updateLiveAvailability();
   };
 
   const ensureValidTimeOption = (selectEl, hm) => {
@@ -632,16 +777,34 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
     selectEl.value = hm;
   };
 
-  ui.closeBtn.addEventListener('click', () => ui.dialog.close());
-  ui.cancelBtn.addEventListener('click', () => ui.dialog.close());
+  ui.closeBtn.addEventListener('click', requestCloseDialog);
+  ui.cancelBtn.addEventListener('click', requestCloseDialog);
+  ui.dialog.addEventListener('cancel', (event) => {
+    if (dirty && !confirmingDiscard) {
+      event.preventDefault();
+      requestCloseDialog();
+    }
+  });
   ui.dialog.addEventListener('close', () => {
     activeBooking = null;
+    originalRoomForSuggestion = '';
     dirty = false;
+    resetDiscardGuard();
+    ui.suggestedBanner.hidden = true;
+    ui.availabilityHint.hidden = true;
     clearErrors();
+  });
+
+  ui.suggestedResetBtn.addEventListener('click', () => {
+    if (!originalRoomForSuggestion) return;
+    ui.roomSelect.value = originalRoomForSuggestion;
+    ui.suggestedBanner.hidden = true;
+    syncControls();
   });
 
   ui.form.addEventListener('input', (event) => {
     dirty = true;
+    resetDiscardGuard();
     ui.errBox.hidden = true;
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
@@ -651,7 +814,23 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
 
   ui.roomSelect.addEventListener('change', () => {
     dirty = true;
+    resetDiscardGuard();
+    if (ui.roomSelect.value === originalRoomForSuggestion) {
+      ui.suggestedBanner.hidden = true;
+    }
     syncControls();
+  });
+
+  ui.seatSelect.addEventListener('change', () => {
+    dirty = true;
+    resetDiscardGuard();
+    updateLiveAvailability();
+  });
+
+  ui.dateInput.addEventListener('change', () => {
+    dirty = true;
+    resetDiscardGuard();
+    updateLiveAvailability();
   });
 
   ui.approveCheck.addEventListener('change', () => {
@@ -678,12 +857,15 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
     ensureValidTimeOption(ui.endSelect, endHm);
     setFieldError(ui.endSelect, '');
     updateDurationUi();
+    updateLiveAvailability();
   });
 
   ui.endSelect.addEventListener('change', () => {
     dirty = true;
+    resetDiscardGuard();
     setFieldError(ui.endSelect, '');
     updateDurationUi();
+    updateLiveAvailability();
   });
 
   ui.emailInput.addEventListener('blur', () => {
@@ -887,7 +1069,7 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
         }
       }
     } catch (err) {
-      ui.errBox.textContent = err?.message || 'No se pudo guardar la reserva.';
+      ui.errBox.textContent = translateAdminError(err, 'No se pudo guardar la reserva.');
       ui.errBox.hidden = false;
     } finally {
       ui.submitBtn.disabled = false;
@@ -904,7 +1086,16 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
     clearErrors();
 
     const currentRoom = getBookingRoomKey(booking) || 'RADIO';
-    const initialRoom = suggestedRoom && ROOM_NAMES[suggestedRoom] ? suggestedRoom : currentRoom;
+    const hasSuggestedSwitch = Boolean(suggestedRoom && ROOM_NAMES[suggestedRoom] && suggestedRoom !== currentRoom);
+    const initialRoom = hasSuggestedSwitch ? suggestedRoom : currentRoom;
+    originalRoomForSuggestion = hasSuggestedSwitch ? currentRoom : '';
+    resetDiscardGuard();
+    if (hasSuggestedSwitch) {
+      ui.suggestedText.textContent = `Sala preseleccionada por sugerencia: ${ROOM_NAMES[initialRoom]} (solicitada: ${ROOM_NAMES[currentRoom] || currentRoom}).`;
+      ui.suggestedBanner.hidden = false;
+    } else {
+      ui.suggestedBanner.hidden = true;
+    }
     const currentSeats = getBookingSeatCount(booking);
     const isReopen = isReopenableBookingStatus(booking.status);
     const isPending = booking.status === 'PENDIENTE';
@@ -957,7 +1148,10 @@ export function createStaffBookingEditor({ supabase, onSaved, deferNotification 
   } = {}) {
     mode = 'create';
     activeBooking = null;
+    originalRoomForSuggestion = '';
     dirty = false;
+    resetDiscardGuard();
+    ui.suggestedBanner.hidden = true;
     clearErrors();
 
     ui.title.textContent = 'Nueva reserva manual';

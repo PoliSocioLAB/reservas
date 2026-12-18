@@ -208,11 +208,16 @@
           </button>
         </div>
 
-        <div class="rail-rules">
-          <strong>Cómo funciona</strong>
-          <span>Al aprobar se comprueba que no haya solapes y se envía correo con invitación de calendario (.ics).</span>
-          <span>Las pendientes sin confirmar caducan automáticamente 30 min antes del turno con aviso al solicitante.</span>
-          <span>Si un aviso falla, puedes reenviarlo desde «Agenda e historial».</span>
+        <div class="rail-footer-help">
+          <button id="railHelpBtn" type="button" class="rail-help-btn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M9.5 9.5a2.5 2.5 0 0 1 4.9.8c0 1.7-2.4 2.1-2.4 3.4"/>
+              <path d="M12 17h.01"/>
+            </svg>
+            <span>Ayuda y atajos</span>
+            <kbd class="shortcut-kbd" aria-hidden="true">?</kbd>
+          </button>
         </div>
       </aside>
 
@@ -221,27 +226,28 @@
           <div class="work-header">
             <div class="work-header-copy">
               <h1 id="adminSectionTitle">Solicitudes pendientes</h1>
-              <p id="adminSectionSub" class="work-header-sub">Al aprobar o rechazar se envía un correo automático al solicitante.</p>
+              <p id="adminSectionSub" class="work-header-sub">Resuelve solicitudes con aviso automático y comprobación de solapes.</p>
             </div>
-            <div class="work-toolbar">
+            <div class="work-toolbar admin-work-toolbar">
               <span id="lastUpdatedLabel" class="admin-updated-label" hidden></span>
               <button id="adminNewBookingBtn" type="button" class="primary">+ Nueva reserva</button>
               <button id="refreshAll" type="button">Actualizar</button>
+              <button id="mobileHelpBtn" type="button" class="admin-mobile-help-btn" aria-label="Ayuda y atajos de teclado" title="Ayuda y atajos">?</button>
             </div>
           </div>
 
-          <section id="bookingKpis" class="kpi-strip" aria-label="Resumen de solicitudes">
+          <section id="bookingKpis" class="kpi-strip admin-kpi-bar" aria-label="Resumen operativo">
             <button id="kpiPendingBtn" type="button" class="kpi-btn">
               <strong id="kpiPending">0</strong>
-              <span>Pendientes de revisión</span>
+              <span>Pendientes</span>
             </button>
             <button id="kpiTodayBtn" type="button" class="kpi-btn">
               <strong id="kpiApprovedToday">0</strong>
-              <span>Aprobadas para hoy</span>
+              <span>Aprobadas hoy</span>
             </button>
             <button id="kpiMailErrBtn" type="button" class="kpi-btn">
               <strong id="kpiMailErrors">0</strong>
-              <span>Avisos con error de envío</span>
+              <span>Errores de correo</span>
             </button>
           </section>
 
@@ -254,7 +260,7 @@
                 <button type="button" class="filter-pill" data-pending-room="CUALITATIVO2" aria-pressed="false">Cualitativo 2</button>
                 <button type="button" class="filter-pill" data-pending-room="CUANTITATIVO" aria-pressed="false">Cuantitativo</button>
               </div>
-              <span id="pendingSummary" class="admin-results-count"></span>
+              <span id="pendingSummary" class="admin-results-count" aria-live="polite"></span>
             </div>
 
             <div id="pendingList" class="sheet">
@@ -267,7 +273,7 @@
           </section>
 
           <section id="panelHistory" role="tabpanel" aria-labelledby="tabHistory" hidden>
-            <search>
+            <search aria-label="Filtrar agenda e historial">
               <div class="admin-filters">
                 <div class="filter-field">
                   <label for="historySearch">Buscar</label>
@@ -277,7 +283,7 @@
                     type="search"
                     autocomplete="off"
                     spellcheck="false"
-                    placeholder="Nombre, @go.ugr.es o actividad…"
+                    placeholder="Nombre, @go.ugr.es o actividad… (/)"
                   >
                 </div>
                 <div class="filter-field narrow">
@@ -314,8 +320,10 @@
             </search>
 
             <div class="admin-subbar">
-              <span id="historySummary" class="admin-results-count"></span>
+              <span id="historySummary" class="admin-results-count" aria-live="polite"></span>
               <div class="admin-subbar-actions">
+                <button id="historyMailErrorOnlyBtn" type="button" class="filter-pill" aria-pressed="false" hidden>Solo errores de correo</button>
+                <button id="resendAllFailedBtn" type="button" class="primary" hidden>Reenviar todos</button>
                 <button id="clearHistoryFiltersBtn" type="button" class="admin-ghost-btn" hidden>Limpiar filtros</button>
                 <button id="exportHistoryBtn" type="button">
                   <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -335,170 +343,198 @@
                 <div class="skeleton-bar"></div>
               </div>
             </div>
+            <div id="historyMoreWrap" class="admin-load-more-wrap" hidden>
+              <button id="historyLoadMoreBtn" type="button">Mostrar más registros</button>
+            </div>
           </section>
 
           <section id="panelBlocks" role="tabpanel" aria-labelledby="tabBlocks" hidden>
-            <div class="block-form-sheet">
-              <div class="block-form-head">
-                <h2 id="blockFormTitle">Nuevo bloqueo</h2>
-                <div class="time-presets" role="group" aria-label="Atajos de horario">
-                  <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="21:00" aria-pressed="true">Todo el día</button>
-                  <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="14:00" aria-pressed="false">Mañana</button>
-                  <button type="button" class="time-preset-btn" data-preset-start="14:00" data-preset-end="21:00" aria-pressed="false">Tarde</button>
-                </div>
+            <div class="admin-subbar blocks-subnav-bar">
+              <div class="filter-pills" role="group" aria-label="Vista de bloqueos o festivos">
+                <button id="blocksSubBlocksBtn" type="button" class="filter-pill" aria-pressed="true">Bloqueos activos</button>
+                <button id="blocksSubHolidaysBtn" type="button" class="filter-pill" aria-pressed="false">Festivos</button>
               </div>
+              <button id="toggleNewBlockBtn" type="button" class="primary">+ Nuevo bloqueo</button>
+            </div>
 
-              <form id="blockForm" novalidate aria-labelledby="blockFormTitle">
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="blockTarget">Laboratorio</label>
-                    <select id="blockTarget" name="target" autocomplete="off" required>
-                      <option value="RADIO">Laboratorio de radio</option>
-                      <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
-                      <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
-                      <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="blockDate">Fecha</label>
-                    <input id="blockDate" name="block_date" type="date" autocomplete="off" required>
-                  </div>
-                  <div class="field">
-                    <label for="blockStart">Desde</label>
-                    <input id="blockStart" name="start_time" type="time" value="08:00" autocomplete="off" required>
-                  </div>
-                  <div class="field">
-                    <label for="blockEnd">Hasta</label>
-                    <input id="blockEnd" name="end_time" type="time" value="21:00" autocomplete="off" required data-error="blockTimeError">
-                    <div id="blockTimeError" class="error-msg">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="10"/>
-                        <line x1="12" y1="8" x2="12" y2="12"/>
-                        <line x1="12" y1="16" x2="12.01" y2="16"/>
-                      </svg>
-                      <span>La hora de fin debe ser posterior a la hora de inicio.</span>
-                    </div>
+            <div id="blocksSubpanelBlocks">
+              <div id="newBlockSheet" class="block-form-sheet" hidden>
+                <div class="block-form-head">
+                  <h2 id="blockFormTitle">Nuevo bloqueo</h2>
+                  <div class="time-presets" role="group" aria-label="Atajos de horario">
+                    <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="21:00" aria-pressed="true">Todo el día</button>
+                    <button type="button" class="time-preset-btn" data-preset-start="08:00" data-preset-end="14:00" aria-pressed="false">Mañana</button>
+                    <button type="button" class="time-preset-btn" data-preset-start="14:00" data-preset-end="21:00" aria-pressed="false">Tarde</button>
                   </div>
                 </div>
 
-                <div id="blockSeatsField" class="field" hidden>
-                  <label for="blockSeats">Plazas que quieres bloquear</label>
-                  <select id="blockSeats" name="seat_count" autocomplete="off" aria-describedby="blockSeatsHint" disabled>
-                    <option value="10">10 plazas (sala completa)</option>
-                    <option value="1">1 plaza</option>
-                    <option value="2">2 plazas</option>
-                    <option value="3">3 plazas</option>
-                    <option value="4">4 plazas</option>
-                    <option value="5">5 plazas</option>
-                    <option value="6">6 plazas</option>
-                    <option value="7">7 plazas</option>
-                    <option value="8">8 plazas</option>
-                    <option value="9">9 plazas</option>
-                  </select>
-                  <p id="blockSeatsHint" class="hint hint-below">Si bloqueas menos de 10, se retirarán plazas libres durante todo el tramo.</p>
-                </div>
-
-                <div class="field">
-                  <label for="blockRepeat">Repetición</label>
-                  <select id="blockRepeat" name="repeat" autocomplete="off">
-                    <option value="none">No se repite</option>
-                    <option value="weekly">Cada semana</option>
-                    <option value="biweekly">Cada 2 semanas</option>
-                    <option value="weekdays">Todos los días laborables (L–V)</option>
-                  </select>
-                </div>
-
-                <div id="blockRepeatOptions" class="block-repeat-panel" hidden>
+                <form id="blockForm" novalidate aria-labelledby="blockFormTitle">
                   <div class="form-grid-2">
                     <div class="field">
-                      <label for="blockRepeatUntil">Repetir hasta</label>
-                      <input id="blockRepeatUntil" name="repeat_until" type="date" autocomplete="off" data-error="blockRepeatUntilError" disabled>
-                      <div id="blockRepeatUntilError" class="error-msg">
+                      <label for="blockTarget">Laboratorio</label>
+                      <select id="blockTarget" name="target" autocomplete="off" required>
+                        <option value="RADIO">Laboratorio de radio</option>
+                        <option value="CUALITATIVO1">Laboratorio cualitativo 1</option>
+                        <option value="CUALITATIVO2">Laboratorio cualitativo 2</option>
+                        <option value="CUANTITATIVO">Laboratorio cuantitativo</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="blockDate">Fecha</label>
+                      <input id="blockDate" name="block_date" type="date" autocomplete="off" required>
+                    </div>
+                    <div class="field">
+                      <label for="blockStart">Desde</label>
+                      <input id="blockStart" name="start_time" type="time" value="08:00" min="08:00" max="21:00" autocomplete="off" required>
+                    </div>
+                    <div class="field">
+                      <label for="blockEnd">Hasta</label>
+                      <input id="blockEnd" name="end_time" type="time" value="21:00" min="08:00" max="21:00" autocomplete="off" required data-error="blockTimeError">
+                      <div id="blockTimeError" class="error-msg">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                           <circle cx="12" cy="12" r="10"/>
                           <line x1="12" y1="8" x2="12" y2="12"/>
                           <line x1="12" y1="16" x2="12.01" y2="16"/>
                         </svg>
-                        <span>Indica una fecha final válida con días laborables disponibles.</span>
-                      </div>
-                    </div>
-                    <div id="blockWeekdaysField" class="field" hidden>
-                      <span id="blockWeekdaysLabel" class="field-label">Días de la semana</span>
-                      <div id="blockWeekdaysGroup" class="weekday-pills" role="group" aria-labelledby="blockWeekdaysLabel">
-                        <button type="button" class="weekday-pill" data-weekday="1" aria-pressed="false" aria-label="Lunes">L</button>
-                        <button type="button" class="weekday-pill" data-weekday="2" aria-pressed="false" aria-label="Martes">M</button>
-                        <button type="button" class="weekday-pill" data-weekday="3" aria-pressed="false" aria-label="Miércoles">X</button>
-                        <button type="button" class="weekday-pill" data-weekday="4" aria-pressed="false" aria-label="Jueves">J</button>
-                        <button type="button" class="weekday-pill" data-weekday="5" aria-pressed="false" aria-label="Viernes">V</button>
+                        <span>La hora de fin debe ser posterior a la hora de inicio.</span>
                       </div>
                     </div>
                   </div>
-                  <p id="blockRepeatSummary" class="block-repeat-summary" role="status"></p>
-                </div>
 
-                <div class="field">
-                  <label for="blockReason">Motivo interno</label>
-                  <input
-                    id="blockReason"
-                    name="reason"
-                    type="text"
-                    maxlength="200"
-                    autocomplete="off"
-                    placeholder="Ej.: mantenimiento de micrófonos, seminario reservado…"
-                  >
-                </div>
-                <button id="addBlockBtn" type="submit" class="primary">Guardar bloqueo</button>
-              </form>
-            </div>
-
-            <div class="sheet-header">
-              <h2 id="activeBlocksTitle">Bloqueos activos</h2>
-              <span id="blocksListSummary" class="sheet-summary"></span>
-            </div>
-            <div id="blocksList" class="sheet">
-              <div class="skeleton-row">
-                <div class="skeleton-bar"></div>
-                <div class="skeleton-bar"></div>
-                <div class="skeleton-bar"></div>
-              </div>
-            </div>
-
-            <div class="sheet-header admin-section-gap">
-              <div>
-                <h2 id="holidaysTitle">Festivos (España, Andalucía y Granada)</h2>
-                <span id="holidaysListSummary" class="sheet-summary"></span>
-              </div>
-              <button id="syncHolidaysBtn" type="button">Sincronizar festivos</button>
-            </div>
-            <div class="block-form-sheet">
-              <form id="holidayForm" novalidate aria-labelledby="holidaysTitle">
-                <div class="form-grid-2">
-                  <div class="field">
-                    <label for="holidayDate">Fecha</label>
-                    <input id="holidayDate" name="holiday_date" type="date" autocomplete="off" required>
+                  <div id="blockSeatsField" class="field" hidden>
+                    <label for="blockSeats">Plazas que quieres bloquear</label>
+                    <select id="blockSeats" name="seat_count" autocomplete="off" aria-describedby="blockSeatsHint" disabled>
+                      <option value="10">10 plazas (sala completa)</option>
+                      <option value="1">1 plaza</option>
+                      <option value="2">2 plazas</option>
+                      <option value="3">3 plazas</option>
+                      <option value="4">4 plazas</option>
+                      <option value="5">5 plazas</option>
+                      <option value="6">6 plazas</option>
+                      <option value="7">7 plazas</option>
+                      <option value="8">8 plazas</option>
+                      <option value="9">9 plazas</option>
+                    </select>
+                    <p id="blockSeatsHint" class="hint hint-below">Si bloqueas menos de 10, se retirarán plazas libres durante todo el tramo.</p>
                   </div>
+
                   <div class="field">
-                    <label for="holidayName">Nombre del festivo</label>
+                    <label for="blockRepeat">Repetición</label>
+                    <select id="blockRepeat" name="repeat" autocomplete="off">
+                      <option value="none">No se repite</option>
+                      <option value="weekly">Cada semana</option>
+                      <option value="biweekly">Cada 2 semanas</option>
+                      <option value="weekdays">Todos los días laborables (L–V)</option>
+                    </select>
+                  </div>
+
+                  <div id="blockRepeatOptions" class="block-repeat-panel" hidden>
+                    <div class="form-grid-2">
+                      <div class="field">
+                        <label for="blockRepeatUntil">Repetir hasta</label>
+                        <input id="blockRepeatUntil" name="repeat_until" type="date" autocomplete="off" data-error="blockRepeatUntilError" disabled>
+                        <div id="blockRepeatUntilError" class="error-msg">
+                          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <line x1="12" y1="8" x2="12" y2="12"/>
+                            <line x1="12" y1="16" x2="12.01" y2="16"/>
+                          </svg>
+                          <span>Indica una fecha final válida con días laborables disponibles.</span>
+                        </div>
+                      </div>
+                      <div id="blockWeekdaysField" class="field" hidden>
+                        <span id="blockWeekdaysLabel" class="field-label">Días de la semana</span>
+                        <div id="blockWeekdaysGroup" class="weekday-pills" role="group" aria-labelledby="blockWeekdaysLabel">
+                          <button type="button" class="weekday-pill" data-weekday="1" aria-pressed="false" aria-label="Lunes">L</button>
+                          <button type="button" class="weekday-pill" data-weekday="2" aria-pressed="false" aria-label="Martes">M</button>
+                          <button type="button" class="weekday-pill" data-weekday="3" aria-pressed="false" aria-label="Miércoles">X</button>
+                          <button type="button" class="weekday-pill" data-weekday="4" aria-pressed="false" aria-label="Jueves">J</button>
+                          <button type="button" class="weekday-pill" data-weekday="5" aria-pressed="false" aria-label="Viernes">V</button>
+                        </div>
+                      </div>
+                    </div>
+                    <p id="blockRepeatSummary" class="block-repeat-summary" role="status"></p>
+                  </div>
+
+                  <div class="field">
+                    <label for="blockReason">Motivo interno</label>
                     <input
-                      id="holidayName"
-                      name="name"
+                      id="blockReason"
+                      name="reason"
                       type="text"
-                      minlength="2"
-                      maxlength="120"
+                      maxlength="200"
                       autocomplete="off"
-                      required
-                      placeholder="Ej.: Patrón de la facultad, cierre de Navidad…"
+                      placeholder="Ej.: mantenimiento de micrófonos, seminario reservado…"
                     >
                   </div>
+                  <p id="blockOverlapWarning" class="staff-editor-availability" data-tone="warn" role="status" hidden></p>
+                  <div class="block-form-actions">
+                    <button id="addBlockBtn" type="submit" class="primary">Guardar bloqueo</button>
+                    <button id="cancelNewBlockBtn" type="button">Cerrar</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="sheet-header">
+                <h2 id="activeBlocksTitle">Bloqueos activos</h2>
+                <span id="blocksListSummary" class="sheet-summary" aria-live="polite"></span>
+              </div>
+              <div id="blocksList" class="sheet">
+                <div class="skeleton-row">
+                  <div class="skeleton-bar"></div>
+                  <div class="skeleton-bar"></div>
+                  <div class="skeleton-bar"></div>
                 </div>
-                <button id="addHolidayBtn" type="submit">Añadir festivo de la facultad</button>
-              </form>
+              </div>
             </div>
-            <div id="holidaysList" class="sheet">
-              <div class="skeleton-row">
-                <div class="skeleton-bar"></div>
-                <div class="skeleton-bar"></div>
-                <div class="skeleton-bar"></div>
+
+            <div id="blocksSubpanelHolidays" hidden>
+              <div class="sheet-header">
+                <div>
+                  <h2 id="holidaysTitle">Festivos (España, Andalucía y Granada)</h2>
+                  <span id="holidaysListSummary" class="sheet-summary" aria-live="polite"></span>
+                </div>
+                <button id="syncHolidaysBtn" type="button">Sincronizar festivos</button>
+              </div>
+              <div class="block-form-sheet">
+                <form id="holidayForm" novalidate aria-labelledby="holidaysTitle">
+                  <div class="form-grid-2">
+                    <div class="field">
+                      <label for="holidayDate">Fecha</label>
+                      <input id="holidayDate" name="holiday_date" type="date" autocomplete="off" required>
+                    </div>
+                    <div class="field">
+                      <label for="holidayName">Nombre del festivo</label>
+                      <input
+                        id="holidayName"
+                        name="name"
+                        type="text"
+                        minlength="2"
+                        maxlength="120"
+                        autocomplete="off"
+                        required
+                        data-error="holidayNameError"
+                        placeholder="Ej.: Patrón de la facultad, cierre de Navidad…"
+                      >
+                      <div id="holidayNameError" class="error-msg">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10"/>
+                          <line x1="12" y1="8" x2="12" y2="12"/>
+                          <line x1="12" y1="16" x2="12.01" y2="16"/>
+                        </svg>
+                        <span>Indica un nombre de al menos 2 caracteres.</span>
+                      </div>
+                    </div>
+                  </div>
+                  <button id="addHolidayBtn" type="submit">Añadir festivo de la facultad</button>
+                </form>
+              </div>
+              <div id="holidaysList" class="sheet">
+                <div class="skeleton-row">
+                  <div class="skeleton-bar"></div>
+                  <div class="skeleton-bar"></div>
+                  <div class="skeleton-bar"></div>
+                </div>
               </div>
             </div>
           </section>
@@ -559,6 +595,7 @@
     <form id="cancelForm" class="request-dialog-form" method="dialog">
       <div class="field">
         <label id="cancelReasonLabel" for="cancelReason">Motivo de cancelación (opcional)</label>
+        <div id="cancelQuickChips" class="admin-note-chips" role="group" aria-label="Motivos frecuentes"></div>
         <textarea
           id="cancelReason"
           name="reason"
@@ -639,11 +676,11 @@
         </div>
         <div class="field">
           <label for="editBlockStart">Desde</label>
-          <input id="editBlockStart" name="start_time" type="time" autocomplete="off" required>
+          <input id="editBlockStart" name="start_time" type="time" min="08:00" max="21:00" autocomplete="off" required>
         </div>
         <div class="field">
           <label for="editBlockEnd">Hasta</label>
-          <input id="editBlockEnd" name="end_time" type="time" autocomplete="off" required data-error="editBlockTimeError">
+          <input id="editBlockEnd" name="end_time" type="time" min="08:00" max="21:00" autocomplete="off" required data-error="editBlockTimeError">
           <div id="editBlockTimeError" class="error-msg">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10"/>
@@ -732,6 +769,42 @@
     </form>
   </dialog>
 
+  <!-- Diálogo de ayuda operativa y atajos de teclado -->
+  <dialog id="adminHelpDialog" class="request-dialog admin-help-dialog" closedby="any" aria-labelledby="adminHelpTitle">
+    <div class="dialog-head request-dialog-head">
+      <h2 id="adminHelpTitle">Ayuda y atajos de teclado</h2>
+      <button id="closeAdminHelpBtn" type="button" class="dialog-close" aria-label="Cerrar ventana">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="6" y1="6" x2="18" y2="18"/>
+          <line x1="18" y1="6" x2="6" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="admin-help-body">
+      <section class="admin-help-section">
+        <h3>Cómo funciona</h3>
+        <ul class="admin-help-list">
+          <li>Al aprobar se comprueba que no haya solapes y se envía correo con invitación de calendario (.ics); dispones de 4 segundos para pulsar «Deshacer».</li>
+          <li>Las solicitudes sin confirmar caducan automáticamente 30 min antes del inicio con aviso al solicitante.</li>
+          <li>Los correos y la hoja de espacios se procesan en segundo plano; si algún aviso falla, puedes reenviarlo desde el aviso o desde «Agenda e historial».</li>
+        </ul>
+      </section>
+      <section class="admin-help-section">
+        <h3>Atajos de teclado</h3>
+        <dl class="admin-shortcuts-grid">
+          <div class="admin-shortcut-item"><dt><kbd>j</kbd> / <kbd>k</kbd></dt><dd>Mover entre filas</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>a</kbd></dt><dd>Aprobar fila seleccionada</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>e</kbd></dt><dd>Editar fila seleccionada</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>r</kbd></dt><dd>Rechazar o cancelar fila</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>n</kbd></dt><dd>Nueva reserva manual</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>/</kbd></dt><dd>Buscar en Agenda e historial</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Cambiar de pestaña</dd></div>
+          <div class="admin-shortcut-item"><dt><kbd>Alt</kbd>+<kbd>N</kbd></dt><dd>Ir a los avisos activos</dd></div>
+        </dl>
+      </section>
+    </div>
+  </dialog>
+
   <div
     id="toastStack"
     class="toast-stack"
@@ -739,8 +812,7 @@
     aria-label="Avisos de operaciones"
     popover="manual"
   ></div>
-  <p class="visually-hidden">Anuncios del panel de gestión</p>
-  <div id="toastAnnouncer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  <div id="toastAnnouncer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script type="module" src="admin.js"></script>
 </body>

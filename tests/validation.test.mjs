@@ -21,6 +21,7 @@ import {
   detectSpaceMismatch,
   getBookingRoomKey,
   findBookingOverlaps,
+  translateAdminError,
   classifyRelativeDate,
   buildBookingsCsv,
   formatReviewerAttribution,
@@ -1730,4 +1731,87 @@ test('panel de gestión: cola serializada en segundo plano, toasts accesibles y 
   assert.match(stylesCss, /\.toast-stack:is\(:popover-open, \[data-open="true"\]\)/);
   assert.match(stylesCss, /@starting-style/);
   assert.match(stylesCss, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.doesNotMatch(stylesCss, /var\(--accent\)/, 'No deben quedar referencias a var(--accent) sin definir');
+  assert.doesNotMatch(
+    stylesCss.slice(stylesCss.indexOf('.toast {'), stylesCss.indexOf('.toast-icon {')),
+    /border-inline-start:\s*3px/,
+    'Las tarjetas toast redondeadas no deben llevar barra lateral decorativa de color'
+  );
+});
+
+test('mejoras operativas del panel de gestión: conflictos con detalle, traducción de errores, deshacer y atajos', () => {
+  // findBookingOverlaps devuelve detalle de reservas conflictivas manteniendo compatibilidad
+  const conflict = findBookingOverlaps(
+    {
+      id: 'p1',
+      resource_id: 'RADIO',
+      booking_date: '2026-12-18',
+      start_time: '16:00:00',
+      end_time: '18:00:00',
+    },
+    {
+      approved: [
+        {
+          id: 'a1',
+          status: 'APROBADA',
+          resource_id: 'RADIO',
+          booking_date: '2026-12-18',
+          start_time: '16:00:00',
+          end_time: '17:00:00',
+          requester_name: 'Carlos Pérez',
+        },
+      ],
+      pending: [
+        {
+          id: 'p2',
+          status: 'PENDIENTE',
+          resource_id: 'RADIO',
+          booking_date: '2026-12-18',
+          start_time: '17:00:00',
+          end_time: '19:00:00',
+          requester_name: 'Sofía Romero',
+        },
+      ],
+    }
+  );
+  assert.equal(conflict.hasApprovedConflict, true);
+  assert.equal(conflict.hasPendingConflict, true);
+  assert.equal(conflict.approvedConflicts.length, 1);
+  assert.equal(conflict.approvedConflicts[0].requester_name, 'Carlos Pérez');
+  assert.equal(conflict.approvedConflicts[0].start_time, '16:00');
+  assert.equal(conflict.pendingConflicts[0].requester_name, 'Sofía Romero');
+
+  // Traducción de errores técnicos a español llano
+  assert.match(translateAdminError(new Error('Failed to fetch')), /Sin conexión/i);
+  assert.match(translateAdminError(new Error('JWT expired')), /sesión ha caducado/i);
+  assert.match(
+    translateAdminError(new Error('Edge Function returned a non-2xx status code')),
+    /servicio de avisos/i
+  );
+  assert.equal(
+    translateAdminError(new Error('Ya existe una reserva aprobada en esa franja.')),
+    'Ya existe una reserva aprobada en esa franja.'
+  );
+
+  // Contratos de agilidad y seguridad en admin.html, admin.js, booking-editor.js y system-status.js
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  const editorJs = fs.readFileSync(path.join(root, 'web/booking-editor.js'), 'utf8');
+  const systemJs = fs.readFileSync(path.join(root, 'web/system-status.js'), 'utf8');
+
+  assert.match(adminHtml, /id="adminHelpDialog"/);
+  assert.match(adminHtml, /id="cancelQuickChips"/);
+  assert.match(adminHtml, /id="resendAllFailedBtn"/);
+  assert.match(adminHtml, /id="blocksSubBlocksBtn"/);
+  assert.match(adminHtml, /id="blockOverlapWarning"/);
+  assert.match(adminJs, /function queueApprovalWithUndo\(/);
+  assert.match(adminJs, /function moveFocusBeforeRowRemoval\(/);
+  assert.match(adminJs, /function updateBlockOverlapWarning\(/);
+  assert.match(adminJs, /STALE_TAB_REFRESH_MS/);
+  assert.match(adminJs, /scrollIntoView\(\{\s*inline:\s*'nearest'/);
+  assert.match(editorJs, /closedby.*closerequest/);
+  assert.match(editorJs, /enhanceDateInput\(/);
+  assert.match(editorJs, /editorAvailabilityHint/);
+  assert.match(systemJs, /createSkeletonRows/);
+  assert.match(systemJs, /onOpenMailErrors/);
 });

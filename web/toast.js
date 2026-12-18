@@ -348,17 +348,24 @@ export function createToastManager({
     };
 
     const renderAction = (nextAction) => {
+      const hadFocus =
+        typeof document !== 'undefined' &&
+        document.activeElement instanceof Node &&
+        actionWrap.contains(document.activeElement);
       actionWrap.replaceChildren();
       if (nextAction && typeof nextAction.onClick === 'function' && nextAction.label) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'toast-action-btn';
+        if (nextAction.tone) btn.dataset.tone = nextAction.tone;
         btn.textContent = nextAction.label;
         btn.addEventListener('click', () => nextAction.onClick(handle));
         actionWrap.appendChild(btn);
         actionWrap.hidden = false;
+        if (hadFocus) btn.focus();
       } else {
         actionWrap.hidden = true;
+        if (hadFocus && closeBtn.isConnected) closeBtn.focus();
       }
     };
 
@@ -482,6 +489,14 @@ export function createToastManager({
 
   return {
     show,
+    focusFirst() {
+      const target = container?.querySelector('.toast:not([data-closing="true"]) .toast-action-btn, .toast:not([data-closing="true"]) .toast-close');
+      if (target instanceof HTMLElement) {
+        target.focus();
+        return true;
+      }
+      return false;
+    },
     clearAll() {
       for (const entry of [...activeEntries]) {
         entry.dismiss({ immediate: true, reason: 'clear' });

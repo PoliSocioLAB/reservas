@@ -19,42 +19,22 @@ const ROOM_LOCATIONS = {
 
 const LIMIT_GROUPS = [
   {
-    label: 'Supabase Free',
-    source: 'https://supabase.com/pricing',
-    rows: [
-      ['Base de datos', '500 MB por proyecto'],
-      ['Transferencia sin caché', '5 GB al mes'],
-      ['Transferencia con caché', '5 GB al mes'],
-      ['Usuarios activos (Auth)', '50.000 al mes'],
-      ['Usuarios activos de terceros', '50.000 al mes'],
-      ['Funciones Edge', '500.000 invocaciones al mes'],
-      ['Almacenamiento de archivos', '1 GB'],
-      ['Realtime', '2 millones de mensajes al mes, 200 conexiones simultáneas'],
-      ['Registros', '1 día de retención, 1 GB de ingesta y 100 GB de consultas al mes'],
-      ['Peticiones a la API de datos', 'Sin cuota mensual de peticiones'],
-      ['Proyectos activos e inactividad', '2 proyectos; posible pausa tras una semana sin actividad'],
-      ['Recursos por ejecución Edge', '256 MB de memoria, 2 s de CPU, 150 s de duración máxima e inactividad'],
-    ],
-  },
-  {
-    label: 'Correo y Apps Script',
-    source: 'https://developers.google.com/apps-script/guides/services/quotas',
-    rows: [
-      ['Cuota de referencia de Google Workspace', '1.500 destinatarios al día; 2.000 dentro del dominio'],
-      ['Puente de reservas', '20 envíos por minuto; un destinatario por aviso'],
-      ['Reenvío de un aviso de resolución', '30 s entre reenvíos recientes'],
-      ['Apps Script por ejecución', '6 min; 30 ejecuciones simultáneas por usuario'],
-      ['Tamaño admitido por el puente', 'Asunto de 200 caracteres; texto e .ics de 10.000 y HTML de 30.000 caracteres'],
-    ],
-  },
-  {
-    label: 'Portal y alojamiento',
+    label: 'Reglas del portal',
     source: 'https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits',
     rows: [
-      ['Reservas por cuenta', '20 solicitudes en 24 horas'],
+      ['Solicitudes por cuenta', 'Hasta 20 en 24 horas'],
       ['Antelación y duración', 'Hasta 60 días; entre 1 y 6 horas consecutivas'],
-      ['Capacidad de Cualitativo 2 y Cuantitativo', 'Hasta 10 plazas simultáneas en cada sala'],
-      ['GitHub Pages', '1 GB de sitio publicado, 100 GB al mes de transferencia (límite flexible)'],
+      ['Aforo compartido', '10 puestos en Cualitativo 2 y 10 en Cuantitativo'],
+      ['Caducidad automática', '30 min antes del turno si no se ha resuelto'],
+    ],
+  },
+  {
+    label: 'Correo y base de datos',
+    source: 'https://developers.google.com/apps-script/guides/services/quotas',
+    rows: [
+      ['Cuota diaria de correo', '1.500 destinatarios al día (Google Workspace)'],
+      ['Puente de avisos', '20 envíos por minuto; espera de 30 s entre reenvíos'],
+      ['Base de datos (Supabase Free)', '500 MB de almacenamiento y 50.000 cuentas activas/mes'],
     ],
   },
 ];
@@ -67,7 +47,7 @@ function createStatusTag(text, state) {
   return tag;
 }
 
-function row(label, value, { note = '', tone = '', meter = null } = {}) {
+function row(label, value, { note = '', tone = '', meter = null, action = null } = {}) {
   const item = document.createElement('div');
   item.className = 'system-status-row';
   const name = document.createElement('span');
@@ -76,10 +56,21 @@ function row(label, value, { note = '', tone = '', meter = null } = {}) {
 
   const reading = document.createElement('div');
   reading.className = 'system-status-reading';
+  const headLine = document.createElement('div');
+  headLine.className = 'system-status-value-line';
   const actual = document.createElement('strong');
   if (tone) actual.dataset.tone = tone;
   actual.textContent = value;
-  reading.append(actual);
+  headLine.append(actual);
+  if (action && typeof action.onClick === 'function' && action.label) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'system-inline-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', action.onClick);
+    headLine.append(btn);
+  }
+  reading.append(headLine);
 
   if (meter) {
     const prog = document.createElement('progress');
@@ -99,6 +90,21 @@ function row(label, value, { note = '', tone = '', meter = null } = {}) {
   }
   item.append(name, reading);
   return item;
+}
+
+function createSkeletonRows(count) {
+  const rows = [];
+  for (let i = 0; i < count; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'skeleton-row';
+    const b1 = document.createElement('div');
+    b1.className = 'skeleton-bar';
+    const b2 = document.createElement('div');
+    b2.className = 'skeleton-bar';
+    sk.append(b1, b2);
+    rows.push(sk);
+  }
+  return rows;
 }
 
 function renderLimits(container) {
@@ -204,7 +210,7 @@ function roomRow(room, holiday) {
   return item;
 }
 
-export function createSystemStatus(client) {
+export function createSystemStatus(client, { onOpenMailErrors } = {}) {
   const status = document.getElementById('systemState');
   const rooms = document.getElementById('systemRooms');
   const mail = document.getElementById('systemMail');
@@ -215,48 +221,83 @@ export function createSystemStatus(client) {
 
   renderLimits(document.getElementById('systemLimits'));
 
+  function setStatusMessage(text, { isError = false, withRetry = false } = {}) {
+    status.replaceChildren();
+    delete status.dataset.kind;
+    status.setAttribute('role', isError ? 'alert' : 'status');
+    if (isError) status.dataset.kind = 'error';
+    if (!text) return;
+    const span = document.createElement('span');
+    span.textContent = text;
+    status.appendChild(span);
+    if (withRetry) {
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'system-inline-action';
+      retryBtn.textContent = 'Reintentar';
+      retryBtn.addEventListener('click', () => refresh());
+      status.appendChild(retryBtn);
+    }
+  }
+
   function reset() {
     generation += 1;
     previousReading = '';
-    status.textContent = '';
+    setStatusMessage('');
     panel.removeAttribute('aria-busy');
     for (const group of [rooms, mail, database]) group.replaceChildren();
   }
 
   async function refresh() {
-    if (!client) return;
+    if (!client) return false;
     const request = ++generation;
-    status.textContent = 'Consultando el estado…';
+    setStatusMessage('Consultando el estado…');
     panel.setAttribute('aria-busy', 'true');
+    if (!rooms.childElementCount) rooms.replaceChildren(...createSkeletonRows(4));
+    if (!mail.childElementCount) mail.replaceChildren(...createSkeletonRows(3));
+    if (!database.childElementCount) database.replaceChildren(...createSkeletonRows(1));
 
     try {
       const { data, error } = await client.functions.invoke('system-status', { body: {} });
-      if (request !== generation) return;
+      if (request !== generation) return false;
       if (error || !data?.checked_at) throw new Error('Estado no disponible');
 
       const hasRelay = Boolean(data.relay && Number.isFinite(Number(data.relay.remaining)));
-      const remaining = hasRelay ? Number(data.relay.remaining) : 0;
-      const relayRefMax = Math.max(1500, remaining);
+      const remaining = hasRelay ? Math.max(0, Number(data.relay.remaining)) : 0;
+      const sentToday = Math.max(0, Number(data.mail?.sent) || 0);
+      const relayRefMax = Math.max(1500, remaining + sentToday);
+      const relayUsed = hasRelay ? Math.max(0, relayRefMax - remaining) : sentToday;
+      const relayPct = Math.min(100, Math.round((relayUsed / relayRefMax) * 1000) / 10);
       const relayTone = !hasRelay ? '' : remaining < 100 ? 'error' : remaining < 300 ? 'warn' : 'ok';
 
       rooms.replaceChildren(...data.rooms.map((room) => roomRow(room, data.holiday)));
 
       const failedToday = Number(data.mail?.failed) || 0;
       mail.replaceChildren(
-        row('Destinatarios disponibles', hasRelay ? numeral.format(remaining) : 'Sin lectura', {
-          note: hasRelay
-            ? 'Saldo diario restante de la cuenta remitente'
-            : 'El puente de correo no ha devuelto el saldo',
-          meter: hasRelay
-            ? { value: remaining, max: relayRefMax, tone: relayTone, label: 'Cuota diaria de correo disponible' }
-            : null,
-        }),
-        row('Envíos de hoy', numeral.format(data.mail?.sent ?? 0), {
+        row(
+          'Cuota diaria usada',
+          hasRelay
+            ? `${numeral.format(relayUsed)} de ${numeral.format(relayRefMax)} (${numeral.format(relayPct)} %)`
+            : 'Sin lectura',
+          {
+            note: hasRelay
+              ? `${numeral.format(remaining)} destinatarios disponibles hoy`
+              : 'El puente de correo no ha devuelto el saldo',
+            meter: hasRelay
+              ? { value: relayUsed, max: relayRefMax, tone: relayTone, label: 'Uso de cuota diaria de correo' }
+              : null,
+          }
+        ),
+        row('Envíos de hoy', numeral.format(sentToday), {
           note: 'Aceptados por el servicio de correo',
         }),
         row('Fallos de hoy', numeral.format(failedToday), {
           note: 'Intentos registrados, incluidos los reenvíos fallidos',
           tone: failedToday > 0 ? 'error' : '',
+          action:
+            failedToday > 0 && typeof onOpenMailErrors === 'function'
+              ? { label: 'Ver fallos', onClick: onOpenMailErrors }
+              : null,
         }),
         row('Límite del puente', `${data.relay?.perMinute ?? 20} por minuto`)
       );
@@ -272,12 +313,20 @@ export function createSystemStatus(client) {
       );
 
       previousReading = time.format(new Date(data.checked_at));
-      status.textContent = `Actualizado el ${previousReading} (hora peninsular).`;
+      setStatusMessage(`Actualizado el ${previousReading} (hora peninsular).`);
+      return true;
     } catch {
-      if (request !== generation) return;
-      status.textContent = previousReading
-        ? `No se pudo actualizar. Última lectura del ${previousReading}.`
-        : 'No se pudo consultar el estado. Pulsa «Actualizar» para volver a intentarlo.';
+      if (request !== generation) return false;
+      if (!previousReading) {
+        for (const group of [rooms, mail, database]) group.replaceChildren();
+      }
+      setStatusMessage(
+        previousReading
+          ? `No se pudo actualizar. Última lectura del ${previousReading}.`
+          : 'No se pudo consultar el estado del sistema.',
+        { isError: true, withRetry: true }
+      );
+      return false;
     } finally {
       if (request === generation) panel.removeAttribute('aria-busy');
     }
