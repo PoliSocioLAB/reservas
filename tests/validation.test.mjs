@@ -46,6 +46,9 @@ import {
   RECENT_WITHDRAWN_WINDOW_HOURS,
   isBookingWithdrawnByRequester,
   getRecentWithdrawnBookings,
+  readStaffHintEmail,
+  writeStaffHintEmail,
+  clearStaffHintEmail,
 } from '../web/shared.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -2304,4 +2307,40 @@ test('retiradas de solicitudes pendientes por el solicitante: atribución, aviso
   assert.match(adminJs, /DEEP_LINK_BOOKING_STORAGE_KEY/);
   assert.match(adminJs, /async function handleDeepLinkBooking\(/);
   assert.match(notifyNewReq, /booking=\$\{encodeURIComponent\(booking\.id\)\}/);
+});
+
+test('cambio fluido entre portal y gestión: sin bucle ?_rev=, sin flash inicial ni doble carga de sesión', () => {
+  // Pista de sesión de personal en sessionStorage (solo UI, siempre revalidada en servidor)
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  assert.equal(readStaffHintEmail(storage), '');
+  writeStaffHintEmail('  GODOY@go.ugr.es ', storage);
+  assert.equal(readStaffHintEmail(storage), 'godoy@go.ugr.es');
+  clearStaffHintEmail(storage);
+  assert.equal(readStaffHintEmail(storage), '');
+
+  // check-version.js revalida la URL limpia en caché HTTP sin redirigir con ?_rev=
+  const checkVersionJs = fs.readFileSync(path.join(root, 'web/check-version.js'), 'utf8');
+  assert.doesNotMatch(checkVersionJs, /searchParams\.set\('_rev'/);
+  assert.doesNotMatch(checkVersionJs, /location\.replace\(/);
+  assert.match(checkVersionJs, /cache:\s*'reload'/);
+  assert.match(checkVersionJs, /warmSiblingPages/);
+  assert.match(checkVersionJs, /location\.reload\(\)/);
+
+  // index.html no muestra el banner "Comprobando sesión…" en el HTML inicial
+  const indexHtml = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+  assert.doesNotMatch(indexHtml, /id="status"[^>]*>Comprobando sesión/);
+  assert.match(indexHtml, /id="status"[^>]*hidden/);
+
+  // app.js y admin.js comparten la pista de personal y deduplican la sesión inicial
+  const appJs = fs.readFileSync(path.join(root, 'web/app.js'), 'utf8');
+  const adminJs = fs.readFileSync(path.join(root, 'web/admin.js'), 'utf8');
+  assert.match(appJs, /readStaffHintEmail\(\)/);
+  assert.match(appJs, /writeStaffHintEmail\(/);
+  assert.match(adminJs, /readStaffHintEmail\(\)/);
+  assert.match(adminJs, /activeCheckEmail/);
 });

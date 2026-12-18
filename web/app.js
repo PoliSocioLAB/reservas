@@ -23,6 +23,9 @@ import {
   getBookingRoomKey,
   sortHistoryBookings,
   initOfflineBanner,
+  readStaffHintEmail,
+  writeStaffHintEmail,
+  clearStaffHintEmail,
   formatMadridToday,
   formatDateLongEs,
   formatWeekdayShortEs,
@@ -418,7 +421,7 @@ function showAuthGate(message = '', kind = 'info') {
   state.slots = [];
   $('topbarSession').hidden = true;
   $('accountMenu').open = false;
-  hideStaffLink();
+  hideStaffLink({ clearHint: true });
   state.canRequestWholeRoom = false;
   $('authGate').hidden = false;
   $('spacePicker').hidden = true;
@@ -493,6 +496,9 @@ function showAppForUser(email, fullName = '', avatarUrl = '') {
     name: fullName,
     email,
   });
+  if (!demoMode && readStaffHintEmail() === email) {
+    $('staffPanelLink').hidden = false;
+  }
   $('topbarSession').hidden = false;
   renderActiveView();
 }
@@ -1623,18 +1629,22 @@ window.addEventListener('pageshow', event => {
   if (event.persisted && !demoMode && state.userEmail) refreshStaffLink();
 });
 
-function hideStaffLink() {
+function hideStaffLink({ clearHint = false } = {}) {
   pendingSound.setStaff(false);
   pendingCounter.setEnabled(false);
   state.staffCheckSeq++;
   $('staffPanelLink').hidden = true;
+  if (clearHint) clearStaffHintEmail();
 }
 
 async function refreshStaffLink() {
   const seq = ++state.staffCheckSeq;
+  const email = state.userEmail;
   const { data, error } = await supabase.rpc('is_staff', {}, { get: true });
   if (seq !== state.staffCheckSeq) return;
   const isStaff = !error && data === true;
+  if (isStaff && email) writeStaffHintEmail(email);
+  else if (!error) clearStaffHintEmail();
   $('staffPanelLink').hidden = !isStaff;
   pendingSound.setStaff(isStaff);
   pendingCounter.setEnabled(isStaff);
@@ -1668,7 +1678,7 @@ async function syncAuthSession(session, { recheckStaff = false } = {}) {
   const sameUser = state.userEmail === email && $('authGate').hidden;
 
   if (!sameUser) {
-    hideStaffLink();
+    if (readStaffHintEmail() !== email) hideStaffLink();
     clearMyBookings();
     if (sessionStorage.getItem('polisociolab-open-bookings') === '1') {
       sessionStorage.removeItem('polisociolab-open-bookings');
@@ -2096,16 +2106,36 @@ if (demoMode) {
       kind: 'info',
     };
   }
+  let sessionHintTimer = window.setTimeout(() => {
+    if (!state.userEmail && $('authGate').hidden && !$('status').textContent) {
+      setStatus('Comprobando sesión…', 'info');
+    }
+  }, 400);
+  let lastHandledSessionKey = null;
+
   const handleSession = (session, opts) => {
+    if (sessionHintTimer) {
+      window.clearTimeout(sessionHintTimer);
+      sessionHintTimer = 0;
+    }
+    const sessionKey = session?.user?.email
+      ? `${session.user.email.trim().toLowerCase()}:${opts?.recheckStaff ? 'recheck' : 'init'}`
+      : 'anon';
+    if (lastHandledSessionKey === sessionKey && !opts?.recheckStaff) return;
+    lastHandledSessionKey = sessionKey;
     if (!session && pendingGateMessage) {
       showAuthGate(pendingGateMessage.text, pendingGateMessage.kind);
       return;
     }
-    if (session) pendingGateMessage = null;
+    if (session) {
+      pendingGateMessage = null;
+      if ($('status').textContent === 'Comprobando sesión…') setStatus('');
+    }
     syncAuthSession(session, opts);
   };
 
   supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') lastHandledSessionKey = null;
     handleSession(session, { recheckStaff: event === 'TOKEN_REFRESHED' });
   });
   supabase.auth.getSession().then(({ data: { session } }) => {

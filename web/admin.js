@@ -41,6 +41,9 @@ import {
   isBookingWithdrawnByRequester,
   getRecentWithdrawnBookings,
   initOfflineBanner,
+  readStaffHintEmail,
+  writeStaffHintEmail,
+  clearStaffHintEmail,
   initDialogLightDismissFallback,
   initAccessibleValidation,
 } from './shared.js';
@@ -982,10 +985,14 @@ function syncAdminUrl() {
   const current = new URLSearchParams(window.location.search);
   if (current.has('code') || current.has('error')) return;
   const next = new URLSearchParams();
-  next.set('tab', activeTab);
   if (activeTab === 'pending') {
     const psort = $('pendingSortFilter')?.value || 'DATE_ASC';
-    if (psort !== 'DATE_ASC') next.set('psort', psort);
+    if (psort !== 'DATE_ASC') {
+      next.set('tab', 'pending');
+      next.set('psort', psort);
+    }
+  } else {
+    next.set('tab', activeTab);
   }
   if (activeTab === 'history') {
     if ($('statusFilter').value !== 'ALL') next.set('status', $('statusFilter').value);
@@ -1001,7 +1008,12 @@ function syncAdminUrl() {
     const q = $('historySearch').value.trim();
     if (q) next.set('q', q);
   }
-  window.history.replaceState(null, '', `${window.location.pathname}?${next.toString()}`);
+  const query = next.toString();
+  const target = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+  const currentFull = `${window.location.pathname}${window.location.search}`;
+  if (target !== currentFull) {
+    window.history.replaceState(null, '', target);
+  }
 }
 
 function setStatus(message, kind = 'info') {
@@ -3641,7 +3653,40 @@ async function handleDeepLinkBooking() {
   setStatus('No se ha encontrado la solicitud indicada en el enlace.', 'info');
 }
 
-async function checkSession() {
+let checkSessionSeq = 0;
+let activeCheckEmail = '';
+let verifiedStaffEmail = '';
+
+function updateStaffIdentityUi(displayName, email, user) {
+  $('staffName').textContent = displayName;
+  $('staffAccount').textContent = email;
+  if ($('staffMenuName')) $('staffMenuName').textContent = displayName;
+  if ($('staffMenuAccount')) $('staffMenuAccount').textContent = email;
+  renderUserAvatar($('staffAvatarSlot'), $('staffAvatarFallback'), {
+    avatarUrl: getSafeGoogleAvatarUrl(user),
+    name: displayName,
+    email,
+  });
+}
+
+function revealAdminWorkspace(displayName, email, user) {
+  $('loginSection').hidden = true;
+  $('adminPanel').hidden = false;
+  $('topbarStaffActions').hidden = false;
+  updateStaffIdentityUi(displayName, email, user);
+  $('blockDate').value = formatMadridToday();
+  blockDatePicker.sync();
+  syncRepeatWeekdayWithStartDate({ force: true });
+  updateBlockRepeatUi();
+  if ($('holidayDate')) {
+    $('holidayDate').value = formatMadridToday();
+    holidayDatePicker.sync();
+  }
+  selectTab(activeTab);
+}
+
+async function checkSession({ force = false } = {}) {
+  const seq = ++checkSessionSeq;
   if (!configured) {
     $('demoBanner').hidden = false;
     $('unconfiguredState').hidden = false;
@@ -3653,10 +3698,14 @@ async function checkSession() {
 
   $('unconfiguredState').hidden = true;
   const { data: { session } } = await supabase.auth.getSession();
+  if (seq !== checkSessionSeq) return;
   if (!session?.user?.email) {
     systemStatus.reset();
     requesterAvatars = {};
     currentUserEmail = '';
+    activeCheckEmail = '';
+    verifiedStaffEmail = '';
+    clearStaffHintEmail();
     googleStaffLoginGuard.clear();
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
@@ -3673,11 +3722,18 @@ async function checkSession() {
   abandonedGoogleSignIn = false;
 
   const sessionEmail = session.user.email.trim().toLowerCase();
+  if (!force && verifiedStaffEmail === sessionEmail && !$('adminPanel').hidden) {
+    return;
+  }
   if (currentUserEmail !== sessionEmail) systemStatus.reset();
   currentUserEmail = sessionEmail;
   if (!isValidGoUgrEmail(currentUserEmail)) {
     await supabase.auth.signOut();
+    if (seq !== checkSessionSeq) return;
     currentUserEmail = '';
+    activeCheckEmail = '';
+    verifiedStaffEmail = '';
+    clearStaffHintEmail();
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
     $('adminPanel').hidden = true;
@@ -3688,14 +3744,50 @@ async function checkSession() {
     return;
   }
 
-  const { data: staffRow, error } = await supabase
+  activeCheckEmail = currentUserEmail;
+  const optimisticStaff = readStaffHintEmail() === currentUserEmail;
+  const initialDisplayName = getGoogleIdentityDisplayName(session.user) || currentUserEmail;
+  const staffQuery = supabase
     .from('staff_users')
     .select('email, display_name')
     .eq('email', currentUserEmail)
     .maybeSingle();
 
+  if (optimisticStaff) {
+    revealAdminWorkspace(initialDisplayName, currentUserEmail, session.user);
+    const [{ data: staffRow, error }] = await Promise.all([staffQuery, refreshData()]);
+    if (seq !== checkSessionSeq) return;
+    if (error || !staffRow) {
+      systemStatus.reset();
+      activeCheckEmail = '';
+      verifiedStaffEmail = '';
+      clearStaffHintEmail();
+      $('topbarStaffActions').hidden = true;
+      $('loginSection').hidden = false;
+      $('adminPanel').hidden = true;
+      setStatus(
+        `La cuenta ${currentUserEmail} no está autorizada como personal de revisión. Si quieres reservar un laboratorio, vuelve al portal de reservas, o inicia sesión con una cuenta de personal.`,
+        'error'
+      );
+      return;
+    }
+    verifiedStaffEmail = currentUserEmail;
+    writeStaffHintEmail(currentUserEmail);
+    const resolvedName = staffRow.display_name || initialDisplayName;
+    if (resolvedName !== initialDisplayName) {
+      updateStaffIdentityUi(resolvedName, currentUserEmail, session.user);
+    }
+    return;
+  }
+
+  const { data: staffRow, error } = await staffQuery;
+  if (seq !== checkSessionSeq) return;
+
   if (error || !staffRow) {
     systemStatus.reset();
+    activeCheckEmail = '';
+    verifiedStaffEmail = '';
+    clearStaffHintEmail();
     $('topbarStaffActions').hidden = true;
     $('loginSection').hidden = false;
     $('adminPanel').hidden = true;
@@ -3706,28 +3798,10 @@ async function checkSession() {
     return;
   }
 
-  $('loginSection').hidden = true;
-  $('adminPanel').hidden = false;
-  $('topbarStaffActions').hidden = false;
-  const displayName = staffRow.display_name || getGoogleIdentityDisplayName(session.user) || currentUserEmail;
-  $('staffName').textContent = displayName;
-  $('staffAccount').textContent = currentUserEmail;
-  if ($('staffMenuName')) $('staffMenuName').textContent = displayName;
-  if ($('staffMenuAccount')) $('staffMenuAccount').textContent = currentUserEmail;
-  renderUserAvatar($('staffAvatarSlot'), $('staffAvatarFallback'), {
-    avatarUrl: getSafeGoogleAvatarUrl(session.user),
-    name: displayName,
-    email: currentUserEmail,
-  });
-  $('blockDate').value = formatMadridToday();
-  blockDatePicker.sync();
-  syncRepeatWeekdayWithStartDate({ force: true });
-  updateBlockRepeatUi();
-  if ($('holidayDate')) {
-    $('holidayDate').value = formatMadridToday();
-    holidayDatePicker.sync();
-  }
-  selectTab(activeTab);
+  verifiedStaffEmail = currentUserEmail;
+  writeStaffHintEmail(currentUserEmail);
+  const displayName = staffRow.display_name || initialDisplayName;
+  revealAdminWorkspace(displayName, currentUserEmail, session.user);
   await refreshData();
 }
 
@@ -4962,8 +5036,15 @@ initOfflineBanner({
 });
 
 if (supabase) {
-  supabase.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') checkSession();
+  supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_OUT') {
+      checkSession({ force: true });
+    } else if (event === 'SIGNED_IN') {
+      const nextEmail = (session?.user?.email || '').trim().toLowerCase();
+      if (nextEmail && nextEmail !== verifiedStaffEmail && nextEmail !== activeCheckEmail) {
+        checkSession();
+      }
+    }
   });
 }
 

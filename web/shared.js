@@ -1458,3 +1458,31 @@ export function initOfflineBanner({ onOffline, onOnline } = {}) {
     window.removeEventListener('online', handleOnline);
   };
 }
+
+const STAFF_HINT_STORAGE_KEY = 'polisociolab-staff-hint';
+
+export function readStaffHintEmail(storage = typeof window !== 'undefined' ? window.sessionStorage : null) {
+  try {
+    return String(storage?.getItem(STAFF_HINT_STORAGE_KEY) || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function writeStaffHintEmail(email, storage = typeof window !== 'undefined' ? window.sessionStorage : null) {
+  const clean = String(email || '').trim().toLowerCase();
+  try {
+    if (clean) storage?.setItem(STAFF_HINT_STORAGE_KEY, clean);
+    else storage?.removeItem(STAFF_HINT_STORAGE_KEY);
+  } catch {
+    // Almacenamiento bloqueado en navegación privada estricta
+  }
+}
+
+export function clearStaffHintEmail(storage = typeof window !== 'undefined' ? window.sessionStorage : null) {
+  try {
+    storage?.removeItem(STAFF_HINT_STORAGE_KEY);
+  } catch {
+    // Almacenamiento bloqueado en navegación privada estricta
+  }
+}
