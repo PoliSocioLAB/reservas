@@ -4826,10 +4826,16 @@ dialog.request-dialog[open] {
 }
 
 .request-dialog-form {
-  display: flex;
-  flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1.15rem 1.35rem 1.25rem;
+}
+
+.request-dialog-form:has(> .request-form-body) {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   padding: 0;
 }
@@ -4939,7 +4945,7 @@ dialog.request-dialog[open] {
   color: var(--ink);
 }
 
-.request-dialog .dialog-actions {
+.request-dialog-form:has(> .request-form-body) > .dialog-actions {
   flex-shrink: 0;
   margin-top: 0;
   padding: 0.75rem 1.35rem;
@@ -5297,6 +5303,14 @@ dialog.request-dialog[open] {
     font-size: 0.8125rem;
   }
 
+  .request-dialog-form {
+    padding: 0.9rem 1.05rem 1rem;
+  }
+
+  .request-dialog-form:has(> .request-form-body) {
+    padding: 0;
+  }
+
   .request-form-body {
     padding: 0.85rem 1.05rem 0.9rem;
   }
@@ -5349,10 +5363,18 @@ dialog.request-dialog[open] {
   }
 
   .request-dialog .dialog-actions {
-    margin: 0;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0.9rem -1.05rem -1rem;
     padding: 0.75rem 1.05rem max(0.85rem, env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 1px solid var(--line-soft);
+  }
+
+  .request-dialog-form:has(> .request-form-body) > .dialog-actions {
+    position: static;
+    margin: 0;
   }
 
   .dialog-actions button {
@@ -8230,7 +8252,7 @@ dialog.request-dialog.staff-editor-dialog[open] {
   flex: 1 1 auto;
   overflow-y: auto;
   min-height: 0;
-  padding-bottom: 0;
+  padding: 1.1rem 1.35rem 0;
 }
 
 .staff-editor-dialog .dialog-actions {
@@ -8238,14 +8260,33 @@ dialog.request-dialog.staff-editor-dialog[open] {
   bottom: 0;
   z-index: 2;
   background: var(--surface);
-  padding-block: 0.75rem 1rem;
-  margin-top: 0.65rem;
+  margin: 0.85rem -1.35rem 0;
+  padding: 0.75rem 1.35rem 1rem;
+  border-top: 1px solid var(--line-soft);
+}
+
+.staff-editor-form .form-grid-2:has(> .field[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .staff-editor-schedule-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
   gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.staff-editor-schedule-grid > .field {
+  margin-bottom: 0;
+}
+
+.staff-editor-schedule-grid .admin-field-head {
+  margin-bottom: 0.38rem;
+}
+
+.staff-editor-schedule-grid .admin-field-head label {
+  margin-bottom: 0;
 }
 
 .staff-editor-schedule-grid .cal-trigger.is-full {
@@ -8488,6 +8529,15 @@ dialog.request-dialog.staff-editor-dialog[open] {
 }
 
 @media (max-width: 640px) {
+  .staff-editor-dialog .request-dialog-form {
+    padding: 0.9rem 1.05rem 0;
+  }
+
+  .staff-editor-dialog .dialog-actions {
+    margin: 0.85rem -1.05rem 0;
+    padding: 0.75rem 1.05rem max(0.85rem, env(safe-area-inset-bottom));
+  }
+
   .staff-editor-schedule-grid {
     grid-template-columns: 1fr 1fr;
   }
