@@ -171,6 +171,7 @@ Don't:
 - Don't use Capacity Teal (`#0E6A52`) for decorative accents or non-capacity buttons; reserve it strictly for open availability and verified valid/approved states.
 - Don't load external font CDNs, third-party JS CDNs, or raw `:invalid` error styling that flags untouched form inputs before user interaction.
 - Don't trigger destructive deletions or cancellations immediately on click or via browser `window.prompt`/`window.confirm` popups.
+- Don't add filler subtitles, redundant helper captions, canned reason chips, or hardcoded `08:00–21:00` / `Hasta 10 plazas` blurbs; if copy doesn't convey a real constraint, location, or non-obvious behavior, omit it (see `AGENTS.md`).
 Do:
 - Do keep the sticky Faculty Orange header (`#B84408`) with the white-framed official Faculty emblem (`logo-facultad.jpg`) as the institutional anchor across all pages.
 - (+5 more)
