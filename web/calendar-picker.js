@@ -266,6 +266,7 @@ export function enhanceDateInput(
   const noteEl = document.createElement('span');
   noteEl.className = 'cal-footer-note';
   noteEl.textContent = footerNote;
+  noteEl.hidden = !footerNote;
   const footerActions = document.createElement('div');
   footerActions.className = 'cal-footer-actions';
   let clearBtn = null;
@@ -323,6 +324,7 @@ export function enhanceDateInput(
     const todayIsWeekend = isWeekendIso(today);
     todayBtn.hidden = todayIsWeekend;
     todayBtn.disabled = todayIsWeekend || isOutOfRange(today, min, max);
+    footer.hidden = !footerNote && !clearBtn && todayIsWeekend;
 
     const cells = buildMonthGrid(viewYear, viewMonth);
     const activeTarget =

@@ -485,8 +485,8 @@ export function computeRoomNowStatus(events, holiday, todayIso, nowMinutes) {
         summary: isWeekend
           ? 'Sin apertura habitual'
           : nowMinutes < GRID_START_MIN
-            ? 'Abre a las 08:00'
-            : 'Horario finalizado (21:00)',
+            ? 'Fuera del horario de apertura'
+            : 'Horario finalizado',
         nextText: nextApproved
           ? `Primera reserva a las ${nextApproved.startTime}: ${nextApproved.title}`
           : '',

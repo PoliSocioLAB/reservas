@@ -689,7 +689,7 @@ function renderSelectedRoomSlots() {
       const copy = document.createElement('p');
       copy.textContent = state.holidayName
         ? 'Los laboratorios permanecen cerrados los días festivos en Granada.'
-        : 'Los laboratorios abren de lunes a viernes, de 08:00 a 21:00.';
+        : 'Los laboratorios abren de lunes a viernes.';
       empty.appendChild(copy);
     }
 
@@ -2076,7 +2076,6 @@ $('today').addEventListener('click', () => loadDay(clampDate(state.today || form
 $('refresh').addEventListener('click', () => loadDay(state.date));
 const datePicker = enhanceDateInput($('date'), {
   markWeekends: true,
-  footerNote: 'L–V, 08:00–21:00',
   getHolidays: () => state.holidays,
 });
 
