@@ -12,7 +12,10 @@ import {
   getSafeGoogleAvatarUrl,
   renderUserAvatar,
   addDays,
+  addWeekdays,
   mondayOf,
+  isWeekendIso,
+  normalizeToWeekday,
   formatDateShortEs,
   formatDateLongEs,
   formatReviewerAttribution,
@@ -65,8 +68,8 @@ const CONCIERGE_ENDPOINT = configured
 const VALID_VIEWS = ['day', 'week', 'month', 'agenda'];
 const AUTO_REFRESH_MS = 5 * 60 * 1000;
 
-const WEEKDAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const WEEKDAY_MINI = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+const WEEKDAY_SHORT = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
+const WEEKDAY_MINI = ['L', 'M', 'X', 'J', 'V'];
 
 const madridClock = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'Europe/Madrid',
@@ -86,14 +89,16 @@ const shortMonthFmt = new Intl.DateTimeFormat('es-ES', {
   timeZone: 'UTC',
 });
 
+const initialWeekday = normalizeToWeekday(getMadridNowParts().isoDate, 1);
+
 const state = {
   authMode: null, // 'staff' | 'concierge' | null
   account: null,
   conciergeToken: '',
   staffDirectory: {},
   view: 'day',
-  anchorDate: getMadridNowParts().isoDate,
-  miniMonthDate: getMadridNowParts().isoDate,
+  anchorDate: initialWeekday,
+  miniMonthDate: initialWeekday,
   visibleRooms: new Set(CALENDAR_ROOMS.map((r) => r.key)),
   showApproved: true,
   showBlocks: true,
@@ -171,8 +176,9 @@ function readInitialUrlParams() {
   const date = params.get('date');
   if (view && VALID_VIEWS.includes(view)) state.view = view;
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    state.anchorDate = date;
-    state.miniMonthDate = date;
+    const cleanDate = normalizeToWeekday(date, 1);
+    state.anchorDate = cleanDate;
+    state.miniMonthDate = cleanDate;
   }
 }
 
@@ -377,11 +383,8 @@ function updateToolbarPeriodTitle() {
   } else if (state.view === 'week') {
     const mon = mondayOf(state.anchorDate);
     const fri = addDays(mon, 4);
-    const sun = addDays(mon, 6);
-    const hasWeekend = shouldShowWeekendInWeek(mon);
-    const endIso = hasWeekend ? sun : fri;
     const startDate = parseIsoUtc(mon);
-    const endDate = parseIsoUtc(endIso);
+    const endDate = parseIsoUtc(fri);
     const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
     const startTxt = shortMonthFmt.format(startDate);
     const endTxt = shortMonthFmt.format(endDate);
@@ -396,16 +399,12 @@ function updateToolbarPeriodTitle() {
   }
 
   el.textContent = title;
+  if ($('calTodayBtn')) {
+    $('calTodayBtn').textContent = isWeekendIso(getMadridNowParts().isoDate) ? 'Próx. lunes' : 'Hoy';
+  }
   if (printStamp) {
     printStamp.textContent = `PoliSocioLAB — ${title} (actualizado ${madridClock.format(new Date())})`;
   }
-}
-
-function shouldShowWeekendInWeek(monIso) {
-  const sat = addDays(monIso, 5);
-  const sun = addDays(monIso, 6);
-  if (isoDayOfWeek(state.anchorDate) >= 6) return true;
-  return state.events.some((ev) => ev.date === sat || ev.date === sun);
 }
 
 function updateViewButtons() {
@@ -452,7 +451,7 @@ function renderMiniCalendar() {
 
   const todayIso = getMadridNowParts().isoDate;
   const activeWeekStart = mondayOf(state.anchorDate);
-  const activeWeekEnd = addDays(activeWeekStart, 6);
+  const activeWeekEnd = addDays(activeWeekStart, 4);
   const occupiedDates = new Set(
     state.events
       .filter((ev) => {
@@ -1236,8 +1235,7 @@ function renderWeekView(events) {
   }
 
   const mon = mondayOf(state.anchorDate);
-  const numDays = shouldShowWeekendInWeek(mon) ? 7 : 5;
-  const days = Array.from({ length: numDays }, (_, i) => addDays(mon, i));
+  const days = Array.from({ length: 5 }, (_, i) => addDays(mon, i));
   const now = getMadridNowParts();
 
   const board = document.createElement('div');
@@ -1473,10 +1471,12 @@ function renderAgendaView(events) {
   const grouped = new Map();
   let cursor = range.visibleFrom;
   while (cursor <= range.visibleTo) {
-    const dayEvents = inRange.filter((ev) => ev.date === cursor);
-    const holiday = state.holidays.get(cursor);
-    if (dayEvents.length > 0 || holiday) {
-      grouped.set(cursor, { events: dayEvents, holiday });
+    if (!isWeekendIso(cursor)) {
+      const dayEvents = inRange.filter((ev) => ev.date === cursor);
+      const holiday = state.holidays.get(cursor);
+      if (dayEvents.length > 0 || holiday) {
+        grouped.set(cursor, { events: dayEvents, holiday });
+      }
     }
     cursor = addDays(cursor, 1);
   }
@@ -2167,13 +2167,13 @@ async function detectInitialSession() {
 
 function stepAnchorDate(delta) {
   if (state.view === 'day') {
-    state.anchorDate = addDays(state.anchorDate, delta);
+    state.anchorDate = addWeekdays(state.anchorDate, delta);
   } else if (state.view === 'week') {
     state.anchorDate = addDays(state.anchorDate, delta * 7);
   } else if (state.view === 'month') {
-    state.anchorDate = addMonthsIso(state.anchorDate, delta);
+    state.anchorDate = normalizeToWeekday(addMonthsIso(state.anchorDate, delta), 1);
   } else {
-    state.anchorDate = addDays(state.anchorDate, delta * 14);
+    state.anchorDate = normalizeToWeekday(addDays(state.anchorDate, delta * 14), 1);
   }
   state.miniMonthDate = state.anchorDate;
   syncUrlParams();
@@ -2181,7 +2181,7 @@ function stepAnchorDate(delta) {
 }
 
 function jumpToToday() {
-  const today = getMadridNowParts().isoDate;
+  const today = normalizeToWeekday(getMadridNowParts().isoDate, 1);
   state.anchorDate = today;
   state.miniMonthDate = today;
   state.shouldScrollToNow = true;

@@ -219,6 +219,33 @@ export function mondayOf(iso) {
   return addDays(iso, -(isoDay - 1));
 }
 
+export function isWeekendIso(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return false;
+  const dow = parseUtcDate(iso).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+export function normalizeToWeekday(iso, direction = 1) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return String(iso || '');
+  const dow = parseUtcDate(iso).getUTCDay();
+  if (dow === 6) return addDays(iso, direction < 0 ? -1 : 2);
+  if (dow === 0) return addDays(iso, direction < 0 ? -2 : 1);
+  return String(iso);
+}
+
+export function addWeekdays(iso, delta) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return String(iso || '');
+  const step = delta >= 0 ? 1 : -1;
+  let remaining = Math.abs(Math.trunc(Number(delta) || 0));
+  let cursor = String(iso);
+  if (remaining === 0) return normalizeToWeekday(cursor, 1);
+  while (remaining > 0) {
+    cursor = addDays(cursor, step);
+    if (!isWeekendIso(cursor)) remaining--;
+  }
+  return cursor;
+}
+
 export function computeConsecutiveHours(
   slots,
   room,

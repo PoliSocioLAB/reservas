@@ -15,7 +15,10 @@ import {
   TEACHING_ROOM_ID,
   CUANTITATIVO_TEACHING_ROOM_ID,
   addDays,
+  addWeekdays,
   mondayOf,
+  isWeekendIso,
+  normalizeToWeekday,
   formatDateShortEs,
   formatDayNumberEs,
   formatBookingResourceLabel,
@@ -458,23 +461,39 @@ test('diferencia franjas libres, reservadas, bloqueadas, mixtas y respaldo sin d
   assert.doesNotMatch(sqlBlocked, /bl\.reason/);
 });
 
-test('el selector mensual genera rejillas ISO en lunes, en español y sin innerHTML', async () => {
-  const { buildMonthGrid, formatMonthTitleEs, shiftYearMonth } = await import(
+test('el selector mensual genera rejillas laborables (L–V) en español y sin innerHTML', async () => {
+  const { buildMonthGrid, formatMonthTitleEs, shiftYearMonth, WEEKDAY_SHORT_ES } = await import(
     '../web/calendar-picker.js'
   );
+  assert.deepEqual(WEEKDAY_SHORT_ES, ['Lun', 'Mar', 'Mié', 'Jue', 'Vie']);
   assert.equal(formatMonthTitleEs(2026, 12), 'Diciembre 2026');
   assert.deepEqual(shiftYearMonth(2026, 12, 1), { year: 2027, month: 1 });
   assert.deepEqual(shiftYearMonth(2026, 1, -1), { year: 2025, month: 12 });
 
+  // Diciembre 2026: martes 1 dic -> lunes 30 nov hasta viernes 1 ene (5 semanas × 5 días = 25)
   const grid = buildMonthGrid(2026, 12);
-  assert.equal(grid.length, 42);
-  // El 1 de diciembre de 2026 es martes: la rejilla empieza en lunes 30 de noviembre.
+  assert.equal(grid.length, 25);
   assert.deepEqual(grid[0], { iso: '2026-11-30', day: 30, inMonth: false, isWeekend: false });
   assert.deepEqual(grid[1], { iso: '2026-12-01', day: 1, inMonth: true, isWeekend: false });
-  assert.equal(grid[5].iso, '2026-12-05');
-  assert.equal(grid[5].isWeekend, true);
-  assert.equal(grid[6].iso, '2026-12-06');
-  assert.equal(grid[6].isWeekend, true);
+  assert.equal(grid[4].iso, '2026-12-04'); // Viernes
+  assert.equal(grid[5].iso, '2026-12-07'); // Salta sábado 5 y domingo 6 directamente al lunes 7
+  assert.ok(grid.every((c) => !isWeekendIso(c.iso) && c.isWeekend === false));
+
+  // Noviembre 2026 empieza en domingo 1 -> empieza en lunes 2 sin fila vacía de octubre
+  const novGrid = buildMonthGrid(2026, 11);
+  assert.equal(novGrid[0].iso, '2026-11-02');
+  assert.equal(novGrid.length % 5, 0);
+  assert.ok(novGrid.every((c) => !isWeekendIso(c.iso)));
+
+  // Auxiliares de días laborables (salto de sábado y domingo)
+  assert.equal(isWeekendIso('2026-12-19'), true);
+  assert.equal(isWeekendIso('2026-12-20'), true);
+  assert.equal(isWeekendIso('2026-12-21'), false);
+  assert.equal(normalizeToWeekday('2026-12-19', 1), '2026-12-21');
+  assert.equal(normalizeToWeekday('2026-12-20', 1), '2026-12-21');
+  assert.equal(normalizeToWeekday('2026-12-19', -1), '2026-12-18');
+  assert.equal(addWeekdays('2026-12-18', 1), '2026-12-21');
+  assert.equal(addWeekdays('2026-12-21', -1), '2026-12-18');
 
   const pickerJs = fs.readFileSync(path.join(root, 'web/calendar-picker.js'), 'utf8');
   assert.doesNotMatch(pickerJs, /\.innerHTML\s*=/);
@@ -929,11 +948,13 @@ test('motor del calendario: empaquetado de solapes, agrupación de bloqueos y es
   assert.equal(c2Now.state, 'occupied');
   assert.match(c2Now.nextText, /11:00/);
 
-  // Rejilla mensual empieza en lunes y cubre diciembre 2026
+  // Rejilla mensual laborable (L–V) empieza en lunes y excluye sábados y domingos
   const decCells = buildMonthMatrix(2026, 11);
   assert.equal(decCells[0].isoDate, '2026-11-30');
-  assert.equal(decCells.length % 7, 0);
+  assert.equal(decCells.length % 5, 0);
+  assert.ok(decCells.every((c) => !isWeekendIso(c.isoDate)));
   assert.equal(getViewDateRange('week', '2026-12-16').visibleFrom, '2026-12-14');
+  assert.equal(getViewDateRange('week', '2026-12-16').visibleTo, '2026-12-18');
 });
 
 test('calendario de conserjería cumple CSP, invisibilidad en portal público y aislamiento de solo lectura', () => {

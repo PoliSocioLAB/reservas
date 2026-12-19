@@ -1,4 +1,12 @@
-import { addDays, formatDateShortEs, formatMadridToday } from './shared.js';
+import {
+  addDays,
+  addWeekdays,
+  formatDateShortEs,
+  formatMadridToday,
+  isWeekendIso,
+  mondayOf,
+  normalizeToWeekday,
+} from './shared.js';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -18,7 +26,7 @@ export const MONTH_NAMES_ES = [
   'Diciembre',
 ];
 
-export const WEEKDAY_SHORT_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+export const WEEKDAY_SHORT_ES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie'];
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -44,25 +52,33 @@ export function formatMonthTitleEs(year, month) {
 }
 
 /**
- * Construye una rejilla mensual fija de 6 semanas (42 días) empezando en lunes.
+ * Construye una rejilla mensual laborable (lunes a viernes, 5 columnas) sin sábados ni domingos.
  * @param {number} year Año de 4 cifras (ej. 2026)
  * @param {number} month Mes 1..12 (1 = enero, 12 = diciembre)
  */
 export function buildMonthGrid(year, month) {
-  const firstOfMonth = new Date(Date.UTC(year, month - 1, 1));
-  const firstIsoDay = firstOfMonth.getUTCDay() || 7; // 1 = lunes .. 7 = domingo
-  const gridStart = new Date(Date.UTC(year, month - 1, 1 - (firstIsoDay - 1)));
-  const cells = [];
+  const firstOfMonth = `${year}-${pad2(month)}-01`;
+  const lastDayNum = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const lastOfMonth = `${year}-${pad2(month)}-${pad2(lastDayNum)}`;
 
-  for (let i = 0; i < 42; i++) {
-    const d = new Date(gridStart.getTime() + i * 86400000);
-    const isoDay = d.getUTCDay() || 7;
-    cells.push({
-      iso: formatIsoDateUtc(d),
-      day: d.getUTCDate(),
-      inMonth: d.getUTCFullYear() === year && d.getUTCMonth() + 1 === month,
-      isWeekend: isoDay >= 6,
-    });
+  const firstWeekday = normalizeToWeekday(firstOfMonth, 1);
+  const lastWeekday = normalizeToWeekday(lastOfMonth, -1);
+  const gridStartIso = mondayOf(firstWeekday);
+  const gridEndIso = addDays(mondayOf(lastWeekday), 4);
+
+  const cells = [];
+  let cursor = gridStartIso;
+  while (cursor <= gridEndIso && cells.length < 30) {
+    if (!isWeekendIso(cursor)) {
+      const [cy, cm, cd] = cursor.split('-').map(Number);
+      cells.push({
+        iso: cursor,
+        day: cd,
+        inMonth: cy === year && cm === month,
+        isWeekend: false,
+      });
+    }
+    cursor = addDays(cursor, 1);
   }
   return cells;
 }
@@ -113,10 +129,13 @@ function isOutOfRange(iso, min, max) {
   return false;
 }
 
-function clampToBounds(iso, min, max) {
-  if (min && iso < min) return min;
-  if (max && iso > max) return max;
-  return iso;
+function clampToBounds(iso, min, max, direction = 1) {
+  let candidate = normalizeToWeekday(iso, direction);
+  const minW = min ? normalizeToWeekday(min, 1) : '';
+  const maxW = max ? normalizeToWeekday(max, -1) : '';
+  if (minW && candidate < minW) candidate = minW;
+  if (maxW && candidate > maxW) candidate = maxW;
+  return candidate;
 }
 
 function monthExceedsMin(year, month, min) {
@@ -228,9 +247,9 @@ export function enhanceDateInput(
   const weekdaysEl = document.createElement('div');
   weekdaysEl.className = 'cal-weekdays';
   weekdaysEl.setAttribute('aria-hidden', 'true');
-  WEEKDAY_SHORT_ES.forEach((wd, idx) => {
+  WEEKDAY_SHORT_ES.forEach((wd) => {
     const span = document.createElement('span');
-    span.className = markWeekends && idx >= 5 ? 'cal-weekday is-weekend' : 'cal-weekday';
+    span.className = 'cal-weekday';
     span.textContent = wd;
     weekdaysEl.appendChild(span);
   });
@@ -301,7 +320,9 @@ export function enhanceDateInput(
     const nextYM = shiftYearMonth(viewYear, viewMonth, 1);
     prevBtn.disabled = monthExceedsMin(prevYM.year, prevYM.month, min);
     nextBtn.disabled = monthExceedsMax(nextYM.year, nextYM.month, max);
-    todayBtn.disabled = isOutOfRange(today, min, max);
+    const todayTarget = normalizeToWeekday(today, 1);
+    todayBtn.textContent = isWeekendIso(today) ? 'Próx. lunes' : 'Hoy';
+    todayBtn.disabled = isOutOfRange(todayTarget, min, max);
 
     const cells = buildMonthGrid(viewYear, viewMonth);
     const activeTarget =
@@ -364,8 +385,10 @@ export function enhanceDateInput(
     const max = input.max || '';
     const raw = ISO_DATE_RE.test(input.value) ? input.value : '';
     const baseIso =
-      raw && !isOutOfRange(raw, min, max) ? raw : clampToBounds(todayIso(), min, max);
-    const ym = parseIsoYearMonth(baseIso) || parseIsoYearMonth(todayIso());
+      raw && !isWeekendIso(raw) && !isOutOfRange(raw, min, max)
+        ? raw
+        : clampToBounds(todayIso(), min, max, 1);
+    const ym = parseIsoYearMonth(baseIso) || parseIsoYearMonth(normalizeToWeekday(todayIso(), 1));
     viewYear = ym.year;
     viewMonth = ym.month;
     focusedIso = baseIso;
@@ -412,10 +435,12 @@ export function enhanceDateInput(
     }
   }
 
-  function moveDayFocus(deltaDays) {
+  function moveDayFocus(deltaDays, { weekdayStep = false } = {}) {
     const min = input.min || '';
     const max = input.max || '';
-    const candidate = clampToBounds(addDays(focusedIso || input.value || todayIso(), deltaDays), min, max);
+    const base = normalizeToWeekday(focusedIso || input.value || todayIso(), 1);
+    const stepped = weekdayStep ? addWeekdays(base, deltaDays) : addDays(base, deltaDays);
+    const candidate = clampToBounds(stepped, min, max, deltaDays < 0 ? -1 : 1);
     const ym = parseIsoYearMonth(candidate);
     if (!ym) return;
     viewYear = ym.year;
@@ -458,7 +483,7 @@ export function enhanceDateInput(
   });
 
   todayBtn.addEventListener('click', () => {
-    commitDate(todayIso());
+    commitDate(normalizeToWeekday(todayIso(), 1));
   });
 
   if (clearBtn) {
@@ -482,10 +507,10 @@ export function enhanceDateInput(
     if (!gridEl.contains(document.activeElement)) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      moveDayFocus(-1);
+      moveDayFocus(-1, { weekdayStep: true });
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      moveDayFocus(1);
+      moveDayFocus(1, { weekdayStep: true });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       moveDayFocus(-7);
@@ -527,7 +552,7 @@ export function enhanceDateInput(
       e.preventDefault();
       const d = new Date(`${focusedIso}T00:00:00Z`);
       const isoDay = d.getUTCDay() || 7;
-      moveDayFocus(7 - isoDay);
+      moveDayFocus(5 - isoDay);
     }
   });
 

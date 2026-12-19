@@ -1666,8 +1666,8 @@ main {
 }
 
 .cal-popover {
-  inline-size: min(19.75rem, calc(100dvw - 2rem));
-  padding: 0.95rem;
+  inline-size: min(17.5rem, calc(100dvw - 2rem));
+  padding: 0.9rem;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -1758,8 +1758,8 @@ main {
 
 .cal-weekdays {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.2rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
   margin-block-end: 0.35rem;
 }
 
@@ -1777,8 +1777,8 @@ main {
 
 .cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 0.22rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
 }
 
 .cal-day {
@@ -1929,7 +1929,7 @@ main {
 
 .week-strip {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.45rem;
 }
 
@@ -6811,7 +6811,7 @@ body.calendar-page {
 
 .mini-cal-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   text-align: center;
 }
@@ -7603,7 +7603,7 @@ body.calendar-page {
 
 .cal-month-head {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-bottom: 1px solid var(--line);
   background: var(--surface-tint);
 }
@@ -7624,7 +7624,7 @@ body.calendar-page {
 
 .cal-month-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .cal-month-cell {
@@ -7639,7 +7639,7 @@ body.calendar-page {
   background: var(--surface);
 }
 
-.cal-month-cell:nth-child(7n) {
+.cal-month-cell:nth-child(5n) {
   border-inline-end: none;
 }
 

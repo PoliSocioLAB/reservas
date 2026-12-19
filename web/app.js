@@ -14,6 +14,8 @@ import {
   renderUserAvatar,
   addDays,
   mondayOf,
+  isWeekendIso,
+  normalizeToWeekday,
   computeConsecutiveHours,
   meetsBookingLeadTime,
   classifyShortNoticeBooking,
@@ -392,11 +394,14 @@ function setStatus(message, kind = 'info') {
   el.textContent = message;
 }
 
-function clampDate(iso) {
-  if (!state.today || !state.lastDate) return iso;
-  if (iso < state.today) return state.today;
-  if (iso > state.lastDate) return state.lastDate;
-  return iso;
+function clampDate(iso, direction = 1) {
+  let candidate = normalizeToWeekday(iso, direction);
+  if (!state.today || !state.lastDate) return candidate;
+  const minW = normalizeToWeekday(state.today, 1);
+  const maxW = normalizeToWeekday(state.lastDate, -1);
+  if (candidate < minW) candidate = minW;
+  if (candidate > maxW) candidate = maxW;
+  return candidate;
 }
 
 function nextWeekdayAfter(iso) {
@@ -581,29 +586,23 @@ function renderWeek() {
   wrap.replaceChildren();
   if (!state.date) return;
 
+  const minWeekday = normalizeToWeekday(state.today, 1);
+  const maxWeekday = normalizeToWeekday(state.lastDate, -1);
   const first = mondayOf(state.date);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     const d = addDays(first, i);
-    const isoDay = new Date(d + 'T00:00:00Z').getUTCDay() || 7;
-    const isWeekend = isoDay >= 6;
     const holidayName = state.holidays[d] || '';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = isWeekend
-      ? 'day-btn is-weekend'
-      : holidayName
-        ? 'day-btn is-holiday'
-        : 'day-btn';
-    btn.disabled = d < state.today || d > state.lastDate;
+    btn.className = holidayName ? 'day-btn is-holiday' : 'day-btn';
+    btn.disabled = d < minWeekday || d > maxWeekday;
     if (holidayName) btn.title = `Festivo: ${holidayName}`;
     if (d === state.date) btn.setAttribute('aria-current', 'date');
     btn.setAttribute(
       'aria-label',
-      isWeekend
-        ? `${formatDateLongEs(d)} (cerrado)`
-        : holidayName
-          ? `${formatDateLongEs(d)} (festivo: ${holidayName})`
-          : formatDateLongEs(d)
+      holidayName
+        ? `${formatDateLongEs(d)} (festivo: ${holidayName})`
+        : formatDateLongEs(d)
     );
 
     const wd = document.createElement('small');
@@ -627,11 +626,12 @@ function renderWeek() {
 
   $('selectedDate').textContent = formatDateLongEs(state.date);
   $('date').value = state.date;
-  $('date').min = state.today;
-  $('date').max = state.lastDate;
+  $('date').min = minWeekday;
+  $('date').max = maxWeekday;
   datePicker.sync();
-  $('prev').disabled = first <= state.today;
-  $('next').disabled = addDays(first, 7) > state.lastDate;
+  $('today').textContent = isWeekendIso(state.today) ? 'Próx. lunes' : 'Hoy';
+  $('prev').disabled = first <= mondayOf(minWeekday);
+  $('next').disabled = addDays(first, 7) > maxWeekday;
 }
 
 function buildSeatMeter(occupancy) {
@@ -1244,17 +1244,31 @@ async function loadDay(date, bannerMessage = '', bannerKind = 'ok') {
   }
 
   try {
+    const requestedDate = date
+      ? clampDate(date)
+      : normalizeToWeekday(state.today || formatMadridToday(), 1);
     let data;
     if (demoMode) {
-      data = buildDemoAvailability(date);
+      data = buildDemoAvailability(requestedDate);
     } else {
       const { data: rpcData, error } = await supabase.rpc('get_public_availability', {
-        p_date: date || null,
+        p_date: requestedDate,
       });
       if (error) throw new Error(error.message);
       data = rpcData;
     }
     if (seq !== state.loadSeq) return;
+
+    if (isWeekendIso(data.date)) {
+      const fallbackWeekday = normalizeToWeekday(data.date, 1);
+      const bounded =
+        data.last_date && fallbackWeekday > data.last_date
+          ? normalizeToWeekday(data.last_date, -1)
+          : fallbackWeekday;
+      if (bounded && bounded !== requestedDate) {
+        return loadDay(bounded, bannerMessage, bannerKind);
+      }
+    }
 
     state.date = data.date;
     state.loadedDate = data.date;
@@ -2055,9 +2069,9 @@ $('confirmWithdrawBtn')?.addEventListener('click', async () => {
     confirmBtn.textContent = 'Retirar solicitud';
   }
 });
-$('prev').addEventListener('click', () => loadDay(clampDate(addDays(state.date, -7))));
-$('next').addEventListener('click', () => loadDay(clampDate(addDays(state.date, 7))));
-$('today').addEventListener('click', () => loadDay(state.today));
+$('prev').addEventListener('click', () => loadDay(clampDate(addDays(state.date, -7), -1)));
+$('next').addEventListener('click', () => loadDay(clampDate(addDays(state.date, 7), 1)));
+$('today').addEventListener('click', () => loadDay(clampDate(state.today || formatMadridToday(), 1)));
 $('refresh').addEventListener('click', () => loadDay(state.date));
 const datePicker = enhanceDateInput($('date'), {
   markWeekends: true,

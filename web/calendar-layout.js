@@ -5,6 +5,8 @@ import {
   ROOM_NAMES,
   addDays,
   mondayOf,
+  isWeekendIso,
+  normalizeToWeekday,
   getBookingRoomKey,
   getBookingSeatCount,
   isPooledRoom,
@@ -113,58 +115,63 @@ export function addMonthsIso(isoDate, deltaMonths) {
 
 export function buildMonthMatrix(year, monthIndex0) {
   const firstOfMonth = `${year}-${String(monthIndex0 + 1).padStart(2, '0')}-01`;
-  const startIso = mondayOf(firstOfMonth);
   const lastDayNum = new Date(Date.UTC(year, monthIndex0 + 1, 0)).getUTCDate();
   const lastOfMonth = `${year}-${String(monthIndex0 + 1).padStart(2, '0')}-${String(lastDayNum).padStart(2, '0')}`;
-  const lastDow = isoDayOfWeek(lastOfMonth);
-  const endIso = addDays(lastOfMonth, 7 - lastDow);
+
+  const firstWeekday = normalizeToWeekday(firstOfMonth, 1);
+  const lastWeekday = normalizeToWeekday(lastOfMonth, -1);
+  const startIso = mondayOf(firstWeekday);
+  const endIso = addDays(mondayOf(lastWeekday), 4);
 
   const cells = [];
   let cursor = startIso;
-  while (cursor <= endIso && cells.length < 42) {
-    const [cy, cm, cd] = cursor.split('-').map(Number);
-    cells.push({
-      isoDate: cursor,
-      dayNumber: cd,
-      inMonth: cy === year && cm - 1 === monthIndex0,
-      isWeekend: isoDayOfWeek(cursor) >= 6,
-    });
+  while (cursor <= endIso && cells.length < 30) {
+    if (!isWeekendIso(cursor)) {
+      const [cy, cm, cd] = cursor.split('-').map(Number);
+      cells.push({
+        isoDate: cursor,
+        dayNumber: cd,
+        inMonth: cy === year && cm - 1 === monthIndex0,
+        isWeekend: false,
+      });
+    }
     cursor = addDays(cursor, 1);
   }
   return cells;
 }
 
 export function getViewDateRange(view, anchorDate) {
+  const cleanAnchor = normalizeToWeekday(anchorDate, 1);
   if (view === 'day') {
-    const mon = mondayOf(anchorDate);
-    // Cargamos la semana completa para que el mini-calendario y el cambio rápido Día <-> Semana sean instantáneos
+    const mon = mondayOf(cleanAnchor);
+    // Cargamos la semana laborable completa (L–V) para cambio rápido Día <-> Semana
     return {
-      visibleFrom: anchorDate,
-      visibleTo: anchorDate,
+      visibleFrom: cleanAnchor,
+      visibleTo: cleanAnchor,
       fetchFrom: mon,
-      fetchTo: addDays(mon, 6),
+      fetchTo: addDays(mon, 4),
     };
   }
   if (view === 'week') {
-    const mon = mondayOf(anchorDate);
-    const sun = addDays(mon, 6);
+    const mon = mondayOf(cleanAnchor);
+    const fri = addDays(mon, 4);
     return {
       visibleFrom: mon,
-      visibleTo: sun,
+      visibleTo: fri,
       fetchFrom: mon,
-      fetchTo: sun,
+      fetchTo: fri,
     };
   }
   if (view === 'month') {
-    const [y, m] = anchorDate.split('-').map(Number);
+    const [y, m] = cleanAnchor.split('-').map(Number);
     const cells = buildMonthMatrix(y, m - 1);
     const from = cells[0].isoDate;
     const to = cells[cells.length - 1].isoDate;
     return { visibleFrom: from, visibleTo: to, fetchFrom: from, fetchTo: to };
   }
-  // agenda: 14 días a partir de anchorDate
-  const end = addDays(anchorDate, 13);
-  return { visibleFrom: anchorDate, visibleTo: end, fetchFrom: anchorDate, fetchTo: end };
+  // agenda: 14 días a partir de cleanAnchor
+  const end = addDays(cleanAnchor, 13);
+  return { visibleFrom: cleanAnchor, visibleTo: end, fetchFrom: cleanAnchor, fetchTo: end };
 }
 
 export function resolveBlockTarget(target) {

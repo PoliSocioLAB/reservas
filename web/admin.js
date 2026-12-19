@@ -15,6 +15,7 @@ import {
   renderUserAvatar,
   parseUtcDate,
   addDays,
+  normalizeToWeekday,
   formatDateShortEs,
   formatBookingResourceLabel,
   formatMadridToday,
@@ -3610,12 +3611,13 @@ function revealAdminWorkspace(displayName, email, user) {
   $('adminPanel').hidden = false;
   $('topbarStaffActions').hidden = false;
   updateStaffIdentityUi(displayName, email, user);
-  $('blockDate').value = formatMadridToday();
+  const defaultWeekday = normalizeToWeekday(formatMadridToday(), 1);
+  $('blockDate').value = defaultWeekday;
   blockDatePicker.sync();
   syncRepeatWeekdayWithStartDate({ force: true });
   updateBlockRepeatUi();
   if ($('holidayDate')) {
-    $('holidayDate').value = formatMadridToday();
+    $('holidayDate').value = defaultWeekday;
     holidayDatePicker.sync();
   }
   selectTab(activeTab);
