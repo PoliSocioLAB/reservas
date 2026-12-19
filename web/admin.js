@@ -4804,42 +4804,36 @@ historyDatePicker = enhanceDateInput($('historyDateFilter'), {
   fullWidth: true,
   placeholder: 'Cualquier día',
   allowClear: true,
-  footerNote: 'Filtrar un día concreto',
   getHolidays: () => activeHolidaysMap,
 });
 
 const blockDatePicker = enhanceDateInput($('blockDate'), {
   markWeekends: true,
   fullWidth: true,
-  footerNote: 'Fecha del bloqueo',
   getHolidays: () => activeHolidaysMap,
 });
 
 const blockRepeatUntilPicker = enhanceDateInput($('blockRepeatUntil'), {
   markWeekends: true,
   fullWidth: true,
-  footerNote: 'Última fecha de la serie',
   getHolidays: () => activeHolidaysMap,
 });
 
 const editBlockDatePicker = enhanceDateInput($('editBlockDate'), {
   markWeekends: true,
   fullWidth: true,
-  footerNote: 'Fecha del bloqueo',
   getHolidays: () => activeHolidaysMap,
 });
 
 const editBlockRepeatUntilPicker = enhanceDateInput($('editBlockRepeatUntil'), {
   markWeekends: true,
   fullWidth: true,
-  footerNote: 'Última fecha de la serie',
   getHolidays: () => activeHolidaysMap,
 });
 
 const holidayDatePicker = enhanceDateInput($('holidayDate'), {
   markWeekends: true,
   fullWidth: true,
-  footerNote: 'Fecha del festivo',
 });
 
 updateBlockRepeatUi();

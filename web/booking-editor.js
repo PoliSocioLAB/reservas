@@ -579,7 +579,6 @@ export function createStaffBookingEditor({
       ? enhanceDateInput(ui.dateInput, {
           markWeekends: true,
           fullWidth: true,
-          footerNote: 'Fecha de la reserva',
           getHolidays,
         })
       : null;
