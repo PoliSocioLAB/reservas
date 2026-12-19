@@ -670,13 +670,6 @@ function renderSelectedRoomSlots() {
         ? 'No quedan franjas disponibles para hoy'
         : 'Cerrado este día';
     empty.appendChild(title);
-    if (!isTodayEnded) {
-      const copy = document.createElement('p');
-      copy.textContent = state.holidayName
-        ? 'Los laboratorios permanecen cerrados los días festivos en Granada.'
-        : 'Los laboratorios abren de lunes a viernes.';
-      empty.appendChild(copy);
-    }
 
     if (state.date && state.lastDate && state.date < state.lastDate) {
       const nextDate = nextWeekdayAfter(state.date);
