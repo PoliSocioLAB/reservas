@@ -664,11 +664,9 @@ function renderSelectedRoomSlots() {
   const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && isToday;
 
   const summary = $('slotsSummary');
-  summary.hidden = isTodayEnded || (list.length > 0 && !isCapacityPool);
+  summary.hidden = list.length > 0 || isTodayEnded;
   summary.textContent = list.length
-    ? isCapacityPool
-      ? 'Hasta 10 plazas por franja'
-      : ''
+    ? ''
     : state.holidayName
       ? `Festivo: ${state.holidayName}`
       : isTodayEnded
@@ -1002,12 +1000,6 @@ function setSelectedSeatCount(rawCount) {
     const canWhole = isCapacityPool && state.canRequestWholeRoom && slot.whole_room_available && maxSeats === 10;
     wholeBtn.hidden = !canWhole;
     wholeBtn.setAttribute('aria-pressed', canWhole && next === 10 ? 'true' : 'false');
-  }
-  if ($('seatStepperHint')) {
-    $('seatStepperHint').textContent =
-      next === 10 && slot.whole_room_available
-        ? 'Sala completa para docencia (10 de 10 plazas).'
-        : `Hasta ${maxSeats} plazas disponibles en esta franja.`;
   }
 
   updateRequestMode();
