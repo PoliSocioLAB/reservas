@@ -66,11 +66,19 @@ export function createPendingSound(button) {
   let muted = false;
   try { muted = localStorage.getItem(key) === 'off'; } catch { /* Almacenamiento opcional. */ }
 
-  function unlock() {
-    if (muted || button.hidden || context?.state === 'running') return;
+  function unlock({ preview = false } = {}) {
+    if (muted || button.hidden) return;
     try {
       context ??= new AudioContext();
-      if (context.state === 'suspended') context.resume().catch(() => {});
+      if (context.state === 'running') {
+        if (preview) play();
+        return;
+      }
+      if (context.state === 'suspended') {
+        context.resume().then(() => {
+          if (preview) play();
+        }).catch(() => {});
+      }
     } catch { /* El contador funciona también sin audio. */ }
   }
 
@@ -103,9 +111,10 @@ export function createPendingSound(button) {
     muted = !muted;
     button.setAttribute('aria-pressed', String(!muted));
     try { localStorage.setItem(key, muted ? 'off' : 'on'); } catch { /* Solo esta pestaña. */ }
-    if (!muted) unlock();
+    if (!muted) unlock({ preview: true });
   });
-  document.addEventListener('click', unlock, true);
-  document.addEventListener('keydown', unlock, true);
+  const unlockPassive = () => unlock();
+  document.addEventListener('click', unlockPassive, true);
+  document.addEventListener('keydown', unlockPassive, true);
   return { setStaff, play };
 }
