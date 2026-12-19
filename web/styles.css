@@ -1425,6 +1425,16 @@ main {
   transition: background-color 150ms ease, border-color 150ms ease;
 }
 
+:where(#adminPanel) .room-switcher {
+  gap: 0.45rem;
+}
+
+:where(#adminPanel) .room-tab {
+  min-height: 2.95rem;
+  justify-content: center;
+  padding: 0.65rem 0.9rem;
+}
+
 .room-tab:hover:not(:disabled) {
   background: var(--surface);
   border-color: var(--brand);
