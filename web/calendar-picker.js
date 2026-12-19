@@ -320,9 +320,9 @@ export function enhanceDateInput(
     const nextYM = shiftYearMonth(viewYear, viewMonth, 1);
     prevBtn.disabled = monthExceedsMin(prevYM.year, prevYM.month, min);
     nextBtn.disabled = monthExceedsMax(nextYM.year, nextYM.month, max);
-    const todayTarget = normalizeToWeekday(today, 1);
-    todayBtn.textContent = isWeekendIso(today) ? 'Próx. lunes' : 'Hoy';
-    todayBtn.disabled = isOutOfRange(todayTarget, min, max);
+    const todayIsWeekend = isWeekendIso(today);
+    todayBtn.hidden = todayIsWeekend;
+    todayBtn.disabled = todayIsWeekend || isOutOfRange(today, min, max);
 
     const cells = buildMonthGrid(viewYear, viewMonth);
     const activeTarget =
@@ -483,7 +483,8 @@ export function enhanceDateInput(
   });
 
   todayBtn.addEventListener('click', () => {
-    commitDate(normalizeToWeekday(todayIso(), 1));
+    const today = todayIso();
+    if (!isWeekendIso(today)) commitDate(today);
   });
 
   if (clearBtn) {

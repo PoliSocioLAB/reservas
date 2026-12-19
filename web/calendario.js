@@ -399,9 +399,6 @@ function updateToolbarPeriodTitle() {
   }
 
   el.textContent = title;
-  if ($('calTodayBtn')) {
-    $('calTodayBtn').textContent = isWeekendIso(getMadridNowParts().isoDate) ? 'Próx. lunes' : 'Hoy';
-  }
   if (printStamp) {
     printStamp.textContent = `PoliSocioLAB — ${title} (actualizado ${madridClock.format(new Date())})`;
   }

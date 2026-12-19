@@ -629,7 +629,7 @@ function renderWeek() {
   $('date').min = minWeekday;
   $('date').max = maxWeekday;
   datePicker.sync();
-  $('today').textContent = isWeekendIso(state.today) ? 'Próx. lunes' : 'Hoy';
+  $('today').hidden = isWeekendIso(state.today);
   $('prev').disabled = first <= mondayOf(minWeekday);
   $('next').disabled = addDays(first, 7) > maxWeekday;
 }
@@ -2071,6 +2071,7 @@ $('confirmWithdrawBtn')?.addEventListener('click', async () => {
 });
 $('prev').addEventListener('click', () => loadDay(clampDate(addDays(state.date, -7), -1)));
 $('next').addEventListener('click', () => loadDay(clampDate(addDays(state.date, 7), 1)));
+$('today').hidden = isWeekendIso(formatMadridToday());
 $('today').addEventListener('click', () => loadDay(clampDate(state.today || formatMadridToday(), 1)));
 $('refresh').addEventListener('click', () => loadDay(state.date));
 const datePicker = enhanceDateInput($('date'), {
