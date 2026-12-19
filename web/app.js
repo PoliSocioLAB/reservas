@@ -509,9 +509,6 @@ function showAppForUser(email, fullName = '', avatarUrl = '') {
 }
 
 function renderSlotsSkeleton() {
-  const summary = $('slotsSummary');
-  summary.textContent = '';
-  summary.hidden = true;
   const box = $('spaceSlots');
   box.setAttribute('aria-busy', 'true');
   box.replaceChildren();
@@ -662,16 +659,6 @@ function renderSelectedRoomSlots() {
   const isToday = state.date === state.today;
   const isoDay = state.date ? new Date(state.date + 'T00:00:00Z').getUTCDay() || 7 : 1;
   const isTodayEnded = !list.length && !state.holidayName && isoDay <= 5 && isToday;
-
-  const summary = $('slotsSummary');
-  summary.hidden = list.length > 0 || isTodayEnded;
-  summary.textContent = list.length
-    ? ''
-    : state.holidayName
-      ? `Festivo: ${state.holidayName}`
-      : isTodayEnded
-        ? ''
-        : 'Cerrado este día';
 
   if (!list.length) {
     const empty = document.createElement('div');

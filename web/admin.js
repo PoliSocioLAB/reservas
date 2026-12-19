@@ -3085,7 +3085,7 @@ function buildSingleBlockRow(bl, activeBlocks, seriesTotal, box) {
       updateKpis({ animate: true });
       $('blocksListSummary').textContent =
         activeBlocksCount === 0
-          ? 'Sin bloqueos activos'
+          ? ''
           : `${activeBlocksCount} ${activeBlocksCount === 1 ? 'bloqueo activo' : 'bloqueos activos'}`;
       if ($('blocksSubBlocksBtn')) {
         $('blocksSubBlocksBtn').textContent = `Bloqueos activos (${activeBlocksCount})`;
@@ -3139,7 +3139,7 @@ async function renderBlocks() {
   updateKpis();
   $('blocksListSummary').textContent =
     activeBlocksCount === 0
-      ? 'Sin bloqueos activos'
+      ? ''
       : `${activeBlocksCount} ${activeBlocksCount === 1 ? 'bloqueo activo' : 'bloqueos activos'}`;
   if ($('blocksSubBlocksBtn')) {
     $('blocksSubBlocksBtn').textContent = `Bloqueos activos (${activeBlocksCount})`;
@@ -3301,7 +3301,7 @@ async function renderHolidays() {
 
   const count = (data || []).length;
   $('holidaysListSummary').textContent =
-    count === 0 ? 'Sin festivos próximos' : `${count} ${count === 1 ? 'festivo próximo' : 'festivos próximos'}`;
+    count === 0 ? '' : `${count} ${count === 1 ? 'festivo próximo' : 'festivos próximos'}`;
   if ($('blocksSubHolidaysBtn')) {
     $('blocksSubHolidaysBtn').textContent = count > 0 ? `Festivos (${count})` : 'Festivos';
   }
