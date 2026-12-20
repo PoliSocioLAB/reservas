@@ -212,8 +212,10 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   assert.ok(fs.existsSync(path.join(root, 'web/assets/fonts/schibsted-grotesk-latin.woff2')));
   assert.ok(fs.existsSync(path.join(root, 'web/assets/fonts/schibsted-grotesk-latin-ext.woff2')));
   assert.ok(fs.existsSync(path.join(root, 'web/favicon.ico')));
-  assert.ok(fs.existsSync(path.join(root, 'web/assets/favicon-32.png')));
-  assert.ok(fs.existsSync(path.join(root, 'web/assets/favicon.png')));
+  // Google exige favicons cuadrados de tamaño múltiplo de 48 px.
+  for (const icon of ['favicon-48.png', 'favicon-96.png', 'favicon-192.png', 'apple-touch-icon.png', 'og-image.png']) {
+    assert.ok(fs.existsSync(path.join(root, 'web/assets', icon)), icon);
+  }
   for (const js of [appJs, adminJs]) {
     assert.match(js, /from '\.\/vendor\/supabase-js\.mjs'/);
     assert.match(js, /flowType:\s*'pkce'/);
@@ -226,12 +228,21 @@ test('frontend evita CDNs externos, inline styles, innerHTML y window.prompt', (
   for (const html of [indexHtml, adminHtml, privHtml]) {
     assert.match(html, /http-equiv="Content-Security-Policy"/);
     assert.match(html, /name="referrer"\s+content="strict-origin-when-cross-origin"/);
-    assert.match(html, /<link rel="icon" href="favicon\.ico" sizes="any">/);
-    assert.match(html, /<link rel="icon" type="image\/png" sizes="128x128" href="assets\/favicon\.png">/);
+    assert.match(html, /<link rel="icon" href="favicon\.ico" sizes="48x48">/);
+    assert.match(html, /<link rel="icon" type="image\/png" sizes="192x192" href="assets\/favicon-192\.png">/);
     assert.doesNotMatch(html, /\sstyle="/);
     assert.doesNotMatch(html, /frame-ancestors/); // ignorada en <meta>
     assert.doesNotMatch(html, /fonts\.googleapis\.com/);
   }
+
+  // Resultados de búsqueda: nombre del sitio, canonical y vista previa social.
+  assert.match(indexHtml, /<link rel="canonical" href="https:\/\/polisociolab\.github\.io\/reservas\/">/);
+  assert.match(indexHtml, /<meta property="og:site_name" content="PoliSocioLAB">/);
+  const ldJson = indexHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  assert.ok(ldJson);
+  const graph = JSON.parse(ldJson[1])['@graph'];
+  assert.equal(graph.find(node => node['@type'] === 'WebSite').name, 'PoliSocioLAB');
+  assert.match(adminHtml, /<meta name="robots" content="noindex, nofollow">/);
 
   assert.match(indexHtml, /id="spacePicker"/);
   assert.match(indexHtml, /id="homeLink"/);
