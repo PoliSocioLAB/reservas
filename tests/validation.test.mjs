@@ -582,6 +582,40 @@ test('migración 013 y Edge Function sync-holidays bloquean festivos de España,
   );
   assert.match(sqlChristmas, /is_default_christmas_closure/);
   assert.match(sqlChristmas, /Vacaciones de Navidad/);
+
+  const sqlEaster = fs.readFileSync(
+    path.join(root, 'supabase/migrations/033_easter_closure.sql'),
+    'utf8'
+  );
+  assert.match(sqlEaster, /function public\.easter_sunday/);
+  assert.match(sqlEaster, /default_easter_closure_name\(p_date\)/);
+  assert.match(sqlEaster, /is_default_christmas_closure\(p_date\)/);
+  assert.match(sqlEaster, /'2027-03-22', 'Vacaciones de Semana Santa'/);
+  assert.match(sqlEaster, /'2027-03-29', 'Lunes de Pascua \(vacaciones UGR\)'/);
+  assert.match(sqlEaster, /'2027-03-19', 'Día de la Facultad'/);
+  assert.match(fnSync, /offset = -6; offset <= -2/);
+  assert.match(fnSync, /addDaysIso\(easter, 1\)/);
+});
+
+test('la regla de Semana Santa UGR reproduce los calendarios oficiales 2025-26 y 2026-27', () => {
+  const fnSync = fs.readFileSync(
+    path.join(root, 'supabase/functions/sync-holidays/index.ts'),
+    'utf8'
+  );
+  const body = fnSync.match(/function computeEasterSunday\(year: number\): string \{([\s\S]*?)\n\}/)[1];
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const computeEasterSunday = new Function('year', 'pad2', body.replaceAll(': number', ''));
+  const shift = (iso, delta) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + delta);
+    return d.toISOString().slice(0, 10);
+  };
+  const range = (year) => {
+    const easter = computeEasterSunday(year, pad2);
+    return [shift(easter, -6), shift(easter, 1)];
+  };
+  assert.deepEqual(range(2026), ['2026-03-30', '2026-04-06']);
+  assert.deepEqual(range(2027), ['2027-03-22', '2027-03-29']);
 });
 
 test('el detalle estacional de diciembre solo se activa en diciembre y cumple CSP', async () => {

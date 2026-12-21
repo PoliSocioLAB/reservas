@@ -1,5 +1,6 @@
 // Supabase Edge Function: sync-holidays
-// Sincroniza festivos oficiales de España, Andalucía (ES-AN) y Granada ciudad en public.holidays.
+// Sincroniza festivos oficiales de España, Andalucía (ES-AN) y Granada ciudad en public.holidays,
+// más los cierres propios de la UGR (Semana Santa y Navidad).
 // Solo ejecutable por personal autorizado (staff_users) con sesión OAuth verificada.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
@@ -96,6 +97,21 @@ function buildGranadaLocalHolidays(year: number): HolidayEntry[] {
     { holiday_date: `${year}-01-02`, name: 'Día de la Toma de Granada', scope: 'GRANADA' },
     { holiday_date: corpus, name: 'Corpus Christi (Granada)', scope: 'GRANADA' },
   ];
+  // Vacaciones de Semana Santa de la UGR: del lunes siguiente al Domingo de Ramos al Lunes de
+  // Pascua, ambos incluidos (curso 2025-26: 30 mar-6 abr; curso 2026-27: 22-29 mar). Jueves y
+  // Viernes Santo suelen llegar ya de la API oficial y conservan su nombre.
+  for (let offset = -6; offset <= -2; offset++) {
+    entries.push({
+      holiday_date: addDaysIso(easter, offset),
+      name: 'Vacaciones de Semana Santa',
+      scope: 'FACULTAD',
+    });
+  }
+  entries.push({
+    holiday_date: addDaysIso(easter, 1),
+    name: 'Lunes de Pascua (vacaciones UGR)',
+    scope: 'FACULTAD',
+  });
   // Cierre navideño recurrente (24 de diciembre a 6 de enero, ambos incluidos)
   for (let day = 1; day <= 6; day++) {
     entries.push({
