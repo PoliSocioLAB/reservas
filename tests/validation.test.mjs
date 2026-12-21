@@ -595,6 +595,17 @@ test('migración 013 y Edge Function sync-holidays bloquean festivos de España,
   assert.match(sqlEaster, /'2027-03-19', 'Día de la Facultad'/);
   assert.match(fnSync, /offset = -6; offset <= -2/);
   assert.match(fnSync, /addDaysIso\(easter, 1\)/);
+
+  const sqlSummer = fs.readFileSync(
+    path.join(root, 'supabase/migrations/034_summer_closure.sql'),
+    'utf8'
+  );
+  assert.match(sqlSummer, /is_default_summer_closure/);
+  assert.match(sqlSummer, /extract\(month from p_date\) = 8/);
+  assert.match(sqlSummer, /default_easter_closure_name\(p_date\)/);
+  assert.match(sqlSummer, /is_default_christmas_closure\(p_date\)/);
+  assert.match(fnSync, /`\$\{year\}-08-\$\{pad2\(day\)\}`/);
+  assert.match(fnSync, /'Cierre de verano'/);
 });
 
 test('la regla de Semana Santa UGR reproduce los calendarios oficiales 2025-26 y 2026-27', () => {

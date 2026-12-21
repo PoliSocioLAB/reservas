@@ -1,6 +1,6 @@
 // Supabase Edge Function: sync-holidays
 // Sincroniza festivos oficiales de España, Andalucía (ES-AN) y Granada ciudad en public.holidays,
-// más los cierres propios de la UGR (Semana Santa y Navidad).
+// más los cierres propios de la UGR (Semana Santa, agosto y Navidad).
 // Solo ejecutable por personal autorizado (staff_users) con sesión OAuth verificada.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
@@ -112,6 +112,14 @@ function buildGranadaLocalHolidays(year: number): HolidayEntry[] {
     name: 'Lunes de Pascua (vacaciones UGR)',
     scope: 'FACULTAD',
   });
+  // Cierre de verano de la UGR: centros cerrados del 1 al 31 de agosto (solo días laborables;
+  // el 15 de agosto llega de la API con su nombre).
+  for (let day = 1; day <= 31; day++) {
+    const iso = `${year}-08-${pad2(day)}`;
+    const dow = new Date(`${iso}T00:00:00Z`).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    entries.push({ holiday_date: iso, name: 'Cierre de verano', scope: 'FACULTAD' });
+  }
   // Cierre navideño recurrente (24 de diciembre a 6 de enero, ambos incluidos)
   for (let day = 1; day <= 6; day++) {
     entries.push({

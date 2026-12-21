@@ -3577,7 +3577,7 @@ async function renderHolidays() {
     .select('*')
     .gte('holiday_date', today)
     .order('holiday_date', { ascending: true })
-    .limit(60);
+    .limit(150);
 
   box.replaceChildren();
   if (error) {
