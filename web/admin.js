@@ -1926,31 +1926,30 @@ function openConflictInAgenda(roomKey, dateIso) {
   renderHistory();
 }
 
+const PENDING_EXPIRY_HINT =
+  'Si no se confirma 30 minutos antes del inicio, caduca automáticamente con aviso al solicitante.';
+
 function buildPendingFlagsElement(b, today) {
   const roomKey = getBookingRoomKey(b);
   const overlaps = findBookingOverlaps(b, { approved: historyBookings, pending: pendingBookings });
   const mismatch = detectSpaceMismatch(roomKey, b.purpose || '');
   const relInfo = classifyRelativeDate(b.booking_date, today);
   const expiryTime = relInfo.kind === 'today' ? formatPendingExpiryTime(b.start_time) : '';
+  // La caducidad se muestra en la etiqueta de estado de la esquina; solo se repite
+  // en línea cuando esa etiqueta está ocupada por «Conflicto».
+  const showInlineExpiry = Boolean(expiryTime) && overlaps.hasApprovedConflict;
   const hasInlineFlags =
     overlaps.hasApprovedConflict ||
     overlaps.hasPendingConflict ||
-    Boolean(mismatch) ||
-    Boolean(expiryTime);
+    Boolean(mismatch);
 
   if (!hasInlineFlags) return { flagsEl: null, mismatch, overlaps, expiryTime };
 
   const flags = document.createElement('div');
   flags.className = 'admin-row-flags';
 
-  if (expiryTime) {
-    flags.appendChild(
-      createCompactFlag(
-        `Caduca a las ${expiryTime}`,
-        'warn',
-        'Si no se confirma 30 minutos antes del inicio, caduca automáticamente con aviso al solicitante.'
-      )
-    );
+  if (showInlineExpiry) {
+    flags.appendChild(createCompactFlag(`Caduca a las ${expiryTime}`, 'warn', PENDING_EXPIRY_HINT));
   }
 
   if (overlaps.hasApprovedConflict) {
@@ -2018,6 +2017,7 @@ function buildPendingStatusBadge(b, { overlaps, expiryTime }) {
     tag.className = 'status-tag';
     tag.dataset.state = 'PENDIENTE';
     tag.textContent = `Caduca ${expiryTime}`;
+    tag.title = PENDING_EXPIRY_HINT;
     badges.appendChild(tag);
     return badges;
   }
