@@ -1377,6 +1377,77 @@ export function isBookingWithdrawnByRequester(booking) {
   );
 }
 
+function timeToMinutes(value) {
+  const match = String(value || '').match(/^(\d{1,2}):(\d{2})/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
+}
+
+function compareBookingSlot(a, b) {
+  const dateCmp = String(a?.booking_date || '').localeCompare(String(b?.booking_date || ''));
+  if (dateCmp) return dateCmp;
+  return String(a?.start_time || '').localeCompare(String(b?.start_time || ''));
+}
+
+// Resumen de la ficha de un solicitante: recuentos por estado, horas aprobadas,
+// laboratorio habitual y listas separadas de pendientes, próximas y anteriores.
+export function summarizeRequesterBookings(bookings = [], todayIso = '') {
+  const list = Array.isArray(bookings) ? bookings.filter((b) => b && typeof b === 'object') : [];
+  const counts = { PENDIENTE: 0, APROBADA: 0, RECHAZADA: 0, CANCELADA: 0, CADUCADA: 0, RETIRADA: 0 };
+  const roomMinutes = {};
+  let approvedMinutes = 0;
+  let firstRequestAt = '';
+  let lastRequestAt = '';
+  const pending = [];
+  const upcoming = [];
+  const past = [];
+
+  for (const booking of list) {
+    const status = isBookingWithdrawnByRequester(booking) ? 'RETIRADA' : booking.status;
+    if (Object.hasOwn(counts, status)) counts[status] += 1;
+
+    if (booking.status === 'APROBADA') {
+      const minutes = timeToMinutes(booking.end_time) - timeToMinutes(booking.start_time);
+      if (Number.isFinite(minutes) && minutes > 0) {
+        approvedMinutes += minutes;
+        const room = getBookingRoomKey(booking);
+        if (room) roomMinutes[room] = (roomMinutes[room] || 0) + minutes;
+      }
+    }
+
+    const created = String(booking.created_at || '');
+    const createdTime = Date.parse(created);
+    if (Number.isFinite(createdTime)) {
+      if (!firstRequestAt || createdTime < Date.parse(firstRequestAt)) firstRequestAt = created;
+      if (!lastRequestAt || createdTime > Date.parse(lastRequestAt)) lastRequestAt = created;
+    }
+
+    if (booking.status === 'PENDIENTE') pending.push(booking);
+    else if (todayIso && String(booking.booking_date || '') >= todayIso) upcoming.push(booking);
+    else past.push(booking);
+  }
+
+  pending.sort(compareBookingSlot);
+  upcoming.sort(compareBookingSlot);
+  past.sort((a, b) => compareBookingSlot(b, a));
+
+  let topRoom = '';
+  for (const [room, minutes] of Object.entries(roomMinutes)) {
+    if (!topRoom || minutes > roomMinutes[topRoom]) topRoom = room;
+  }
+
+  return {
+    total: list.length,
+    counts,
+    approvedMinutes,
+    topRoom,
+    firstRequestAt,
+    lastRequestAt,
+    pending,
+    upcoming,
+    past,
+  };
+}
+
 export function getRecentWithdrawnBookings(
   bookings,
   now = new Date(),

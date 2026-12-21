@@ -41,6 +41,7 @@ import {
   WITHDRAWN_BY_REQUESTER_NOTE,
   isBookingWithdrawnByRequester,
   getRecentWithdrawnBookings,
+  summarizeRequesterBookings,
   initOfflineBanner,
   readStaffHintEmail,
   writeStaffHintEmail,
@@ -184,6 +185,9 @@ let requesterAvatars = {};
 let bookingEditor = null;
 let historyDatePicker = null;
 let deepLinkBookingId = '';
+let requesterProfileEmail = '';
+let pendingRequesterProfileEmail = '';
+let requesterProfileRequest = 0;
 
 function savePendingDeepLinkBooking(bookingId) {
   if (!SAFE_BOOKING_ID_RE.test(String(bookingId || ''))) return;
@@ -931,6 +935,8 @@ function readInitialAdminParams() {
   const sort = params.get('sort');
   const psort = params.get('psort');
   const q = params.get('q');
+  const usuario = (params.get('usuario') || '').trim().toLowerCase();
+  if (usuario && isValidUgrEmail(usuario)) pendingRequesterProfileEmail = usuario;
   const booking = (params.get('booking') || '').trim();
   if (booking && SAFE_BOOKING_ID_RE.test(booking)) {
     deepLinkBookingId = booking;
@@ -980,6 +986,7 @@ function syncAdminUrl() {
     const q = $('historySearch').value.trim();
     if (q) next.set('q', q);
   }
+  if (requesterProfileEmail) next.set('usuario', requesterProfileEmail);
   const query = next.toString();
   const target = query ? `${window.location.pathname}?${query}` : window.location.pathname;
   const currentFull = `${window.location.pathname}${window.location.search}`;
@@ -1154,12 +1161,303 @@ function createRequesterAvatar(name, email) {
 function createRequesterChip(booking) {
   const chip = document.createElement('span');
   chip.className = 'admin-requester-chip';
-  chip.append(
-    createRequesterAvatar(booking.requester_name, booking.requester_email),
-    createNameCopyButton(booking.requester_name)
+  const avatarBtn = document.createElement('button');
+  avatarBtn.type = 'button';
+  avatarBtn.className = 'admin-requester-avatar-btn';
+  avatarBtn.title = 'Ver ficha del solicitante';
+  avatarBtn.setAttribute(
+    'aria-label',
+    `Ver ficha de ${booking.requester_name || booking.requester_email || 'la persona solicitante'}`
   );
+  avatarBtn.appendChild(createRequesterAvatar(booking.requester_name, booking.requester_email));
+  avatarBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    openRequesterProfile(booking.requester_email, booking.requester_name);
+  });
+  chip.append(avatarBtn, createNameCopyButton(booking.requester_name));
   return chip;
 }
+
+/* ---------- Ficha del solicitante ---------- */
+
+const REQUESTER_PAST_PAGE_SIZE = 20;
+
+function formatHoursEs(minutes) {
+  const hours = minutes / 60;
+  return `${hours.toLocaleString('es-ES', { maximumFractionDigits: 1 })} h`;
+}
+
+function formatDateTimeShortEs(isoStamp) {
+  const d = new Date(isoStamp);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
+function getRequesterAvatarEmail(pair) {
+  return pair.all.find((email) => requesterAvatars[email]) || pair.raw;
+}
+
+function createProfileMessage(text) {
+  const p = document.createElement('p');
+  p.className = 'requester-message';
+  p.textContent = text;
+  return p;
+}
+
+function renderRequesterHeader(pair, name) {
+  const displayName = name || pair.raw;
+  $('requesterTitle').textContent = displayName;
+
+  const avatar = createRequesterAvatar(displayName, getRequesterAvatarEmail(pair));
+  avatar.classList.add('is-large');
+  const img = avatar.querySelector('img');
+  if (img) {
+    img.width = 56;
+    img.height = 56;
+  }
+  $('requesterAvatarSlot').replaceChildren(avatar);
+
+  const emails = $('requesterEmails');
+  emails.replaceChildren();
+  for (const email of pair.all) {
+    emails.appendChild(
+      createInlineCopyButton({
+        value: email,
+        textClass: 'admin-email-address',
+        buttonClass: 'admin-email-copy',
+        title: 'Haz clic para copiar el correo',
+        ariaLabel: `Copiar correo ${email}`,
+        fallbackPrefix: 'Correo',
+      })
+    );
+  }
+}
+
+function createRequesterBookingRow(booking) {
+  const li = document.createElement('li');
+  li.className = 'requester-booking';
+
+  const when = document.createElement('div');
+  when.className = 'requester-booking-when';
+  const date = document.createElement('span');
+  date.className = 'requester-booking-date';
+  date.textContent = formatDateShortEs(booking.booking_date);
+  const time = document.createElement('span');
+  time.className = 'requester-booking-time';
+  time.textContent = `${shortTime(booking.start_time)}–${shortTime(booking.end_time)}`;
+  when.append(date, time);
+
+  const what = document.createElement('div');
+  what.className = 'requester-booking-what';
+  const room = document.createElement('span');
+  room.className = 'requester-booking-room';
+  room.textContent = formatBookingResourceLabel(booking);
+  what.appendChild(room);
+  const purpose = String(booking.purpose || '').trim();
+  if (purpose) {
+    const p = document.createElement('span');
+    p.className = 'requester-booking-purpose';
+    p.textContent = purpose;
+    what.appendChild(p);
+  }
+  const withdrawn = isBookingWithdrawnByRequester(booking);
+  const note = String(booking.review_note || '').trim();
+  if (note && !withdrawn && note !== WITHDRAWN_BY_REQUESTER_NOTE) {
+    const n = document.createElement('span');
+    n.className = 'requester-booking-note';
+    n.textContent = `Nota: ${note}`;
+    what.appendChild(n);
+  }
+  const sent = formatCreatedShort(booking.created_at);
+  if (sent) {
+    const s = document.createElement('span');
+    s.className = 'requester-booking-sent';
+    s.textContent = `Enviada ${sent}`;
+    what.appendChild(s);
+  }
+
+  const side = document.createElement('div');
+  side.className = 'requester-booking-side';
+  const tag = document.createElement('span');
+  tag.className = 'status-tag';
+  tag.dataset.state = withdrawn ? 'CANCELADA' : booking.status;
+  tag.textContent = withdrawn ? 'Retirada' : STATUS_LABELS[booking.status] || booking.status;
+  side.appendChild(tag);
+  if (booking.status === 'PENDIENTE') {
+    const review = document.createElement('button');
+    review.type = 'button';
+    review.className = 'requester-booking-review';
+    review.textContent = 'Revisar';
+    review.addEventListener('click', () => {
+      $('requesterDialog')?.close();
+      deepLinkBookingId = booking.id;
+      handleDeepLinkBooking();
+    });
+    side.appendChild(review);
+  }
+
+  li.append(when, what, side);
+  return li;
+}
+
+function createRequesterSection(title, bookings, { pageSize = 0 } = {}) {
+  const section = document.createElement('section');
+  section.className = 'requester-section';
+  const head = document.createElement('h3');
+  const label = document.createElement('span');
+  label.textContent = title;
+  const count = document.createElement('span');
+  count.className = 'requester-section-count';
+  count.textContent = String(bookings.length);
+  head.append(label, count);
+  const list = document.createElement('ul');
+  list.className = 'requester-booking-list';
+  section.append(head, list);
+
+  let shown = 0;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'requester-more';
+  const showNext = () => {
+    const limit = pageSize ? shown + pageSize : bookings.length;
+    for (const booking of bookings.slice(shown, limit)) list.appendChild(createRequesterBookingRow(booking));
+    shown = Math.min(limit, bookings.length);
+    more.hidden = shown >= bookings.length;
+    more.textContent = `Mostrar más (${bookings.length - shown})`;
+  };
+  more.addEventListener('click', showNext);
+  showNext();
+  section.appendChild(more);
+  return section;
+}
+
+function appendRequesterFact(dl, term, value, { wide = false } = {}) {
+  const item = document.createElement('div');
+  item.className = wide ? 'requester-fact is-wide' : 'requester-fact';
+  const dt = document.createElement('dt');
+  dt.textContent = term;
+  const dd = document.createElement('dd');
+  dd.textContent = value;
+  item.append(dt, dd);
+  dl.appendChild(item);
+}
+
+function renderRequesterBody(bookings, pair) {
+  const body = $('requesterBody');
+  const summary = summarizeRequesterBookings(bookings, formatMadridToday());
+  const nodes = [];
+
+  const actions = document.createElement('div');
+  actions.className = 'requester-actions';
+  const mail = document.createElement('a');
+  mail.className = 'btn';
+  mail.href = `mailto:${pair.all.join(',')}?subject=${encodeURIComponent('PoliSocioLAB')}`;
+  mail.textContent = 'Escribir';
+  const agenda = document.createElement('button');
+  agenda.type = 'button';
+  agenda.textContent = 'Ver en Agenda';
+  agenda.addEventListener('click', () => openRequesterInAgenda(pair));
+  actions.append(mail, agenda);
+  nodes.push(actions);
+
+  if (!summary.total) {
+    nodes.push(createProfileMessage('No hay solicitudes registradas con este correo.'));
+    body.replaceChildren(...nodes);
+    return;
+  }
+
+  const facts = document.createElement('dl');
+  facts.className = 'requester-facts';
+  const { counts } = summary;
+  appendRequesterFact(facts, 'Solicitudes', String(summary.total));
+  appendRequesterFact(facts, 'Aprobadas', String(counts.APROBADA));
+  appendRequesterFact(facts, 'Horas aprobadas', formatHoursEs(summary.approvedMinutes));
+  if (summary.topRoom) {
+    appendRequesterFact(
+      facts,
+      'Laboratorio habitual',
+      SHORT_ROOM_LABELS[summary.topRoom] || ROOM_NAMES[summary.topRoom] || summary.topRoom
+    );
+  }
+  const otherStatuses = [
+    ['RECHAZADA', 'rechazada', 'rechazadas'],
+    ['CANCELADA', 'cancelada', 'canceladas'],
+    ['CADUCADA', 'caducada', 'caducadas'],
+    ['RETIRADA', 'retirada', 'retiradas'],
+  ]
+    .filter(([key]) => counts[key] > 0)
+    .map(([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : many}`);
+  if (otherStatuses.length) appendRequesterFact(facts, 'Otras', otherStatuses.join(', '), { wide: true });
+  const first = formatDateTimeShortEs(summary.firstRequestAt);
+  if (first) appendRequesterFact(facts, 'Primera solicitud', first);
+  nodes.push(facts);
+
+  if (summary.pending.length) nodes.push(createRequesterSection('Pendientes', summary.pending));
+  if (summary.upcoming.length) nodes.push(createRequesterSection('Próximas', summary.upcoming));
+  if (summary.past.length) {
+    nodes.push(createRequesterSection('Anteriores', summary.past, { pageSize: REQUESTER_PAST_PAGE_SIZE }));
+  }
+  body.replaceChildren(...nodes);
+}
+
+function openRequesterInAgenda(pair) {
+  $('requesterDialog')?.close();
+  $('statusFilter').value = 'ALL';
+  $('historyRoomFilter').value = 'ALL';
+  $('historySearch').value = pair.google || pair.institutional || pair.raw;
+  if ($('historySortFilter')) $('historySortFilter').value = 'AGENDA';
+  setHistoryPeriod('ALL');
+  historyVisibleLimit = HISTORY_PAGE_SIZE;
+  selectTab('history');
+  renderHistory();
+}
+
+async function openRequesterProfile(email, nameHint = '') {
+  const pair = getUgrEmailPair(email);
+  const dialog = $('requesterDialog');
+  if (!pair.all.length || !dialog || !supabase) return;
+
+  const requestId = ++requesterProfileRequest;
+  requesterProfileEmail = pair.google || pair.institutional || pair.raw;
+  renderRequesterHeader(pair, nameHint);
+  const body = $('requesterBody');
+  body.setAttribute('aria-busy', 'true');
+  body.replaceChildren(createProfileMessage('Cargando historial…'));
+  if (!dialog.open) dialog.showModal();
+  syncAdminUrl();
+
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*')
+    .in('requester_email', pair.all)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (requestId !== requesterProfileRequest || !dialog.open) return;
+  body.removeAttribute('aria-busy');
+
+  if (error) {
+    body.replaceChildren(
+      createProfileMessage(`No se pudo cargar el historial (${translateAdminError(error)}).`)
+    );
+    return;
+  }
+  const bookings = Array.isArray(data) ? data : [];
+  const latestName = bookings.find((b) => String(b?.requester_name || '').trim())?.requester_name;
+  renderRequesterHeader(pair, latestName || nameHint);
+  renderRequesterBody(bookings, pair);
+}
+
+$('closeRequesterBtn')?.addEventListener('click', () => $('requesterDialog')?.close());
+$('requesterDialog')?.addEventListener('close', () => {
+  requesterProfileRequest += 1;
+  requesterProfileEmail = '';
+  syncAdminUrl();
+});
 
 function createNameCopyButton(name) {
   return createInlineCopyButton({
@@ -3499,6 +3797,11 @@ async function refreshData(statusMessage = '', statusKind = 'ok') {
   if (statusMessage) setStatus(statusMessage, statusKind);
   if (deepLinkBookingId) {
     await handleDeepLinkBooking();
+  }
+  if (pendingRequesterProfileEmail) {
+    const email = pendingRequesterProfileEmail;
+    pendingRequesterProfileEmail = '';
+    openRequesterProfile(email);
   }
 }
 

@@ -48,6 +48,7 @@ import {
   WITHDRAWN_BY_REQUESTER_NOTE,
   RECENT_WITHDRAWN_WINDOW_HOURS,
   isBookingWithdrawnByRequester,
+  summarizeRequesterBookings,
   getRecentWithdrawnBookings,
   readStaffHintEmail,
   writeStaffHintEmail,
@@ -2375,4 +2376,31 @@ test('cambio fluido entre portal y gestión: sin bucle ?_rev=, sin flash inicial
   assert.match(appJs, /writeStaffHintEmail\(/);
   assert.match(adminJs, /readStaffHintEmail\(\)/);
   assert.match(adminJs, /activeCheckEmail/);
+});
+
+test('summarizeRequesterBookings agrupa la ficha del solicitante', () => {
+  const base = { requester_email: 'ana@go.ugr.es', requester_name: 'Ana' };
+  const summary = summarizeRequesterBookings(
+    [
+      { ...base, id: '1', status: 'APROBADA', resource_id: 'RADIO', booking_date: '2026-12-10', start_time: '10:00:00', end_time: '12:00:00', created_at: '2026-12-01T09:00:00Z' },
+      { ...base, id: '2', status: 'APROBADA', resource_id: 'C03', booking_date: '2026-12-28', start_time: '09:00:00', end_time: '10:30:00', created_at: '2026-12-15T09:00:00Z' },
+      { ...base, id: '3', status: 'APROBADA', resource_id: 'RADIO', booking_date: '2026-11-03', start_time: '16:00:00', end_time: '17:00:00', created_at: '2026-10-20T09:00:00Z' },
+      { ...base, id: '4', status: 'PENDIENTE', resource_id: 'CUANTITATIVO', booking_date: '2026-12-22', start_time: '10:00:00', end_time: '11:00:00', created_at: '2026-12-20T09:00:00Z' },
+      { ...base, id: '5', status: 'CANCELADA', review_note: WITHDRAWN_BY_REQUESTER_NOTE, resource_id: 'RADIO', booking_date: '2026-12-23', start_time: '10:00:00', end_time: '11:00:00', created_at: '2026-12-18T09:00:00Z' },
+      { ...base, id: '6', status: 'CADUCADA', resource_id: 'RADIO', booking_date: '2026-12-01', start_time: '10:00:00', end_time: '11:00:00', created_at: '2026-11-28T09:00:00Z' },
+    ],
+    '2026-12-21'
+  );
+  assert.equal(summary.total, 6);
+  assert.equal(summary.counts.APROBADA, 3);
+  assert.equal(summary.counts.RETIRADA, 1);
+  assert.equal(summary.counts.CANCELADA, 0);
+  assert.equal(summary.counts.CADUCADA, 1);
+  assert.equal(summary.approvedMinutes, 270);
+  assert.equal(summary.topRoom, 'RADIO');
+  assert.equal(summary.firstRequestAt, '2026-10-20T09:00:00Z');
+  assert.equal(summary.lastRequestAt, '2026-12-20T09:00:00Z');
+  assert.deepEqual(summary.pending.map((b) => b.id), ['4']);
+  assert.deepEqual(summary.upcoming.map((b) => b.id), ['5', '2']);
+  assert.deepEqual(summary.past.map((b) => b.id), ['1', '6', '3']);
 });
