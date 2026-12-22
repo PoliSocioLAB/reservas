@@ -29,6 +29,7 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - `web/config.js` — Conexión pública al proyecto Supabase (`SUPABASE_URL` y `SUPABASE_ANON_KEY`).
 - `web/vendor/supabase-js.mjs` — Cliente Supabase fijado localmente (sin carga desde CDN externo).
 - `supabase/migrations/001_*.sql` … `015_system_status.sql` — Esquema, políticas RLS, consulta privada y gestión de reservas y bloqueos.
+- `supabase/migrations/035_public_closure_dates.sql`: consulta pública, solo de fechas, con la que la [agenda de la Facultad](https://github.com/PoliSocioLAB/agenda) muestra los días de cierre. Se comprueba con `supabase/tests/035_public_closure_dates.sql`.
 - `supabase/functions/notify-booking/index.ts` — Edge Function de avisos de resolución con adjunto `.ics`.
 - `supabase/functions/notify-new-request/index.ts` — Edge Function de aviso al personal ante nuevas solicitudes.
 - `supabase/mail-relay/Code.gs` — Puente de correo endurecido para Google Apps Script (comparación en tiempo constante, lista blanca de asuntos y límite de envíos por minuto).

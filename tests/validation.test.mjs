@@ -2449,3 +2449,10 @@ test('summarizeRequesterBookings agrupa la ficha del solicitante', () => {
   assert.deepEqual(summary.upcoming.map((b) => b.id), ['5', '2']);
   assert.deepEqual(summary.past.map((b) => b.id), ['1', '6', '3']);
 });
+
+test('la consulta pública de cierres solo devuelve fechas', () => {
+  const sql = fs.readFileSync(path.join(root, 'supabase/migrations/035_public_closure_dates.sql'), 'utf8');
+  assert.match(sql, /grant execute on function public\.get_public_closure_dates\(\) to anon, authenticated;/);
+  assert.match(sql, /public\.get_active_holiday\(d::date\) is not null/);
+  assert.doesNotMatch(sql, /h\.name|created_by|public\.bookings|on table|create policy/);
+});
