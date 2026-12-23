@@ -1,6 +1,6 @@
 // Plantillas de correo institucional para PoliSocioLAB (UGR).
 // Siguen el sistema visual «Plano de Aulario» del portal web (DESIGN.md):
-// cabecera blanca (#FFFFFF) con logotipo oficial de la Facultad en su color naranja original,
+// cabecera blanca (#FFFFFF) con logotipo oficial de la facultad en su color naranja original,
 // acento naranja institucional (#B84408) en acciones primarias, superficie mineral
 // (#F4F5F7 / #EAECEF / #FFFFFF), filetes de 1px (#D4D8E0 / #E5E8EE),
 // cero sombras en reposo y cero barras laterales de acento.
@@ -686,8 +686,8 @@ export function buildClosureDigestEmail(
   } durante el cierre (${range})`;
   const heading = 'Solicitudes recibidas durante el cierre';
   const lead = singleDay
-    ? `La Facultad cerró el ${formatDayMonthEs(closure.start)}.`
-    : `La Facultad cerró del ${formatDayMonthEs(closure.start)} al ${formatDayMonthEs(closure.end)}.`;
+    ? `La facultad cerró el ${formatDayMonthEs(closure.start)}.`
+    : `La facultad cerró del ${formatDayMonthEs(closure.start)} al ${formatDayMonthEs(closure.end)}.`;
   const badgeLabel = received
     ? count(received, 'pendiente', 'pendientes')
     : count(groups.expired.length, 'caducada', 'caducadas');

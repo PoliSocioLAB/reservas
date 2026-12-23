@@ -10,13 +10,13 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
   - **Laboratorio cualitativo 2** (aforo de 10 plazas `C01`–`C10`, asignación y reasignación automática). El personal con cuenta institucional sin prefijo `e.` puede solicitar la sala completa para docencia. El equipo gestor revisa el uso docente y, al aprobarlo, las diez plazas quedan ocupadas en esa franja.
 - **Horario configurable:** por defecto lunes a viernes de **08:00 a 21:00**, reservas de **1 a 6 horas consecutivas**.
 - **Acceso exclusivo con Google `@go.ugr.es`:** tanto el portal de reservas como el panel de gestión exigen inicio de sesión con Google Workspace institucional `@go.ugr.es` mediante OAuth **PKCE**, verificado en base de datos (`amr = oauth`, identidad Google confirmada en `auth.identities`, nombre inmutable y correo confirmado).
-- **Aprobación manual y protección contra dobles reservas:** panel privado (`/admin.html`) para el personal de la Facultad con restricción `EXCLUDE USING gist` en PostgreSQL, bloqueos transaccionales anti-TOCTOU y gestión de bloqueos de mantenimiento.
+- **Aprobación manual y protección contra dobles reservas:** panel privado (`/admin.html`) para el personal de la facultad con restricción `EXCLUDE USING gist` en PostgreSQL, bloqueos transaccionales anti-TOCTOU y gestión de bloqueos de mantenimiento.
 - **Estado del sistema:** panel de personal con ocupación actual, tamaño de PostgreSQL, cuota restante del remitente, recuento diario de avisos y límites del servicio. Los totales mensuales de la organización se consultan en el informe oficial de Supabase.
 - **Mis reservas:** panel privado con el historial de solicitudes de la cuenta institucional, filtros de fecha y estado, y acceso a la disponibilidad.
 - **Bloqueos parciales de Cualitativo 2:** el personal puede retirar entre 1 y 9 plazas libres durante una franja o bloquear toda la sala.
 - **Avisos automáticos por correo:**
   - `notify-new-request`: avisa al personal cuando entra una nueva solicitud pendiente.
-    Con la Facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el menú de su cuenta del panel (`staff_users.notify_during_closures`, desactivado por defecto). Lo recibido durante el cierre llega en el resumen del siguiente día laborable.
+    Con la facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el menú de su cuenta del panel (`staff_users.notify_during_closures`, desactivado por defecto). Lo recibido durante el cierre llega en el resumen del siguiente día laborable.
   - `process-pending-bookings`: resumen de pendientes en días laborables. El primero tras festivos o vacaciones separa lo recibido durante el cierre, lo que caducó antes de poder revisarse y lo que ya estaba pendiente.
   - `notify-booking`: envía confirmación (con archivo `.ics` saneado según RFC 5545), rechazo o cancelación al solicitante.
 - **Endurecimiento del frontend:** `@supabase/supabase-js` empaquetado localmente en `web/vendor/supabase-js.mjs` (sin dependencias JS externas en tiempo de ejecución), política estricta `Content-Security-Policy` con `require-trusted-types-for 'script'` y cero `innerHTML`.
@@ -31,8 +31,9 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - `web/config.js` — Conexión pública al proyecto Supabase (`SUPABASE_URL` y `SUPABASE_ANON_KEY`).
 - `web/vendor/supabase-js.mjs` — Cliente Supabase fijado localmente (sin carga desde CDN externo).
 - `supabase/migrations/001_*.sql` … `015_system_status.sql` — Esquema, políticas RLS, consulta privada y gestión de reservas y bloqueos.
-- `supabase/migrations/035_public_closure_dates.sql`: consulta pública, solo de fechas, con la que la [agenda de la Facultad](https://github.com/PoliSocioLAB/agenda) muestra los días de cierre. Se comprueba con `supabase/tests/035_public_closure_dates.sql`.
+- `supabase/migrations/035_public_closure_dates.sql`: consulta pública, solo de fechas, con la que la [agenda de la facultad](https://github.com/PoliSocioLAB/agenda) muestra los días de cierre. Se comprueba con `supabase/tests/035_public_closure_dates.sql`.
 - `supabase/migrations/036_closure_alert_preferences.sql`: preferencia de avisos durante los cierres. Aplícala antes de desplegar `notify-new-request` y la web. Se comprueba con `supabase/tests/036_closure_alert_preferences.sql`.
+- `supabase/migrations/037_facultad_lowercase_message.sql`: escribe «facultad» en minúscula en el mensaje del máximo de solicitudes pendientes.
 - `supabase/functions/notify-booking/index.ts` — Edge Function de avisos de resolución con adjunto `.ics`.
 - `supabase/functions/notify-new-request/index.ts` — Edge Function de aviso al personal ante nuevas solicitudes.
 - `supabase/mail-relay/Code.gs` — Puente de correo endurecido para Google Apps Script (comparación en tiempo constante, lista blanca de asuntos y límite de envíos por minuto).

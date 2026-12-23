@@ -1,7 +1,7 @@
 // Supabase Edge Function: notify-new-request
 // Envía un aviso por correo al personal (STAFF_NOTIFY_EMAIL)
 // cada vez que entra una nueva solicitud de reserva PENDIENTE de un usuario autenticado con Google (@go.ugr.es).
-// Con la Facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el panel;
+// Con la facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el panel;
 // el resto de solicitudes llega en el resumen del siguiente día laborable (process-pending-bookings).
 
 import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
@@ -56,7 +56,7 @@ function hasOAuthAmr(token: string): boolean {
   return amr.some((entry) => typeof entry === 'object' && entry !== null && (entry as { method?: unknown }).method === 'oauth');
 }
 
-/** Destinatarios del aviso de hoy. Lista vacía: Facultad cerrada y nadie quiere avisos durante el cierre. */
+/** Destinatarios del aviso de hoy. Lista vacía: facultad cerrada y nadie quiere avisos durante el cierre. */
 async function getAlertRecipients(
   adminClient: SupabaseClient,
   staffNotifyEmail: string

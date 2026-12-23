@@ -2502,3 +2502,19 @@ test('resumen de reapertura: destaca lo recibido en el cierre y cabe en el puent
   assert.match(fn, /findClosureEndedYesterday\(/);
   assert.match(fn, /buildClosureDigestEmail\(/);
 });
+
+test('«facultad» lleva mayúscula solo en la denominación completa (norma RAE)', () => {
+  const files = [
+    ...fs.readdirSync(path.join(root, 'web')).filter((f) => /\.(html|js)$/.test(f)).map((f) => `web/${f}`),
+    ...fs.readdirSync(path.join(root, 'supabase/functions'), { recursive: true })
+      .filter((f) => String(f).endsWith('.ts'))
+      .map((f) => `supabase/functions/${f}`),
+    'supabase/mail-relay/Code.gs',
+  ];
+  for (const rel of files) {
+    // «Día de la Facultad» es el nombre propio de la festividad
+    const content = fs.readFileSync(path.join(root, rel), 'utf8').replaceAll('Día de la Facultad', '');
+    assert.doesNotMatch(content, /\b([Ll]a|[Uu]na|[Ee]sta|[Nn]uestra) Facultad(?! de Ciencias Políticas)/, rel);
+    assert.doesNotMatch(content, /facultad de [Cc]iencias/, rel);
+  }
+});

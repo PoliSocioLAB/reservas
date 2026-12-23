@@ -959,7 +959,7 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
   return null;
 }
 
-// Aviso para quien solicita con la Facultad cerrada (fin de semana, festivo o vacaciones).
+// Aviso para quien solicita con la facultad cerrada (fin de semana, festivo o vacaciones).
 // Devuelve null si hoy es laborable. `holidays` es el mapa fecha: nombre de get_public_availability.
 export function classifyClosureNotice(dateIso, todayIso, holidays = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || ''))) return null;
@@ -982,7 +982,7 @@ export function classifyClosureNotice(dateIso, todayIso, holidays = {}) {
     kind: 'closed',
     reopensOn,
     isTight,
-    title: 'La Facultad está cerrada',
+    title: 'La facultad está cerrada',
     text: `Tu solicitud no se gestionará hasta la reapertura, el ${reopenLabel}.${
       isTight ? ' Como la reserva es para ese mismo día, es posible que no dé tiempo a aprobarla.' : ''
     }`,

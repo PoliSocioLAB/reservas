@@ -36,12 +36,12 @@ Portal oficial de reservas de PoliSocioLAB (UGR) con verificación de identidad 
   * Despliegue estático directo en GitHub Pages (`web/`), sin servidor propio ni dependencias JS externas en tiempo de ejecución.
   * Mantener CSP estricta (`script-src 'self'`, `style-src 'self'`, `require-trusted-types-for 'script'`, cero `style="..."` inline y cero `innerHTML`), OAuth PKCE con `@go.ugr.es`, y los contratos RPC/Edge Function existentes con Supabase (`get_public_availability`, `submit_booking_request`, `resolve_booking`, `notify-new-request`, `notify-booking`).
   * Mantener modo demostración local cuando `web/config.js` no está configurado.
-* **Imágenes de espacios:** aún no hay fotografías reales de las salas (`web/assets/space-*.svg` son ilustraciones provisionales hasta recibir fotos reales de la Facultad).
+* **Imágenes de espacios:** aún no hay fotografías reales de las salas (`web/assets/space-*.svg` son ilustraciones provisionales hasta recibir fotos reales de la facultad).
 
 ## Brand Commitments
 
 * **Nombre institucional:** PoliSocioLAB · Facultad de Ciencias Políticas y Sociología (Universidad de Granada).
-* **Activos obligatorios:** logotipo oficial de la Facultad (`web/assets/logo-facultad.jpg`).
+* **Activos obligatorios:** logotipo oficial de la facultad (`web/assets/logo-facultad.jpg`).
 * **Color institucional vinculante:** naranja institucional de la Facultad de Ciencias Políticas y Sociología como base de identidad (ajustando contraste WCAG AA ≥4.5:1 en texto y controles).
 
 ## Evidence on Hand
