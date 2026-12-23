@@ -683,6 +683,27 @@ code {
   display: none;
 }
 
+.account-alerts-pref {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+  padding: 0.3rem 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.account-alerts-pref[hidden] {
+  display: none;
+}
+
+.account-alerts-pref .staff-editor-check {
+  min-height: 2.75rem;
+}
+
+.account-menu-panel:has(.account-alerts-pref:not([hidden])) {
+  width: min(16.5rem, 90vw);
+}
+
 #pendingSound {
   margin-bottom: 0.4rem;
   font-size: 0.875rem;

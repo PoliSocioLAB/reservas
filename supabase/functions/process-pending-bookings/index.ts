@@ -4,18 +4,27 @@
 //    para su inicio en Europe/Madrid y envía un aviso amable al solicitante.
 // 2) En las ventanas privadas definidas en STAFF_DIGEST_SCHEDULE (solo días laborables no festivos),
 //    envía un único correo resumen al personal cuando existen solicitudes pendientes.
+//    El primer resumen completo tras festivos o vacaciones destaca lo recibido durante el cierre.
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 import {
   buildBookingReminderEmail,
   buildBookingStatusEmail,
+  buildClosureDigestEmail,
   buildPostVisitFeedbackEmail,
   buildStaffDigestEmail,
   getAlternativeUgrEmail,
   type DigestBookingRow,
   type ReminderBookingItem,
 } from '../_shared/email-templates.ts';
+import {
+  addIsoDays,
+  findClosureEndedYesterday,
+  getIsoDay,
+  getMadridClock,
+  type ClosurePeriod,
+} from '../_shared/madrid-dates.ts';
 
 const DEFAULT_EXPIRE_MINUTES = 30;
 const DIGEST_WINDOW_MINUTES = 20;
@@ -40,45 +49,6 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-function getMadridClock(now = new Date()): {
-  isoDate: string;
-  isoDay: number;
-  minutesOfDay: number;
-} {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Madrid',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).formatToParts(now);
-  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
-  const isoDate = `${map.year}-${map.month}-${map.day}`;
-  const rawHour = Number(map.hour);
-  const hour = rawHour === 24 ? 0 : rawHour;
-  const minute = Number(map.minute);
-  const utcDate = new Date(`${isoDate}T00:00:00Z`);
-  const day = utcDate.getUTCDay();
-  const isoDay = day === 0 ? 7 : day;
-  return { isoDate, isoDay, minutesOfDay: hour * 60 + minute };
-}
-
-function addIsoDays(isoDate: string, delta: number): string {
-  const dt = new Date(`${isoDate}T00:00:00Z`);
-  dt.setUTCDate(dt.getUTCDate() + delta);
-  const y = dt.getUTCFullYear();
-  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(dt.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function getIsoDay(isoDate: string): number {
-  const day = new Date(`${isoDate}T00:00:00Z`).getUTCDay();
-  return day === 0 ? 7 : day;
-}
-
 interface DigestSlot {
   key: string;
   minutes: number;
@@ -99,6 +69,48 @@ function parseDigestSchedule(raw: string): DigestSlot[] {
     slots.push({ key, minutes: hh * 60 + mm, mode });
   }
   return slots;
+}
+
+/** Solicitudes recibidas durante el cierre que caducaron antes de que el personal pudiera verlas. */
+async function getExpiredDuringClosure(
+  client: SupabaseClient,
+  closure: ClosurePeriod
+): Promise<DigestBookingRow[]> {
+  const { data, error } = await client
+    .from('bookings')
+    .select(
+      'id, created_at, requester_name, requester_email, purpose, resource_id, seat_ids, booking_date, start_time, end_time, resources(label, room)'
+    )
+    .eq('status', 'CADUCADA')
+    .gte('created_at', `${addIsoDays(closure.start, -1)}T00:00:00Z`)
+    .order('booking_date', { ascending: true })
+    .order('start_time', { ascending: true });
+  if (error) {
+    console.error('Error consultando caducadas durante el cierre:', error.message);
+    return [];
+  }
+  return (data || [])
+    .filter((row) => isWithinClosure(row.created_at, closure))
+    .map((row) => {
+      const rel = (Array.isArray(row.resources) ? row.resources[0] : row.resources) as {
+        label?: string;
+        room?: string;
+      } | null;
+      const room = rel?.room || row.resource_id;
+      const seats = Array.isArray(row.seat_ids) ? row.seat_ids.length : 0;
+      const roomName = room === 'CUANTITATIVO' ? 'Laboratorio cuantitativo' : 'Laboratorio cualitativo 2';
+      return {
+        ...row,
+        room,
+        resource_label: seats > 1 ? `${roomName} (${seats} plazas)` : rel?.label || row.resource_id,
+      };
+    });
+}
+
+function isWithinClosure(createdAt: string | undefined, closure: ClosurePeriod): boolean {
+  if (!createdAt) return false;
+  const day = getMadridClock(new Date(createdAt)).isoDate;
+  return day >= closure.start && day <= closure.end;
 }
 
 async function sendViaMailRelay(params: {
@@ -310,9 +322,25 @@ Deno.serve(async (req) => {
             'get_pending_bookings_for_digest'
           );
 
+          // Tras festivos o vacaciones, el primer resumen completo del día es el de reapertura
+          const firstFullSlot = digestSlots
+            .filter((s) => s.mode === 'all')
+            .sort((a, b) => a.minutes - b.minutes)[0];
+          const closure =
+            firstFullSlot && matchingSlots.includes(firstFullSlot)
+              ? await findClosureEndedYesterday(madrid.isoDate, async (isoDate) => {
+                  const { data } = await adminClient.rpc('get_active_holiday', { p_date: isoDate });
+                  return Boolean(data);
+                })
+              : null;
+          const expiredInClosure = closure ? await getExpiredDuringClosure(adminClient, closure) : [];
+
           if (pendingErr) {
             console.error('Error en get_pending_bookings_for_digest:', pendingErr.message);
-          } else if (Array.isArray(pendingData) && pendingData.length > 0) {
+          } else if (
+            Array.isArray(pendingData) &&
+            (pendingData.length > 0 || expiredInClosure.length > 0)
+          ) {
             // Próximo día laborable (salta fines de semana y festivos hasta +7 días)
             let urgentCutoffIso = addIsoDays(madrid.isoDate, 1);
             for (let step = 0; step < 7; step++) {
@@ -335,7 +363,16 @@ Deno.serve(async (req) => {
                   ? allPending.filter((b) => b.booking_date <= urgentCutoffIso)
                   : allPending;
 
-              if (targetBookings.length === 0) continue;
+              const receivedInClosure =
+                closure && slot === firstFullSlot
+                  ? targetBookings.filter((b) => isWithinClosure(b.created_at, closure))
+                  : [];
+              const isReopening =
+                closure !== null &&
+                slot === firstFullSlot &&
+                receivedInClosure.length + expiredInClosure.length > 0;
+
+              if (targetBookings.length === 0 && !isReopening) continue;
 
               // Reclamo idempotente por (día, ventana)
               const { error: claimErr } = await adminClient.from('staff_digest_log').insert({
@@ -350,11 +387,21 @@ Deno.serve(async (req) => {
                 continue;
               }
 
-              const { subject, html, text } = buildStaffDigestEmail(targetBookings, adminUrl, {
-                mode: slot.mode,
-                todayIso: madrid.isoDate,
-                urgentCutoffIso,
-              });
+              const { subject, html, text } = isReopening
+                ? buildClosureDigestEmail(
+                    {
+                      received: receivedInClosure,
+                      earlier: targetBookings.filter((b) => !receivedInClosure.includes(b)),
+                      expired: expiredInClosure,
+                    },
+                    adminUrl,
+                    { closure: closure!, todayIso: madrid.isoDate, urgentCutoffIso }
+                  )
+                : buildStaffDigestEmail(targetBookings, adminUrl, {
+                    mode: slot.mode,
+                    todayIso: madrid.isoDate,
+                    urgentCutoffIso,
+                  });
 
               const ccEmail =
                 slot.mode === 'urgent' && backupNotifyEmail && backupNotifyEmail !== staffNotifyEmail

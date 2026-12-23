@@ -32,6 +32,7 @@ import {
   buildBookingsCsv,
   formatReviewerAttribution,
   meetsBookingLeadTime,
+  classifyClosureNotice,
   classifyShortNoticeBooking,
   formatPendingExpiryTime,
   isBookingUpcoming,
@@ -2455,4 +2456,49 @@ test('la consulta pública de cierres solo devuelve fechas', () => {
   assert.match(sql, /grant execute on function public\.get_public_closure_dates\(\) to anon, authenticated;/);
   assert.match(sql, /public\.get_active_holiday\(d::date\) is not null/);
   assert.doesNotMatch(sql, /h\.name|created_by|public\.bookings|on table|create policy/);
+});
+
+test('cierres de la Facultad: aviso a solicitantes, silencio para el personal y preferencia en el panel', () => {
+  const holidays = {
+    '2026-12-24': 'Vacaciones de Navidad',
+    '2026-12-25': 'Navidad',
+    '2026-12-28': 'Vacaciones de Navidad',
+  };
+  // Día laborable: sin aviso de cierre, aunque la reserva sea para después de un festivo
+  assert.equal(classifyClosureNotice('2026-12-29', '2026-12-23', holidays), null);
+  // La reapertura salta festivos y fines de semana
+  const closed = classifyClosureNotice('2027-01-12', '2026-12-24', holidays);
+  assert.equal(closed.reopensOn, '2026-12-29');
+  assert.equal(closed.isTight, false);
+  assert.match(closed.text, /hasta la reapertura, el martes 29 de diciembre\.$/);
+  // Reserva para el propio día de reapertura
+  assert.match(classifyClosureNotice('2026-12-29', '2026-12-24', holidays).text, /no dé tiempo a aprobarla\.$/);
+  // Fin de semana ordinario
+  assert.equal(classifyClosureNotice('2027-01-13', '2027-01-09', {})?.reopensOn, '2027-01-11');
+
+  const sql = fs.readFileSync(path.join(root, 'supabase/migrations/036_closure_alert_preferences.sql'), 'utf8');
+  assert.match(sql, /notify_during_closures boolean not null default false/);
+  assert.match(sql, /if not public\.is_staff\(\)/);
+  assert.match(sql, /revoke all on function public\.get_new_request_alert_policy\(date\) from public, anon, authenticated/);
+
+  const fn = fs.readFileSync(path.join(root, 'supabase/functions/notify-new-request/index.ts'), 'utf8');
+  assert.match(fn, /get_new_request_alert_policy/);
+  const adminHtml = fs.readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  assert.match(adminHtml, /id="closureAlertsToggle" type="checkbox"/);
+  assert.doesNotMatch(adminHtml, /id="closureAlertsToggle"[^>]*checked/);
+});
+
+test('resumen de reapertura: destaca lo recibido en el cierre y cabe en el puente de correo', () => {
+  const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+  const tpl = read('supabase/functions/_shared/email-templates.ts');
+  const gs = read('supabase/mail-relay/Code.gs');
+  const limits = gs.match(/text\.length > (\d+) \|\| html\.length > (\d+)/);
+  assert.ok(Number(tpl.match(/MAX_DIGEST_TEXT = (\d+)/)[1]) < Number(limits[1]));
+  assert.ok(Number(tpl.match(/MAX_DIGEST_HTML = (\d+)/)[1]) < Number(limits[2]));
+
+  const builder = tpl.slice(tpl.indexOf('export function buildClosureDigestEmail'));
+  assert.match(builder, /const subject = `Nueva solicitud de reserva: /);
+  const fn = read('supabase/functions/process-pending-bookings/index.ts');
+  assert.match(fn, /findClosureEndedYesterday\(/);
+  assert.match(fn, /buildClosureDigestEmail\(/);
 });

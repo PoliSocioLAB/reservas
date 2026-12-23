@@ -18,6 +18,7 @@ import {
   normalizeToWeekday,
   computeConsecutiveHours,
   meetsBookingLeadTime,
+  classifyClosureNotice,
   classifyShortNoticeBooking,
   isBookingUpcoming,
   buildBookingCancelMailto,
@@ -1031,6 +1032,11 @@ function resetRequestDialogMode() {
   $('requestTitle').textContent = 'Solicitar reserva';
 }
 
+function getRequestNotice(dateIso) {
+  const today = state.today || formatMadridToday();
+  return classifyClosureNotice(dateIso, today, state.holidays) || classifyShortNoticeBooking(dateIso, today);
+}
+
 function showRequestReceipt({ slot, created, hours, seatCount, wholeRoom, purpose }) {
   const composer = $('requestComposer');
   const receipt = $('requestReceipt');
@@ -1043,7 +1049,7 @@ function showRequestReceipt({ slot, created, hours, seatCount, wholeRoom, purpos
   const startTime = created.start || slot.start;
   const endTime = created.end || slot.end;
   const meta = SPACE_META[slot.room];
-  const shortNotice = classifyShortNoticeBooking(bookingDate, state.today || formatMadridToday());
+  const notice = getRequestNotice(bookingDate);
 
   $('requestTitle').textContent = 'Solicitud enviada';
   if (stateTag) stateTag.hidden = false;
@@ -1057,7 +1063,18 @@ function showRequestReceipt({ slot, created, hours, seatCount, wholeRoom, purpos
     span.textContent = addr;
     return span;
   };
-  if (shortNotice) {
+  if (notice?.kind === 'closed') {
+    statusBody.append(
+      document.createTextNode(`${notice.title}. ${notice.text} Recibirás un correo en `),
+      makeEmailNode(targetEmail)
+    );
+    if (altEmail) {
+      statusBody.append(document.createTextNode(' y en '), makeEmailNode(altEmail));
+    }
+    statusBody.append(
+      document.createTextNode(' cuando se apruebe; no acudas al laboratorio hasta recibirlo.')
+    );
+  } else if (notice) {
     statusBody.append(
       document.createTextNode(
         'Al ser para hoy, es posible que no podamos revisarla y aprobarla a tiempo. Espera el correo de confirmación en '
@@ -1147,10 +1164,10 @@ function openRequestDialog(slot, { initialPurpose = '', focusTarget = '' } = {})
   const shortNoticeTitle = $('shortNoticeHintTitle');
   const shortNoticeText = $('shortNoticeHintText');
   if (shortNoticeBox && shortNoticeTitle && shortNoticeText) {
-    const shortNotice = classifyShortNoticeBooking(slot.date, state.today || formatMadridToday());
-    if (shortNotice) {
-      shortNoticeTitle.textContent = `${shortNotice.title}. `;
-      shortNoticeText.textContent = shortNotice.text;
+    const notice = getRequestNotice(slot.date);
+    if (notice) {
+      shortNoticeTitle.textContent = `${notice.title}. `;
+      shortNoticeText.textContent = notice.text;
       shortNoticeBox.hidden = false;
     } else {
       shortNoticeTitle.textContent = '';

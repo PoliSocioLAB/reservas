@@ -3909,11 +3909,47 @@ function updateStaffIdentityUi(displayName, email, user) {
   });
 }
 
+// La preferencia se lee aparte del control de acceso: si falla, solo se oculta la casilla.
+async function loadClosureAlertsPref(email) {
+  const box = $('closureAlertsPref');
+  const toggle = $('closureAlertsToggle');
+  if (!box || !toggle) return;
+  box.hidden = true;
+  const { data, error } = await supabase
+    .from('staff_users')
+    .select('notify_during_closures')
+    .eq('email', email)
+    .maybeSingle();
+  if (error || !data || email !== currentUserEmail) return;
+  toggle.checked = data.notify_during_closures === true;
+  box.hidden = false;
+}
+
+$('closureAlertsToggle')?.addEventListener('change', async (event) => {
+  const toggle = event.currentTarget;
+  const enabled = toggle.checked;
+  toggle.disabled = true;
+  const { data, error } = await supabase.rpc('set_my_closure_alerts', { p_enabled: enabled });
+  toggle.disabled = false;
+  if (error || data !== enabled) {
+    toggle.checked = !enabled;
+    showToast('No se pudo guardar la preferencia', {
+      detail: error ? translateAdminError(error) : 'Vuelve a intentarlo.',
+      kind: 'error',
+    });
+    return;
+  }
+  showToast(enabled ? 'Avisos activados durante los cierres' : 'Avisos desactivados durante los cierres', {
+    kind: 'ok',
+  });
+});
+
 function revealAdminWorkspace(displayName, email, user) {
   $('loginSection').hidden = true;
   $('adminPanel').hidden = false;
   $('topbarStaffActions').hidden = false;
   updateStaffIdentityUi(displayName, email, user);
+  loadClosureAlertsPref(email);
   const defaultWeekday = normalizeToWeekday(formatMadridToday(), 1);
   $('blockDate').value = defaultWeekday;
   blockDatePicker.sync();

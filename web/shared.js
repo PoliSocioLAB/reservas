@@ -959,6 +959,36 @@ export function classifyShortNoticeBooking(dateIso, todayIso) {
   return null;
 }
 
+// Aviso para quien solicita con la Facultad cerrada (fin de semana, festivo o vacaciones).
+// Devuelve null si hoy es laborable. `holidays` es el mapa fecha: nombre de get_public_availability.
+export function classifyClosureNotice(dateIso, todayIso, holidays = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(todayIso || ''))) return null;
+  const isClosed = (iso) => isWeekendIso(iso) || Boolean(holidays?.[iso]);
+  if (!isClosed(todayIso)) return null;
+
+  let reopensOn = addDays(todayIso, 1);
+  for (let i = 0; i < 60 && isClosed(reopensOn); i++) reopensOn = addDays(reopensOn, 1);
+
+  const reopenLabel = new Intl.DateTimeFormat('es-ES', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  })
+    .format(parseUtcDate(reopensOn))
+    .replace(',', '');
+  const isTight = dateIso === reopensOn;
+  return {
+    kind: 'closed',
+    reopensOn,
+    isTight,
+    title: 'La Facultad está cerrada',
+    text: `Tu solicitud no se gestionará hasta la reapertura, el ${reopenLabel}.${
+      isTight ? ' Como la reserva es para ese mismo día, es posible que no dé tiempo a aprobarla.' : ''
+    }`,
+  };
+}
+
 export function formatPendingExpiryTime(startTime, cutoffMinutes = PENDING_EXPIRE_BEFORE_MINUTES) {
   const match = String(startTime || '').match(/^(\d{2}):(\d{2})/);
   if (!match) return '';

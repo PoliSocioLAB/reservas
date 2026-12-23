@@ -157,6 +157,20 @@ interface ActionLink {
   variant: 'primary' | 'secondary';
 }
 
+function renderLedgerRows(rows: LedgerRow[]): string {
+  return rows
+    .map((row, idx) => {
+      const borderTop = idx === 0 ? '' : 'border-top:1px solid #E5E8EE;';
+      const weight = row.strong ? 'font-weight:600;' : 'font-weight:400;';
+      const tabular = row.tabular ? 'font-variant-numeric:tabular-nums;' : '';
+      return `<tr>
+                  <td valign="top" style="${borderTop}padding:10px 14px 10px 0;width:112px;font-size:13px;font-weight:600;line-height:1.45;color:#4C525C;">${escapeHtml(row.label)}</td>
+                  <td valign="top" style="${borderTop}padding:10px 0;font-size:14px;${weight}${tabular}line-height:1.45;color:#171B20;">${row.valueHtml}</td>
+                </tr>`;
+    })
+    .join('\n');
+}
+
 function renderInstitutionalEmail(params: {
   preheader: string;
   heading: string;
@@ -172,17 +186,7 @@ function renderInstitutionalEmail(params: {
   postFootnoteHtml?: string;
   referenceId: string;
 }): string {
-  const rowsHtml = params.rows
-    .map((row, idx) => {
-      const borderTop = idx === 0 ? '' : 'border-top:1px solid #E5E8EE;';
-      const weight = row.strong ? 'font-weight:600;' : 'font-weight:400;';
-      const tabular = row.tabular ? 'font-variant-numeric:tabular-nums;' : '';
-      return `<tr>
-                  <td valign="top" style="${borderTop}padding:10px 14px 10px 0;width:112px;font-size:13px;font-weight:600;line-height:1.45;color:#4C525C;">${escapeHtml(row.label)}</td>
-                  <td valign="top" style="${borderTop}padding:10px 0;font-size:14px;${weight}${tabular}line-height:1.45;color:#171B20;">${row.valueHtml}</td>
-                </tr>`;
-    })
-    .join('\n');
+  const rowsHtml = renderLedgerRows(params.rows);
 
   const calloutHtml = params.callout
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px;border-collapse:separate;border-spacing:0;background-color:#FEF4E2;border:1px solid #E7C58B;border-radius:6px;">
@@ -523,6 +527,7 @@ const ROOM_LOCATIONS_DIGEST: Record<string, string> = {
 
 export interface DigestBookingRow {
   id: string;
+  created_at?: string;
   requester_name: string;
   requester_email: string;
   purpose: string;
@@ -531,6 +536,53 @@ export interface DigestBookingRow {
   start_time: string;
   end_time: string;
   resource_label: string;
+}
+
+interface DigestRowOptions {
+  todayIso: string;
+  urgentCutoffIso: string;
+  /** Sin motivo, para que quepan más solicitudes. */
+  compact?: boolean;
+}
+
+function buildDigestRow(b: DigestBookingRow, options: DigestRowOptions): LedgerRow {
+  const start = formatTimeShort(b.start_time);
+  const end = formatTimeShort(b.end_time);
+  const shortDate = formatDateShortEs(b.booking_date);
+  const isToday = b.booking_date === options.todayIso;
+  const isNear = !isToday && b.booking_date <= options.urgentCutoffIso;
+  const dayTag = isToday ? ' (HOY)' : isNear ? ' (Próxima)' : '';
+  const loc = ROOM_LOCATIONS_DIGEST[b.room] || '';
+  const cleanPurpose = String(b.purpose || '').trim();
+  const shortPurpose =
+    cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
+
+  const valueParts = [
+    `<strong>${escapeHtml(b.resource_label)}</strong>${loc ? ` <span style="color:#4C525C;">(${escapeHtml(loc)})</span>` : ''}`,
+    `${escapeHtml(b.requester_name)} (<a href="mailto:${escapeHtml(b.requester_email)}" style="color:#A63C06;text-decoration:underline;">${escapeHtml(b.requester_email)}</a>)`,
+  ];
+  if (shortPurpose && !options.compact) {
+    valueParts.push(`<span style="color:#4C525C;">${escapeHtml(shortPurpose)}</span>`);
+  }
+
+  return {
+    label: `${shortDate} ${start}–${end}${dayTag}`,
+    valueHtml: valueParts.join('<br>'),
+    tabular: true,
+  };
+}
+
+function buildDigestTextLine(b: DigestBookingRow, options: DigestRowOptions): string {
+  const start = formatTimeShort(b.start_time);
+  const end = formatTimeShort(b.end_time);
+  const shortDate = formatDateShortEs(b.booking_date);
+  const isToday = b.booking_date === options.todayIso;
+  const dayTag = isToday ? ' [HOY]' : b.booking_date <= options.urgentCutoffIso ? ' [PRÓXIMA]' : '';
+  const loc = ROOM_LOCATIONS_DIGEST[b.room] ? ` (${ROOM_LOCATIONS_DIGEST[b.room]})` : '';
+  const cleanPurpose = String(b.purpose || '').trim();
+  const shortPurpose =
+    cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
+  return `- ${shortDate} ${start}–${end}${dayTag}: ${b.resource_label}${loc}, ${b.requester_name} (${b.requester_email})${shortPurpose && !options.compact ? ` - ${shortPurpose}` : ''}`;
 }
 
 export function buildStaffDigestEmail(
@@ -563,32 +615,7 @@ export function buildStaffDigestEmail(
   const shown = bookings.slice(0, MAX_ITEMS);
   const overflow = total - shown.length;
 
-  const rows: LedgerRow[] = shown.map((b) => {
-    const start = formatTimeShort(b.start_time);
-    const end = formatTimeShort(b.end_time);
-    const shortDate = formatDateShortEs(b.booking_date);
-    const isToday = b.booking_date === options.todayIso;
-    const isNear = !isToday && b.booking_date <= options.urgentCutoffIso;
-    const dayTag = isToday ? ' (HOY)' : isNear ? ' (Próxima)' : '';
-    const loc = ROOM_LOCATIONS_DIGEST[b.room] || '';
-    const cleanPurpose = String(b.purpose || '').trim();
-    const shortPurpose =
-      cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
-
-    const valueParts = [
-      `<strong>${escapeHtml(b.resource_label)}</strong>${loc ? ` <span style="color:#4C525C;">(${escapeHtml(loc)})</span>` : ''}`,
-      `${escapeHtml(b.requester_name)} (<a href="mailto:${escapeHtml(b.requester_email)}" style="color:#A63C06;text-decoration:underline;">${escapeHtml(b.requester_email)}</a>)`,
-    ];
-    if (shortPurpose) {
-      valueParts.push(`<span style="color:#4C525C;">${escapeHtml(shortPurpose)}</span>`);
-    }
-
-    return {
-      label: `${shortDate} ${start}–${end}${dayTag}`,
-      valueHtml: valueParts.join('<br>'),
-      tabular: true,
-    };
-  });
+  const rows = shown.map((b) => buildDigestRow(b, options));
 
   const footnoteParts = [
     overflow > 0
@@ -613,18 +640,7 @@ export function buildStaffDigestEmail(
     '',
     lead,
     '',
-    ...shown.map((b) => {
-      const start = formatTimeShort(b.start_time);
-      const end = formatTimeShort(b.end_time);
-      const shortDate = formatDateShortEs(b.booking_date);
-      const isToday = b.booking_date === options.todayIso;
-      const dayTag = isToday ? ' [HOY]' : b.booking_date <= options.urgentCutoffIso ? ' [PRÓXIMA]' : '';
-      const loc = ROOM_LOCATIONS_DIGEST[b.room] ? ` (${ROOM_LOCATIONS_DIGEST[b.room]})` : '';
-      const cleanPurpose = String(b.purpose || '').trim();
-      const shortPurpose =
-        cleanPurpose.length > 90 ? `${cleanPurpose.slice(0, 89).trimEnd()}…` : cleanPurpose;
-      return `- ${shortDate} ${start}–${end}${dayTag}: ${b.resource_label}${loc}, ${b.requester_name} (${b.requester_email})${shortPurpose ? ` - ${shortPurpose}` : ''}`;
-    }),
+    ...shown.map((b) => buildDigestTextLine(b, options)),
     overflow > 0 ? `… y ${overflow} solicitudes más en el panel de gestión.` : '',
     '',
     `Panel de gestión: ${adminUrl}`,
@@ -638,6 +654,114 @@ export function buildStaffDigestEmail(
     html,
     text: textLines.filter((line) => line !== undefined && line !== null).join('\n').trim(),
   };
+}
+
+// El puente de correo (Code.gs) rechaza mensajes de más de 30000 caracteres en HTML o 10000 en texto.
+const MAX_DIGEST_HTML = 28000;
+const MAX_DIGEST_TEXT = 9000;
+
+function formatDayMonthEs(isoDate: string): string {
+  return new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+    new Date(`${isoDate}T00:00:00Z`)
+  );
+}
+
+/** Resumen del primer día laborable tras festivos o vacaciones. */
+export function buildClosureDigestEmail(
+  groups: { received: DigestBookingRow[]; earlier: DigestBookingRow[]; expired: DigestBookingRow[] },
+  adminUrl: string,
+  options: { closure: { start: string; end: string }; todayIso: string; urgentCutoffIso: string }
+): { subject: string; html: string; text: string } {
+  const { closure } = options;
+  const singleDay = closure.start === closure.end;
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const range = singleDay
+    ? formatDateShortEs(closure.start)
+    : `${formatDateShortEs(closure.start)} al ${formatDateShortEs(closure.end)}`;
+  const received = groups.received.length;
+  const subject = `Nueva solicitud de reserva: ${
+    received
+      ? count(received, 'recibida', 'recibidas')
+      : count(groups.expired.length, 'caducada', 'caducadas')
+  } durante el cierre (${range})`;
+  const heading = 'Solicitudes recibidas durante el cierre';
+  const lead = singleDay
+    ? `La Facultad cerró el ${formatDayMonthEs(closure.start)}.`
+    : `La Facultad cerró del ${formatDayMonthEs(closure.start)} al ${formatDayMonthEs(closure.end)}.`;
+  const badgeLabel = received
+    ? count(received, 'pendiente', 'pendientes')
+    : count(groups.expired.length, 'caducada', 'caducadas');
+  const footnote =
+    'Las solicitudes sin confirmar caducan automáticamente 30 minutos antes de la hora reservada, con aviso al solicitante.';
+
+  const render = (limit: number, compact: boolean) => {
+    // El espacio se reparte por prioridad: recibidas en el cierre, caducadas y pendientes anteriores.
+    let left = limit;
+    const sections = [
+      { title: 'Pendientes de revisar', items: groups.received },
+      { title: 'Caducadas antes de poder revisarlas', items: groups.expired },
+      { title: 'Pendientes desde antes del cierre', items: groups.earlier },
+    ]
+      .filter((section) => section.items.length > 0)
+      .map((section) => {
+        const shown = section.items.slice(0, left);
+        left -= shown.length;
+        const hidden = section.items.length - shown.length;
+        return { ...section, shown, more: hidden > 0 ? `Hay ${hidden} más en el panel de gestión.` : '' };
+      });
+    const rowOptions = { ...options, compact };
+
+    const sectionsHtml = sections
+      .map(
+        (section) => `<h2 style="margin:24px 0 8px;font-size:15px;font-weight:700;line-height:1.3;color:#171B20;">${escapeHtml(section.title)} (${section.items.length})</h2>
+              ${
+                section.shown.length
+                  ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border-top:1px solid #D4D8E0;border-bottom:1px solid #D4D8E0;">
+                ${renderLedgerRows(section.shown.map((b) => buildDigestRow(b, rowOptions)))}
+              </table>`
+                  : ''
+              }${section.more ? `<p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#4C525C;">${section.more}</p>` : ''}`
+      )
+      .join('\n');
+
+    const html = renderInstitutionalEmail({
+      preheader: `${badgeLabel} en PoliSocioLAB`,
+      heading,
+      badge: { label: badgeLabel, bg: '#FEF4E2', border: '#E7C58B', color: '#7A4106' },
+      lead,
+      rows: [],
+      customBlockHtml: sectionsHtml,
+      action: { label: 'Abrir panel de gestión', href: adminUrl, variant: 'primary' },
+      footnote,
+      referenceId: `resumen-${options.todayIso}-reapertura`,
+    });
+    const text = [
+      heading,
+      '',
+      lead,
+      ...sections.flatMap((section) => [
+        '',
+        `${section.title} (${section.items.length})`,
+        ...section.shown.map((b) => buildDigestTextLine(b, rowOptions)),
+        ...(section.more ? [section.more] : []),
+      ]),
+      '',
+      `Panel de gestión: ${adminUrl}`,
+      '',
+      footnote,
+      'PoliSocioLAB, Facultad de Ciencias Políticas y Sociología (Universidad de Granada)',
+    ].join('\n');
+    return { html, text };
+  };
+
+  const fits = (email: { html: string; text: string }) =>
+    email.html.length <= MAX_DIGEST_HTML && email.text.length <= MAX_DIGEST_TEXT;
+  const total = received + groups.expired.length + groups.earlier.length;
+  let email = render(total, false);
+  if (!fits(email)) email = render(total, true);
+  for (let limit = Math.min(total, 60); limit > 0 && !fits(email); limit--) email = render(limit, true);
+
+  return { subject, ...email };
 }
 
 export function buildPostVisitFeedbackEmail(booking: {

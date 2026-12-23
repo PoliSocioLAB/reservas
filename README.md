@@ -16,6 +16,8 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - **Bloqueos parciales de Cualitativo 2:** el personal puede retirar entre 1 y 9 plazas libres durante una franja o bloquear toda la sala.
 - **Avisos automáticos por correo:**
   - `notify-new-request`: avisa al personal cuando entra una nueva solicitud pendiente.
+    Con la Facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el menú de su cuenta del panel (`staff_users.notify_during_closures`, desactivado por defecto). Lo recibido durante el cierre llega en el resumen del siguiente día laborable.
+  - `process-pending-bookings`: resumen de pendientes en días laborables. El primero tras festivos o vacaciones separa lo recibido durante el cierre, lo que caducó antes de poder revisarse y lo que ya estaba pendiente.
   - `notify-booking`: envía confirmación (con archivo `.ics` saneado según RFC 5545), rechazo o cancelación al solicitante.
 - **Endurecimiento del frontend:** `@supabase/supabase-js` empaquetado localmente en `web/vendor/supabase-js.mjs` (sin dependencias JS externas en tiempo de ejecución), política estricta `Content-Security-Policy` con `require-trusted-types-for 'script'` y cero `innerHTML`.
 
@@ -30,6 +32,7 @@ Sistema gratuito (0 €) de reservas para los laboratorios de la **Facultad de C
 - `web/vendor/supabase-js.mjs` — Cliente Supabase fijado localmente (sin carga desde CDN externo).
 - `supabase/migrations/001_*.sql` … `015_system_status.sql` — Esquema, políticas RLS, consulta privada y gestión de reservas y bloqueos.
 - `supabase/migrations/035_public_closure_dates.sql`: consulta pública, solo de fechas, con la que la [agenda de la Facultad](https://github.com/PoliSocioLAB/agenda) muestra los días de cierre. Se comprueba con `supabase/tests/035_public_closure_dates.sql`.
+- `supabase/migrations/036_closure_alert_preferences.sql`: preferencia de avisos durante los cierres. Aplícala antes de desplegar `notify-new-request` y la web. Se comprueba con `supabase/tests/036_closure_alert_preferences.sql`.
 - `supabase/functions/notify-booking/index.ts` — Edge Function de avisos de resolución con adjunto `.ics`.
 - `supabase/functions/notify-new-request/index.ts` — Edge Function de aviso al personal ante nuevas solicitudes.
 - `supabase/mail-relay/Code.gs` — Puente de correo endurecido para Google Apps Script (comparación en tiempo constante, lista blanca de asuntos y límite de envíos por minuto).

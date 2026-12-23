@@ -1,8 +1,10 @@
 // Supabase Edge Function: notify-new-request
 // Envía un aviso por correo al personal (STAFF_NOTIFY_EMAIL)
 // cada vez que entra una nueva solicitud de reserva PENDIENTE de un usuario autenticado con Google (@go.ugr.es).
+// Con la Facultad cerrada (fin de semana, festivo o vacaciones) solo escribe a quien lo haya activado en el panel;
+// el resto de solicitudes llega en el resumen del siguiente día laborable (process-pending-bookings).
 
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import { recordMailOutcome } from '../_shared/mail-outcome.ts';
 import { buildStaffAlertEmail, getAlternativeUgrEmail } from '../_shared/email-templates.ts';
 
@@ -52,6 +54,29 @@ function hasOAuthAmr(token: string): boolean {
   const amr = payload?.amr;
   if (!Array.isArray(amr)) return false;
   return amr.some((entry) => typeof entry === 'object' && entry !== null && (entry as { method?: unknown }).method === 'oauth');
+}
+
+/** Destinatarios del aviso de hoy. Lista vacía: Facultad cerrada y nadie quiere avisos durante el cierre. */
+async function getAlertRecipients(
+  adminClient: SupabaseClient,
+  staffNotifyEmail: string
+): Promise<string[]> {
+  const { data, error } = await adminClient.rpc('get_new_request_alert_policy');
+  if (error) {
+    // Ante la duda se avisa como un día normal para no perder solicitudes.
+    console.error('Error en get_new_request_alert_policy:', error.message);
+    return [staffNotifyEmail];
+  }
+  const policy = data as { closed?: boolean; closure_recipients?: unknown } | null;
+  if (policy?.closed !== true) return [staffNotifyEmail];
+
+  const optedIn = Array.isArray(policy.closure_recipients) ? policy.closure_recipients : [];
+  const recipients = optedIn
+    .map((email) => String(email || '').trim().toLowerCase())
+    .filter((email) => GO_UGR_EMAIL_REGEX.test(email))
+    // Quien ya recibe los avisos habituales los mantiene en su mismo buzón.
+    .map((email) => (getAlternativeUgrEmail(email) === staffNotifyEmail ? staffNotifyEmail : email));
+  return [...new Set(recipients)];
 }
 
 async function sendViaMailRelay(params: {
@@ -182,6 +207,13 @@ Deno.serve(async (req) => {
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
+    const recipients = await getAlertRecipients(adminClient, staffNotifyEmail);
+    if (recipients.length === 0) {
+      return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'closed' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     // 2. Reclamo atómico: solo notifica una vez, solo para la solicitud PENDIENTE del propio usuario creada hace <10 min
     const claimStamp = new Date().toISOString();
     const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -232,29 +264,30 @@ Deno.serve(async (req) => {
     const replyTo =
       altEmail && altEmail !== requesterEmail ? `${requesterEmail}, ${altEmail}` : requesterEmail;
 
-    try {
-      await sendViaMailRelay({
-        relayUrl,
-        relaySecret,
-        fromName,
-        replyTo,
-        toEmail: staffNotifyEmail,
-        subject,
-        html,
-        text,
-      });
-    } catch (relayErr) {
-      await recordMailOutcome(adminClient, false);
-      // Revertir reclamo si falló el envío para no perder el aviso ante un error transitorio
+    let delivered = 0;
+    let lastError: unknown = null;
+    for (const toEmail of recipients) {
+      try {
+        await sendViaMailRelay({ relayUrl, relaySecret, fromName, replyTo, toEmail, subject, html, text });
+        delivered++;
+        await recordMailOutcome(adminClient, true);
+      } catch (relayErr) {
+        lastError = relayErr;
+        console.error('Error enviando aviso al personal:', relayErr);
+        await recordMailOutcome(adminClient, false);
+      }
+    }
+
+    if (delivered === 0) {
+      // Revertir reclamo si no salió ningún envío para no perder el aviso ante un error transitorio
       await adminClient
         .from('bookings')
         .update({ staff_notified_at: null })
         .eq('id', booking.id)
         .eq('staff_notified_at', claimStamp);
-      throw relayErr;
+      throw lastError;
     }
 
-    await recordMailOutcome(adminClient, true);
     return new Response(JSON.stringify({ ok: true }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
